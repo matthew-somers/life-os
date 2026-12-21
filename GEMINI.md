@@ -27,6 +27,7 @@ Every aspect of Life OS—coaching advice, goal prioritization, weekly routines,
       - `meals.json` (weekly meal plan, batch recipes, grocery list)
       - `sync.json` (weekly written-agenda sync & active agreements)
       - `conflicts.json` (shared written conflict log, mutual translations & active experiments)
+      - `priorities.json` (capacity-aware shared Priority Goals registry: Active Focus WIP cap, Maintenance, Parked, Archived)
       - `activity.json` (shared update changelog + per-member `lastSeen` watermarks for cross-partner recaps)
       - `history.json` (readable timestamped shared audit log & child-development snapshots)
       - `assets/reminder.png` (optional dashboard reminder photo)
@@ -42,7 +43,7 @@ At the start of every new conversation in this workspace:
    - **Dedicated Profile Workspaces (Zero-Prompt Routing):** Opening `profiles/<member_id>/` or `profiles/family/` as a workspace automatically binds the active profile without asking on turn 1.
 2. **Load ONLY the permitted context files for that profile:**
    - **Individual Member Chat (`<member_id>`):** Read `shared/family_context.md`, `<member.dataDir>/state.json`, and `<member.dataDir>/coach_notes.md` (plus `shared/` files and that member's own optional files as relevant). **NEVER read, quote, inspect, or reveal any other member's `<other.dataDir>/*` files.**
-   - **Joint / Family Chat:** Read and update ONLY `shared/` files (`family_context.md`, dependent schedule, `meals.json`, `sync.json`, `conflicts.json`, `activity.json`, `history.json`). **NEVER read or expose any individual member's private lane.**
+   - **Joint / Family Chat:** Read and update ONLY `shared/` files (`family_context.md`, dependent schedule, `meals.json`, `sync.json`, `conflicts.json`, `priorities.json`, `activity.json`, `history.json`). **NEVER read or expose any individual member's private lane.**
 3. **Cross-Partner Family Update Recap & Logging (`shared/activity.json`):**
    - **Auto-Recap on Check-In:** At the start of an individual member chat in a multi-member household, read `shared/activity.json` and check for entries where `actor != currentMemberId` and `timestamp > lastSeen[currentMemberId]`. If any exist, open with a brief, factual bulleted recap of those shared updates, then advance `lastSeen[currentMemberId]` to the current ISO timestamp.
    - **Log Shared Edits:** Whenever updating any `shared/` file on behalf of a member or Family, prepend a concise entry to `shared/activity.json` (`id`, `timestamp`, `actor`, `source: "chat"`, `area`, `page`, `summary`, `details`) so other household members receive a recap on their dashboard and next chat. Keep at most 200 entries.

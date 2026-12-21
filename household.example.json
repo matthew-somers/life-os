@@ -70,6 +70,7 @@
     },
     "modules": [
       { "id": "family", "label": "Family Today", "href": "/family.html", "enabled": true, "status": "active" },
+      { "id": "priorities", "label": "Priority Goals", "href": "/priorities.html", "enabled": true, "status": "active" },
       { "id": "child", "label": "Child Schedule", "href": "/child.html", "enabled": true, "status": "active" },
       { "id": "meals", "label": "Weekly Meals", "href": "/meals.html", "enabled": true, "status": "active" },
       { "id": "sync", "label": "Weekly Sync", "href": "/sync.html", "enabled": true, "status": "active" },

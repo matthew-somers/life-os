@@ -47,6 +47,7 @@ DATA_DIR = Path(
 MEALS_FILE = DATA_DIR / "shared" / "meals.json"
 SYNC_FILE = DATA_DIR / "shared" / "sync.json"
 CONFLICTS_FILE = DATA_DIR / "shared" / "conflicts.json"
+PRIORITIES_FILE = DATA_DIR / "shared" / "priorities.json"
 ACTIVITY_FILE = DATA_DIR / "shared" / "activity.json"
 SHARED_HISTORY_FILE = DATA_DIR / "shared" / "history.json"
 REMINDER_IMG = DATA_DIR / "shared" / "assets" / "reminder.png"
@@ -60,7 +61,7 @@ LAST_WEBHOOK_FILE = DATA_DIR / "system" / "last_webhook_payload.json"
 SESSION_COOKIE_NAME = "lifeos_session"
 SESSION_MAX_AGE = 60 * 60 * 24 * 365  # 1 year per browser profile / device
 
-SHARED_PAGES = {"/family.html", "/child.html", "/meals.html", "/sync.html", "/conflicts.html", "/health.html", "/history.html"}
+SHARED_PAGES = {"/family.html", "/priorities.html", "/child.html", "/meals.html", "/sync.html", "/conflicts.html", "/health.html", "/history.html"}
 PUBLIC_STATIC = {"/login.html", "/lifeos-session.js", "/reminder.png", "/favicon.ico"}
 
 _STEAM_CACHE: dict[str, dict] = {}
@@ -145,6 +146,7 @@ def _default_household() -> dict:
             },
             "modules": [
                 {"id": "family", "label": "Family Today", "href": "/family.html", "enabled": True, "status": "active"},
+                {"id": "priorities", "label": "Priority Goals", "href": "/priorities.html", "enabled": True, "status": "active"},
                 {"id": "child", "label": "Child Schedule", "href": "/child.html", "enabled": True, "status": "active"},
                 {"id": "meals", "label": "Weekly Meals", "href": "/meals.html", "enabled": True, "status": "active"},
                 {"id": "sync", "label": "Weekly Sync", "href": "/sync.html", "enabled": True, "status": "active"},
@@ -585,7 +587,112 @@ def summarize_shared_change(hh: dict, area: str, old_data: dict, new_data: dict)
         summary = details[0] if len(details) == 1 else f"Updated Conflicts log ({len(details) or 1} changes)"
         return summary, details
 
+    if area == "priorities":
+        old_g = {str(g.get("id")): g for g in (old_data.get("goals") or []) if isinstance(g, dict) and g.get("id")}
+        new_g = {str(g.get("id")): g for g in (new_data.get("goals") or []) if isinstance(g, dict) and g.get("id")}
+        for gid, item in new_g.items():
+            title = _trunc(item.get("title"), 55)
+            if gid not in old_g:
+                details.append(f"Added priority ({item.get('bucket', 'parked')}): {title}")
+            else:
+                og = old_g[gid]
+                if og.get("bucket") != item.get("bucket"):
+                    details.append(f"Moved '{title}': {og.get('bucket', '—')} → {item.get('bucket', '—')}")
+                elif _strip_meta(og) != _strip_meta(item):
+                    details.append(f"Updated priority: {title}")
+        for gid, item in old_g.items():
+            if gid not in new_g:
+                details.append(f"Removed priority: {_trunc(item.get('title'), 55)}")
+        if old_data.get("maxActive") != new_data.get("maxActive"):
+            details.append(f"Active WIP cap: {old_data.get('maxActive', 3)} → {new_data.get('maxActive', 3)}")
+        if old_data.get("currentContext") != new_data.get("currentContext"):
+            details.append("Updated realistic context note")
+        summary = details[0] if len(details) == 1 else f"Updated Priority Goals ({len(details) or 1} changes)"
+        return summary, details
+
     return f"Updated {area}", []
+
+
+def build_priorities_audit_entries(actor: str, old_data: dict, new_data: dict) -> list[dict]:
+    if _strip_meta(old_data) == _strip_meta(new_data):
+        return []
+    ts = now_iso_ms()
+    out: list[dict] = []
+    old_g = {str(g.get("id")): g for g in (old_data.get("goals") or []) if isinstance(g, dict) and g.get("id")}
+    new_g = {str(g.get("id")): g for g in (new_data.get("goals") or []) if isinstance(g, dict) and g.get("id")}
+
+    for gid, item in new_g.items():
+        title = str(item.get("title") or "Untitled Priority")
+        bucket = str(item.get("bucket") or "parked")
+        if gid not in old_g:
+            out.append({
+                "timestamp": ts,
+                "scope": "shared",
+                "area": "priorities",
+                "category": f"Priority ({bucket.title()})",
+                "subjectId": gid,
+                "subjectTitle": title,
+                "actor": actor,
+                "source": "web",
+                "summary": f"Added shared priority ({bucket}): {_trunc(title, 72)}",
+                "details": [d for d in [item.get("why"), item.get("nextAction")] if d],
+            })
+        elif _strip_meta(old_g[gid]) != _strip_meta(item):
+            og = old_g[gid]
+            changes = []
+            if og.get("bucket") != bucket:
+                changes.append(f"Bucket: {og.get('bucket', '—')} → {bucket}")
+            if og.get("nextAction") != item.get("nextAction") and item.get("nextAction"):
+                changes.append(f"Next action: {_trunc(item.get('nextAction'), 80)}")
+            if og.get("outcomeNote") != item.get("outcomeNote") and item.get("outcomeNote"):
+                changes.append(f"Outcome: {_trunc(item.get('outcomeNote'), 90)}")
+            is_arch = bucket == "archived" and og.get("bucket") != "archived"
+            rec = {
+                "timestamp": ts,
+                "scope": "shared",
+                "area": "priorities",
+                "category": "Snapshot" if is_arch else f"Priority ({bucket.title()})",
+                "subjectId": gid,
+                "subjectTitle": title,
+                "actor": actor,
+                "source": "snapshot" if is_arch else "web",
+                "summary": f"Archived completed priority: {_trunc(title, 70)}" if is_arch else (changes[0] if changes else f"Updated priority: {_trunc(title, 70)}"),
+                "details": changes,
+            }
+            if is_arch:
+                rec["snapshot"] = item
+            out.append(rec)
+
+    for gid, og in old_g.items():
+        if gid not in new_g:
+            title = str(og.get("title") or "Priority")
+            out.append({
+                "timestamp": ts,
+                "scope": "shared",
+                "area": "priorities",
+                "category": "Priority",
+                "subjectId": gid,
+                "subjectTitle": title,
+                "actor": actor,
+                "source": "web",
+                "summary": f"Removed shared priority: {_trunc(title, 72)}",
+                "details": [],
+            })
+
+    if not out and (old_data.get("maxActive") != new_data.get("maxActive") or old_data.get("currentContext") != new_data.get("currentContext")):
+        out.append({
+            "timestamp": ts,
+            "scope": "shared",
+            "area": "priorities",
+            "category": "Capacity Budget",
+            "subjectId": "shared-priorities-budget",
+            "subjectTitle": "Household Capacity Budget",
+            "actor": actor,
+            "source": "web",
+            "summary": f"Updated capacity budget (max active: {new_data.get('maxActive', 3)})",
+            "details": [str(new_data.get("currentContext") or "")] if new_data.get("currentContext") else [],
+        })
+    return out
 
 
 def load_history_file(path: Path) -> dict:
@@ -2373,6 +2480,27 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 self._send_json(500, {"error": str(exc)})
             return
 
+        if path == "/api/shared/priorities":
+            if not self._require_access(hh, all_profiles, is_api=True):
+                return
+            try:
+                self._send_json(
+                    200,
+                    load_json(
+                        PRIORITIES_FILE,
+                        {
+                            "version": 1,
+                            "updatedAt": None,
+                            "maxActive": 3,
+                            "currentContext": "",
+                            "goals": [],
+                        },
+                    ),
+                )
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
         if path == "/api/shared/conflicts":
             if not self._require_access(hh, all_profiles, is_api=True):
                 return
@@ -2884,11 +3012,67 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 self._send_json(500, {"error": str(exc)})
             return
 
+        if path == "/api/household/modules":
+            user = self._require_access(hh, member_ids, is_api=True)
+            if not user:
+                return
+            try:
+                body = json.loads(self._read_body().decode("utf-8"))
+                mod_id = str(body.get("id") or "").strip()
+                new_status = str(body.get("status") or "").strip().lower()
+                if not mod_id or new_status not in ("active", "archived"):
+                    self._send_json(400, {"error": "Provide module id and status ('active' or 'archived')"})
+                    return
+                if mod_id in ("family", "history", "priorities") and new_status == "archived":
+                    self._send_json(400, {"error": "Core navigation pages (Family Today, Priority Goals, History) stay pinned"})
+                    return
+                modules = (hh.setdefault("shared", {})).setdefault("modules", [])
+                target = next((m for m in modules if isinstance(m, dict) and str(m.get("id")) == mod_id), None)
+                if not target:
+                    self._send_json(404, {"error": "Module not found in household.json"})
+                    return
+                old_status = str(target.get("status") or "active")
+                target["status"] = new_status
+                if "enabled" in body:
+                    target["enabled"] = bool(body["enabled"])
+                else:
+                    target["enabled"] = True
+                if new_status == "archived":
+                    target["archivedAt"] = now_iso()
+                else:
+                    target.pop("archivedAt", None)
+                atomic_write_json(HOUSEHOLD_FILE, hh)
+
+                if old_status != new_status:
+                    verb = "Archived page to Historical Reference" if new_status == "archived" else "Pinned page to Dashboard"
+                    lbl = str(target.get("label") or mod_id)
+                    summary = f"{verb}: {lbl}"
+                    append_activity(hh, user, "web", "family", target.get("href") or "/history.html", summary, [f"Module: {mod_id} ({old_status} → {new_status})"])
+                    append_history_entries(
+                        SHARED_HISTORY_FILE,
+                        [{
+                            "scope": "shared",
+                            "area": "family",
+                            "category": "Dashboard Pages",
+                            "subjectId": f"module-{mod_id}",
+                            "subjectTitle": lbl,
+                            "actor": user,
+                            "source": "web",
+                            "summary": summary,
+                            "details": [f"Href: {target.get('href', '')} · Status: {old_status} → {new_status}"],
+                        }],
+                    )
+                self._send_json(200, {"ok": True, "module": target, "modules": modules})
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
         if path in (
             "/api/shared/child",
             "/api/shared/meals",
             "/api/shared/sync",
             "/api/shared/conflicts",
+            "/api/shared/priorities",
         ):
             user = self._require_access(hh, all_profiles, is_api=True)
             if not user:
@@ -2898,6 +3082,7 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 "/api/shared/meals": (MEALS_FILE, "meals", "/meals.html"),
                 "/api/shared/sync": (SYNC_FILE, "sync", "/sync.html"),
                 "/api/shared/conflicts": (CONFLICTS_FILE, "conflicts", "/conflicts.html"),
+                "/api/shared/priorities": (PRIORITIES_FILE, "priorities", "/priorities.html"),
             }
             target_file, area, page = target_map[path]
             try:
@@ -2915,6 +3100,10 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                     child_hist = build_child_audit_entries(hh, user, old_data, data)
                     if child_hist:
                         append_history_entries(SHARED_HISTORY_FILE, child_hist)
+                elif area == "priorities":
+                    prio_hist = build_priorities_audit_entries(user, old_data, data)
+                    if prio_hist:
+                        append_history_entries(SHARED_HISTORY_FILE, prio_hist)
                 elif summary:
                     append_history_entries(
                         SHARED_HISTORY_FILE,

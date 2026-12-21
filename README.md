@@ -56,7 +56,8 @@ Because all Life OS data lives in one local `LIFE_OS_DATA_DIR` with strict per-m
   - Other household members see a concise **"Family Updates Since Last Visit"** recap banner on their dashboard (and at the start of their next AI check-in) until they click **Mark Caught Up**.
 - **Modular Web Views (`web/`):**
   - **Personal Dashboards** (`index.html`, `personal.html`) — Tiered goals, weekly habit anchors, upcoming milestones, and custom KPIs.
-  - **Family Today Wallboard** (`family.html`) — Today's meals, child/dependent daily rhythm, open groceries, upcoming sync agenda, and active written agreements.
+  - **Family Today Wallboard** (`family.html`) — Today's Active Focus strip, meals, child/dependent daily rhythm, open groceries, upcoming sync agenda, and active written agreements.
+  - **Capacity-Aware Priority Goals & Page Manager** (`priorities.html`) — Organize agreed goals into **Active Focus (WIP-capped)**, **Maintenance**, **Parked**, and **Archived**, plus 1-click **Pin / Archive** controls for dashboard pages and `Ctrl+K` / `⌘K` Quick Jump across active and archived pages.
   - **Child / Dependent Schedule** (`child.html`) — Daily rhythm & handoffs, 30-day expectations, play/learning games, and word/milestone log.
   - **Weekly Meals & Groceries** (`meals.html`) — Repeating weekly baseline, batch recipes, and store-grouped grocery checklist.
   - **Weekly Written-Agenda Sync** (`sync.html`) — Async agenda queue, 30-minute timer, and active written household agreements.
@@ -101,5 +102,5 @@ All personal and household data lives **outside this repository** in `LIFE_OS_DA
 ## Roadmap
 
 - **v1:** Clean Git/data separation, zero-dependency local server, personal dashboards, and local health sync.
-- **v2 (Current):** 100% `household.json` config-driven architecture, shared Family modules, per-user sessions & scoped access, cross-partner update recaps, zero-prompt AI profile workspaces, and AI-guided first-time enrollment.
-- **v3 (Next):** Built-in capacity-aware Priority Goals registry and one-click dynamic page pinning/archiving into a browsable Historical Reference timeline.
+- **v2:** 100% `household.json` config-driven architecture, shared Family modules, per-user sessions & scoped access, cross-partner update recaps, zero-prompt AI profile workspaces, Hermes Agent local setup guide, and AI-guided first-time enrollment.
+- **v3 (Current):** Built-in capacity-aware Priority Goals registry (`priorities.html`), one-click dynamic dashboard page pinning & archiving into Historical Reference, readable exact-date/time History & Audit Log (`history.html`) with point-in-time snapshots, and `Ctrl+K` / `⌘K` Quick Jump navigation.

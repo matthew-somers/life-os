@@ -1,5 +1,5 @@
 (function () {
-  const SHARED_PATHS = new Set(["/family.html", "/child.html", "/meals.html", "/sync.html", "/conflicts.html", "/health.html", "/history.html"]);
+  const SHARED_PATHS = new Set(["/family.html", "/priorities.html", "/child.html", "/meals.html", "/sync.html", "/conflicts.html", "/health.html", "/history.html"]);
 
   function esc(s) {
     return String(s ?? "").replace(/[&<>"']/g, c => ({
@@ -175,6 +175,42 @@
         flex-direction: column;
         gap: 12px;
       }
+      .lifeos-jump-modal {
+        background: var(--surface, #161b22);
+        border: 1px solid var(--border, #2d3540);
+        border-radius: 12px;
+        padding: 14px;
+        width: 100%;
+        max-width: 480px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .lifeos-jump-list {
+        list-style: none;
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+        max-height: 320px;
+        overflow-y: auto;
+        margin: 0;
+        padding: 0;
+      }
+      .lifeos-jump-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 8px 10px;
+        border-radius: 7px;
+        background: var(--bg, #0d1117);
+        border: 1px solid var(--border, #2d3540);
+        color: var(--text, #e6edf3);
+        text-decoration: none;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .lifeos-jump-item:hover { border-color: var(--accent, #58a6ff); }
     `;
     document.head.appendChild(style);
   }
@@ -291,7 +327,73 @@
     };
   }
 
-  function renderProfilePill(me) {
+  function openQuickJump(me, household) {
+    if (document.getElementById("lifeosJumpBackdrop")) return;
+    const items = [];
+    (household?.shared?.modules || []).forEach(m => {
+      const archived = m.status === "archived" || m.enabled === false;
+      items.push({
+        label: m.label,
+        href: (m.href || "").replace(/^\//, ""),
+        tag: archived ? "Archived Reference" : "Shared"
+      });
+    });
+    if (me && me.role !== "wallboard") {
+      (me.nav || []).forEach(n => {
+        items.push({
+          label: n.label,
+          href: (n.href || "").replace(/^\//, ""),
+          tag: `${me.displayName} (Private)`
+        });
+      });
+    }
+
+    const backdrop = document.createElement("div");
+    backdrop.className = "lifeos-pin-backdrop";
+    backdrop.id = "lifeosJumpBackdrop";
+    backdrop.innerHTML = `
+      <div class="lifeos-jump-modal">
+        <input type="search" id="lifeosJumpInput" placeholder="Jump to any page (active or archived)..." autocomplete="off" />
+        <ul class="lifeos-jump-list" id="lifeosJumpList"></ul>
+        <div style="font-size:11px; color:var(--text-muted, #8b949e); display:flex; justify-content:space-between;">
+          <span>Press Enter to open top match · Esc to close</span>
+          <span>Ctrl+K / ⌘K</span>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(backdrop);
+    const inp = backdrop.querySelector("#lifeosJumpInput");
+    const list = backdrop.querySelector("#lifeosJumpList");
+
+    function renderMatches() {
+      const q = inp.value.trim().toLowerCase();
+      const matched = items.filter(it => !q || it.label.toLowerCase().includes(q) || it.tag.toLowerCase().includes(q));
+      list.innerHTML = matched.length
+        ? matched.map(it => `
+            <li>
+              <a class="lifeos-jump-item" href="${esc(it.href)}">
+                <span>${esc(it.label)}</span>
+                <span style="font-size:11px; color:var(--text-muted, #8b949e);">${esc(it.tag)}</span>
+              </a>
+            </li>
+          `).join("")
+        : `<li style="font-size:12.5px; color:var(--text-muted, #8b949e); padding:8px;">No matching pages.</li>`;
+      return matched;
+    }
+
+    let currentMatches = renderMatches();
+    inp.focus();
+    inp.oninput = () => { currentMatches = renderMatches(); };
+    inp.onkeydown = (e) => {
+      if (e.key === "Escape") backdrop.remove();
+      if (e.key === "Enter" && currentMatches.length) {
+        window.location.href = currentMatches[0].href;
+      }
+    };
+    backdrop.onclick = (e) => { if (e.target === backdrop) backdrop.remove(); };
+  }
+
+  function renderProfilePill(me, household) {
     const actions = document.querySelector(".header-actions");
     if (!actions || document.getElementById("lifeosUserPill")) return;
 
@@ -302,11 +404,13 @@
     pill.innerHTML = `
       <span class="lifeos-user-dot ${esc(dotCls)}"></span>
       <span>${esc(me.displayName)}</span>
+      <button type="button" class="lifeos-mini-btn" id="lifeosBtnJump" title="Quick jump to any active or archived page (Ctrl+K / ⌘K)">⌘K</button>
       ${me.role !== "wallboard" ? `<button type="button" class="lifeos-mini-btn" id="lifeosBtnPin" title="Set or remove optional login PIN">PIN</button>` : ""}
       <button type="button" class="lifeos-mini-btn" id="lifeosBtnSwitch" title="Switch profile">Switch</button>
     `;
     actions.insertBefore(pill, actions.firstChild);
 
+    pill.querySelector("#lifeosBtnJump").onclick = () => openQuickJump(me, household);
     const pinBtn = pill.querySelector("#lifeosBtnPin");
     if (pinBtn) pinBtn.onclick = () => openPinDialog(me);
 
@@ -314,6 +418,13 @@
       try { await fetch("/api/auth/logout", { method: "POST" }); } catch {}
       window.location.href = "/login.html";
     };
+
+    document.addEventListener("keydown", (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        openQuickJump(me, household);
+      }
+    });
   }
 
   async function renderRecapBanner(me, household) {
@@ -332,10 +443,11 @@
       const depName = (household?.dependents || [])[0]?.displayName || "Child";
       const areaLabels = {
         child: depName,
+        goals: "Goals",
+        priorities: "Priority Goals",
         meals: "Meals",
         sync: "Weekly Sync",
         conflicts: "Conflicts",
-        goals: "Family Goals",
         family: "Family"
       };
 
@@ -406,7 +518,7 @@
         return null;
       }
       syncNavAndLabels(me, household);
-      renderProfilePill(me);
+      renderProfilePill(me, household);
       renderRecapBanner(me, household);
       return { me, household };
     } catch {

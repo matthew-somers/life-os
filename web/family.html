@@ -260,6 +260,16 @@
     </section>
 
     <div class="wall-grid">
+      <!-- Active Focus Priorities Strip -->
+      <section class="panel purple-top col-12" id="activeFocusPanel" style="display:none;">
+        <div class="panel-head">
+          <h2>Active Focus Now <span class="badge purple mono" id="activeFocusBadge">0 / 3</span></h2>
+          <a href="priorities.html" class="panel-link">Manage Priorities &amp; Pages →</a>
+        </div>
+        <div style="font-size:12.5px; color:var(--text-muted);" id="activeFocusContext"></div>
+        <div class="meal-cards" id="activeFocusCards"></div>
+      </section>
+
       <!-- Today's Meals -->
       <section class="panel green-top col-12">
         <div class="panel-head">
@@ -324,6 +334,7 @@
     let childData = { childName: "Child", dailyRhythm: [], caregiverNotes: [], monthlyExpectations: [] };
     let mealsData = { days: [], groceryList: [] };
     let syncData = { cadence: "", nextAgenda: [], activeAgreements: [] };
+    let prioritiesData = { maxActive: 3, currentContext: "", goals: [] };
     let childMealsField = "child";
 
     function esc(s) {
@@ -352,16 +363,18 @@
     async function loadAll(notify = false) {
       const pill = document.getElementById("syncPill");
       try {
-        const [cRes, mRes, sRes, hhRes] = await Promise.all([
+        const [cRes, mRes, sRes, pRes, hhRes] = await Promise.all([
           fetch("/api/shared/child", { cache: "no-store" }),
           fetch("/api/shared/meals", { cache: "no-store" }),
           fetch("/api/shared/sync", { cache: "no-store" }),
+          fetch("/api/shared/priorities", { cache: "no-store" }).catch(() => null),
           fetch("/api/household", { cache: "no-store" }).catch(() => null)
         ]);
         if (!cRes.ok || !mRes.ok || !sRes.ok) throw new Error("API error");
         childData = await cRes.json();
         mealsData = await mRes.json();
         syncData = await sRes.json();
+        if (pRes && pRes.ok) prioritiesData = await pRes.json();
         if (hhRes && hhRes.ok) {
           const hh = await hhRes.json();
           childMealsField = hh?.dependents?.[0]?.mealsField || "child";
@@ -421,6 +434,35 @@
       document.getElementById("mealsDayLabel").textContent = selectedDay;
 
       renderDayPills();
+
+      // Active Focus Priorities strip
+      const activeGoals = (prioritiesData.goals || []).filter(g => g.bucket === "active");
+      const focusPanel = document.getElementById("activeFocusPanel");
+      if (activeGoals.length || prioritiesData.currentContext) {
+        focusPanel.style.display = "";
+        const maxA = Number(prioritiesData.maxActive || 3);
+        const badge = document.getElementById("activeFocusBadge");
+        badge.textContent = `${activeGoals.length} / ${maxA} active`;
+        badge.className = "badge mono " + (activeGoals.length > maxA ? "yellow" : "green");
+        const ctxEl = document.getElementById("activeFocusContext");
+        ctxEl.textContent = prioritiesData.currentContext || "";
+        ctxEl.style.display = prioritiesData.currentContext ? "" : "none";
+        document.getElementById("activeFocusCards").innerHTML = activeGoals.length
+          ? activeGoals.map(g => `
+              <div class="meal-box">
+                <div class="meal-label">
+                  <span>${esc(g.horizon || "Active Priority")}</span>
+                  <span class="badge purple">${esc(g.owner || "Shared")}</span>
+                </div>
+                <div class="meal-plan">${esc(g.title)}</div>
+                ${g.nextAction ? `<div class="meal-child" style="border-top:none; padding-top:2px;"><strong>Next:</strong> ${esc(g.nextAction)}</div>` : ""}
+                ${g.linkedModule ? `<a href="${esc(g.linkedModule.replace(/^\//, ""))}" class="panel-link" style="margin-top:auto;">Open Page →</a>` : ""}
+              </div>
+            `).join("")
+          : `<div class="empty-msg">No active priorities pinned yet.</div>`;
+      } else {
+        focusPanel.style.display = "none";
+      }
 
       // Meals for selected day
       const dayMeal = (mealsData.days || []).find(d => d.day === selectedDay);

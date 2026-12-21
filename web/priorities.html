@@ -1,0 +1,725 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Life OS — Priority Goals &amp; Dashboard Pages</title>
+  <link rel="icon" type="image/png" href="reminder.png" />
+  <style>
+    :root {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface-2: #1f2630;
+      --border: #2d3540;
+      --border-hover: #445060;
+      --text: #e6edf3;
+      --text-muted: #8b949e;
+      --accent: #58a6ff;
+      --accent-soft: rgba(88, 166, 255, 0.14);
+      --green: #3fb950;
+      --green-soft: rgba(63, 185, 80, 0.14);
+      --yellow: #d29922;
+      --yellow-soft: rgba(210, 153, 34, 0.15);
+      --red: #f85149;
+      --red-soft: rgba(248, 81, 73, 0.14);
+      --purple: #a371f7;
+      --purple-soft: rgba(163, 113, 247, 0.15);
+      --gray-soft: rgba(139, 148, 158, 0.16);
+      --radius: 10px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body.light {
+      --bg: #f6f8fa;
+      --surface: #ffffff;
+      --surface-2: #f0f3f6;
+      --border: #d0d7de;
+      --border-hover: #afb8c1;
+      --text: #1f2328;
+      --text-muted: #57606a;
+      --accent: #0969da;
+      --accent-soft: rgba(9, 105, 218, 0.1);
+      --green: #1a7f37;
+      --green-soft: rgba(26, 127, 55, 0.1);
+      --yellow: #9a6700;
+      --yellow-soft: rgba(154, 103, 0, 0.12);
+      --red: #cf222e;
+      --red-soft: rgba(207, 34, 46, 0.1);
+      --purple: #8250df;
+      --purple-soft: rgba(130, 80, 223, 0.12);
+      --gray-soft: rgba(87, 96, 106, 0.12);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 14px;
+      line-height: 1.45;
+      min-height: 100vh;
+      padding: 20px;
+    }
+    .container { max-width: 1320px; margin: 0 auto; }
+
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--border); margin-bottom: 16px;
+    }
+    .title-group h1 { font-size: 20px; font-weight: 650; letter-spacing: -0.02em; }
+    .subtitle-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 3px; font-size: 12px; color: var(--text-muted); }
+    .sync-pill { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 99px; font-size: 11px; font-weight: 600; font-family: var(--mono); }
+    .sync-pill.synced { background: var(--green-soft); color: var(--green); }
+    .sync-pill.local { background: var(--yellow-soft); color: var(--yellow); }
+
+    .header-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .reminder-thumb {
+      width: 50px; height: 50px; border-radius: 10px; object-fit: cover; object-position: center 35%;
+      border: 2px solid var(--accent); flex-shrink: 0;
+    }
+
+    button, select, input, textarea, a.nav-btn {
+      font-family: inherit; font-size: 13px; color: var(--text);
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 6px; padding: 6px 10px; outline: none; text-decoration: none;
+    }
+    button, a.nav-btn { cursor: pointer; font-weight: 500; display: inline-flex; align-items: center; gap: 5px; }
+    button:hover, a.nav-btn:hover { border-color: var(--border-hover); }
+    button.primary { background: var(--accent); color: #fff; border-color: transparent; }
+    button.small { padding: 3px 8px; font-size: 12px; }
+    button.danger { color: var(--red); border-color: rgba(248, 81, 73, 0.35); }
+
+    .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+    .tab-btn {
+      background: transparent; border: 1px solid transparent; color: var(--text-muted);
+      padding: 7px 14px; border-radius: 7px; font-weight: 600; text-decoration: none;
+      display: inline-flex; align-items: center; gap: 5px; font-size: 13px;
+    }
+    .tab-btn:hover { color: var(--text); border-color: var(--border); }
+    .tab-btn.active { background: var(--surface); border-color: var(--border); color: var(--text); }
+
+    .capacity-bar {
+      background: var(--surface); border: 1px solid var(--border); border-left: 4px solid var(--accent);
+      border-radius: var(--radius); padding: 14px 16px; margin-bottom: 16px;
+      display: flex; flex-wrap: wrap; gap: 14px; align-items: center; justify-content: space-between;
+    }
+    .capacity-bar.over { border-left-color: var(--red); }
+    .cap-context { flex: 1; min-width: 260px; display: flex; flex-direction: column; gap: 5px; }
+    .cap-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); font-weight: 700; }
+    .cap-controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+
+    .badge {
+      display: inline-flex; align-items: center; font-size: 11px; padding: 2px 8px;
+      border-radius: 99px; font-weight: 600; background: var(--gray-soft); color: var(--text-muted); white-space: nowrap;
+    }
+    .badge.accent { background: var(--accent-soft); color: var(--accent); }
+    .badge.green { background: var(--green-soft); color: var(--green); }
+    .badge.purple { background: var(--purple-soft); color: var(--purple); }
+    .badge.yellow { background: var(--yellow-soft); color: var(--yellow); }
+    .badge.red { background: var(--red-soft); color: var(--red); }
+    .badge.mono { font-family: var(--mono); }
+
+    .lanes {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 18px;
+    }
+    @media (max-width: 980px) { .lanes { grid-template-columns: 1fr; } }
+
+    .lane {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 15px; display: flex; flex-direction: column; gap: 12px;
+    }
+    .lane.active-lane { border-top: 3px solid var(--green); }
+    .lane.maint-lane { border-top: 3px solid var(--accent); }
+    .lane.parked-lane { border-top: 3px solid var(--yellow); }
+    .lane-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .lane-head h2 { font-size: 15px; font-weight: 650; }
+    .lane-sub { font-size: 12px; color: var(--text-muted); margin-top: -6px; }
+
+    .goal-list { display: flex; flex-direction: column; gap: 10px; }
+    .goal-card {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+      padding: 12px; display: flex; flex-direction: column; gap: 7px;
+    }
+    .goal-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; flex-wrap: wrap; }
+    .goal-title { font-size: 14px; font-weight: 650; }
+    .goal-why { font-size: 12.5px; color: var(--text-muted); }
+    .goal-next { font-size: 12.5px; color: var(--text); padding: 6px 8px; background: var(--surface); border-radius: 6px; border: 1px solid var(--border); }
+    .goal-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; align-items: center; }
+
+    .panel {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 16px; margin-bottom: 16px; display: flex; flex-direction: column; gap: 12px;
+    }
+    .panel-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+    .panel-head h2 { font-size: 15px; font-weight: 650; }
+
+    .modules-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px;
+    }
+    .mod-card {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+      padding: 11px 13px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .mod-card.archived { opacity: 0.72; border-style: dashed; }
+    .mod-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .mod-title { font-weight: 650; font-size: 13.5px; }
+    .mod-actions { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: auto; }
+
+    .empty-msg { font-size: 12.5px; color: var(--text-muted); font-style: italic; padding: 6px 0; }
+
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.55);
+      display: none; align-items: center; justify-content: center; z-index: 500; padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+      padding: 20px; width: 100%; max-width: 500px; display: flex; flex-direction: column; gap: 11px;
+    }
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    .field label { font-size: 12px; font-weight: 600; color: var(--text-muted); }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+
+    .toast {
+      position: fixed; bottom: 18px; right: 18px; background: var(--surface-2); border: 1px solid var(--accent);
+      color: var(--text); padding: 8px 14px; border-radius: 8px; font-size: 12px; font-weight: 600;
+      opacity: 0; pointer-events: none; transition: opacity 0.2s; z-index: 600;
+    }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="title-group">
+        <h1>Priority Goals &amp; Dynamic Dashboard Pages</h1>
+        <div class="subtitle-row">
+          <span class="sync-pill local" id="syncPill">○ Connecting...</span>
+          <span id="updatedAtText">Be realistic with the given context — protect focus on 1–3 agreed goals</span>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button class="primary" id="btnAddGoal">+ Add Shared Priority</button>
+        <button id="btnReload">Reload Disk</button>
+        <button id="btnTheme">Light / Dark</button>
+        <a href="reminder.png" target="_blank" title="Reminder">
+          <img src="reminder.png" alt="Reminder" class="reminder-thumb" onerror="this.style.display='none'" />
+        </a>
+      </div>
+    </header>
+
+    <nav class="tabs" data-lifeos-nav="shared">
+      <a href="family.html" class="tab-btn">Family Today</a>
+      <a href="priorities.html" class="tab-btn active">Priority Goals</a>
+      <a href="child.html" class="tab-btn">Child Schedule</a>
+      <a href="meals.html" class="tab-btn">Weekly Meals</a>
+      <a href="sync.html" class="tab-btn">Weekly Sync</a>
+      <a href="conflicts.html" class="tab-btn">Conflicts</a>
+      <a href="history.html" class="tab-btn">History &amp; Audit</a>
+    </nav>
+
+    <!-- Realistic Capacity Bar -->
+    <section class="capacity-bar" id="capacityBar">
+      <div class="cap-context">
+        <div class="cap-label">Current Realistic Context &amp; Bandwidth</div>
+        <input type="text" id="contextInput" placeholder="e.g., Full-time work + toddler care + nap transition — protect sleep and keep focus to top 3" />
+      </div>
+      <div class="cap-controls">
+        <span class="badge green mono" id="wipBadge">Active: 0 / 3</span>
+        <label style="font-size:12px; color:var(--text-muted); display:inline-flex; align-items:center; gap:6px;">
+          Max Active
+          <select id="maxActiveSelect">
+            <option value="1">1</option>
+            <option value="2">2</option>
+            <option value="3" selected>3 (Recommended)</option>
+            <option value="4">4</option>
+            <option value="5">5</option>
+          </select>
+        </label>
+      </div>
+    </section>
+
+    <!-- 3-Lane Capacity-Aware Priority Board -->
+    <section class="lanes">
+      <div class="lane active-lane">
+        <div class="lane-head">
+          <h2>Active Focus Now</h2>
+          <span class="badge green" id="countActive">0</span>
+        </div>
+        <div class="lane-sub">What you genuinely have capacity to actively improve right now.</div>
+        <div class="goal-list" id="listActive"></div>
+      </div>
+
+      <div class="lane maint-lane">
+        <div class="lane-head">
+          <h2>Maintenance</h2>
+          <span class="badge accent" id="countMaint">0</span>
+        </div>
+        <div class="lane-sub">Established habits &amp; routines running smoothly on autopilot.</div>
+        <div class="goal-list" id="listMaint"></div>
+      </div>
+
+      <div class="lane parked-lane">
+        <div class="lane-head">
+          <h2>Parked / Later</h2>
+          <span class="badge yellow" id="countParked">0</span>
+        </div>
+        <div class="lane-sub">Good ideas saved cleanly until an Active slot opens up.</div>
+        <div class="goal-list" id="listParked"></div>
+      </div>
+    </section>
+
+    <!-- Dynamic Dashboard Pages (Pin / Archive to Historical Reference) -->
+    <section class="panel" id="pagesPanel">
+      <div class="panel-head">
+        <h2>Dashboard Pages — Pin Active / Archive to Historical Reference</h2>
+        <span style="font-size:12px; color:var(--text-muted);">Archived pages leave the daily nav bar and stay readable anytime inside <a href="history.html" style="color:var(--accent);">History &amp; Audit</a>.</span>
+      </div>
+      <div class="modules-grid" id="modulesGrid"></div>
+    </section>
+
+    <!-- Completed / Archived Priorities -->
+    <section class="panel">
+      <details id="archivedDetails">
+        <summary style="cursor:pointer; font-weight:650; font-size:14.5px;">
+          Completed &amp; Archived Priorities (<span id="countArchived">0</span>) — Historical Reference
+        </summary>
+        <div class="goal-list" id="listArchived" style="margin-top:12px;"></div>
+      </details>
+    </section>
+  </div>
+
+  <!-- Add / Edit Priority Modal -->
+  <div class="modal-backdrop" id="goalModal">
+    <div class="modal">
+      <h2 style="font-size:16px;" id="goalModalTitle">Add Shared Priority</h2>
+      <div class="field">
+        <label>Goal Title</label>
+        <input type="text" id="gTitle" placeholder="e.g., 2-to-1 Nap Transition & Speech Window" />
+      </div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+        <div class="field">
+          <label>Bucket</label>
+          <select id="gBucket">
+            <option value="active">Active Focus Now</option>
+            <option value="maintenance">Maintenance</option>
+            <option value="parked" selected>Parked / Later</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Owner</label>
+          <select id="gOwner"><option value="Shared">Shared</option></select>
+        </div>
+      </div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+        <div class="field">
+          <label>Horizon / Window</label>
+          <input type="text" id="gHorizon" placeholder="e.g., Next 30 Days, Q1 2027" />
+        </div>
+        <div class="field">
+          <label>Linked Dashboard Page (optional)</label>
+          <select id="gModule"><option value="">None</option></select>
+        </div>
+      </div>
+      <div class="field">
+        <label>Why It Matters (Connection to North Star)</label>
+        <textarea id="gWhy" rows="2" placeholder="How does this help the household or child realistically?"></textarea>
+      </div>
+      <div class="field">
+        <label>Next Concrete Action</label>
+        <input type="text" id="gNext" placeholder="Small, unambiguous next step..." />
+      </div>
+      <div class="modal-actions">
+        <button type="button" id="btnCancelGoal">Cancel</button>
+        <button type="button" class="primary" id="btnSaveGoal">Save Priority</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Archive Outcome Modal -->
+  <div class="modal-backdrop" id="archiveModal">
+    <div class="modal">
+      <h2 style="font-size:16px;">Complete &amp; Archive Priority</h2>
+      <p style="font-size:12.5px; color:var(--text-muted);" id="archivePromptText">
+        Moving this goal to Historical Reference saves a timestamped snapshot to History &amp; Audit and frees up an Active Focus slot.
+      </p>
+      <div class="field">
+        <label>Outcome / What Worked (for future look-back)</label>
+        <textarea id="archiveOutcome" rows="3" placeholder="e.g., Settled onto a 12:30–2:30pm single nap; bedtime stabilized at 7:45pm."></textarea>
+      </div>
+      <div class="modal-actions">
+        <button type="button" id="btnCancelArchive">Cancel</button>
+        <button type="button" class="primary" id="btnConfirmArchive">Archive &amp; Log Snapshot</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast">Saved</div>
+
+  <script>
+    const CORE_MODULE_IDS = new Set(["family", "priorities", "history"]);
+    let data = { version: 1, maxActive: 3, currentContext: "", goals: [] };
+    let household = null;
+    let me = null;
+    let memberAccents = {};
+    let editingId = null;
+    let archivingId = null;
+
+    function esc(s) {
+      return String(s ?? "").replace(/[&<>"']/g, c => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[c]));
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.remove("show"), 2200);
+    }
+
+    function applyTheme() {
+      const saved = localStorage.getItem("lifeos_theme") || "dark";
+      document.body.classList.toggle("light", saved === "light");
+    }
+    applyTheme();
+    document.getElementById("btnTheme").onclick = () => {
+      const next = document.body.classList.contains("light") ? "dark" : "light";
+      localStorage.setItem("lifeos_theme", next);
+      applyTheme();
+    };
+
+    async function loadAll(notify = false) {
+      const pill = document.getElementById("syncPill");
+      try {
+        const [pRes, hRes, mRes] = await Promise.all([
+          fetch("/api/shared/priorities", { cache: "no-store" }),
+          fetch("/api/household", { cache: "no-store" }),
+          fetch("/api/auth/me", { cache: "no-store" })
+        ]);
+        if (!pRes.ok) throw new Error("API error");
+        data = await pRes.json();
+        data.goals = Array.isArray(data.goals) ? data.goals : [];
+        data.maxActive = Number(data.maxActive || 3);
+        if (hRes.ok) household = await hRes.json();
+        if (mRes.ok) me = await mRes.json();
+
+        populateDropdowns();
+        pill.className = "sync-pill synced";
+        pill.textContent = "● Synced to Disk";
+        document.getElementById("updatedAtText").textContent = data.updatedAt
+          ? `Updated: ${data.updatedAt}`
+          : "Shared file: priorities.json";
+        render();
+        if (notify) showToast("Reloaded from disk");
+      } catch {
+        pill.className = "sync-pill local";
+        pill.textContent = "○ Server Offline";
+      }
+    }
+
+    function populateDropdowns() {
+      const ownerSel = document.getElementById("gOwner");
+      memberAccents = {};
+      const members = household?.members || [];
+      ownerSel.innerHTML = `<option value="Shared">Shared</option>` +
+        members.map(m => {
+          memberAccents[m.displayName] = m.accent || "accent";
+          return `<option value="${esc(m.displayName)}">${esc(m.displayName)}</option>`;
+        }).join("");
+
+      const modSel = document.getElementById("gModule");
+      const mods = household?.shared?.modules || [];
+      modSel.innerHTML = `<option value="">None</option>` +
+        mods.map(m => `<option value="${esc(m.href)}">${esc(m.label)} (${esc(m.href)})</option>`).join("");
+    }
+
+    async function saveData(msg = "Saved") {
+      try {
+        const res = await fetch("/api/shared/priorities", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(data)
+        });
+        if (!res.ok) throw new Error("Save failed");
+        const out = await res.json();
+        data.updatedAt = out.updatedAt;
+        document.getElementById("updatedAtText").textContent = `Updated: ${out.updatedAt}`;
+        showToast(msg);
+      } catch {
+        showToast("Save failed");
+      }
+    }
+
+    function renderGoalCard(g) {
+      const ownerAccent = memberAccents[g.owner] || "green";
+      const bucket = g.bucket || "parked";
+      const linkedBtn = g.linkedModule
+        ? `<a href="${esc(g.linkedModule.replace(/^\//, ""))}" class="nav-btn" style="padding:3px 8px; font-size:12px;">Open Page →</a>`
+        : "";
+      const historyBtn = `<a href="history.html" class="nav-btn" style="padding:3px 8px; font-size:12px;" title="View full audit log">History</a>`;
+
+      let moveBtns = "";
+      if (bucket === "active") {
+        moveBtns = `
+          <button type="button" class="small" data-move="${esc(g.id)}" data-to="maintenance">→ Maintenance</button>
+          <button type="button" class="small" data-move="${esc(g.id)}" data-to="parked">Park</button>
+          <button type="button" class="small primary" data-archive="${esc(g.id)}">✓ Complete &amp; Archive</button>
+        `;
+      } else if (bucket === "maintenance") {
+        moveBtns = `
+          <button type="button" class="small" data-move="${esc(g.id)}" data-to="active">↑ Active</button>
+          <button type="button" class="small" data-move="${esc(g.id)}" data-to="parked">Park</button>
+          <button type="button" class="small" data-archive="${esc(g.id)}">Archive</button>
+        `;
+      } else if (bucket === "parked") {
+        moveBtns = `
+          <button type="button" class="small primary" data-move="${esc(g.id)}" data-to="active">↑ Promote to Active</button>
+          <button type="button" class="small" data-move="${esc(g.id)}" data-to="maintenance">Maintenance</button>
+          <button type="button" class="small danger" data-del="${esc(g.id)}">✕</button>
+        `;
+      } else {
+        moveBtns = `
+          <button type="button" class="small" data-move="${esc(g.id)}" data-to="parked">Restore to Parked</button>
+          ${historyBtn}
+        `;
+      }
+
+      return `
+        <article class="goal-card">
+          <div class="goal-top">
+            <div class="goal-title">${esc(g.title)}</div>
+            <div style="display:flex; gap:5px; flex-wrap:wrap;">
+              <span class="badge ${esc(ownerAccent)}">${esc(g.owner || "Shared")}</span>
+              ${g.horizon ? `<span class="badge mono">${esc(g.horizon)}</span>` : ""}
+            </div>
+          </div>
+          ${g.why ? `<div class="goal-why">${esc(g.why)}</div>` : ""}
+          ${g.nextAction && bucket !== "archived" ? `<div class="goal-next"><strong>Next:</strong> ${esc(g.nextAction)}</div>` : ""}
+          ${g.outcomeNote && bucket === "archived" ? `<div class="goal-next"><strong>Outcome (${esc((g.archivedAt || "").slice(0, 10))}):</strong> ${esc(g.outcomeNote)}</div>` : ""}
+          <div class="goal-actions">
+            ${moveBtns}
+            ${linkedBtn}
+            ${bucket !== "archived" ? `<button type="button" class="small" data-edit="${esc(g.id)}">Edit</button>` : ""}
+          </div>
+        </article>
+      `;
+    }
+
+    function renderModules() {
+      const grid = document.getElementById("modulesGrid");
+      const mods = household?.shared?.modules || [];
+      const canToggle = me && me.role !== "wallboard";
+      grid.innerHTML = mods.map(m => {
+        const isCore = CORE_MODULE_IDS.has(m.id);
+        const isArchived = m.status === "archived" || m.enabled === false;
+        const statusBadge = isCore
+          ? `<span class="badge accent">Core · Pinned</span>`
+          : isArchived
+            ? `<span class="badge yellow">Archived</span>`
+            : `<span class="badge green">Pinned on Nav</span>`;
+        const actionBtn = isCore || !canToggle
+          ? ""
+          : isArchived
+            ? `<button type="button" class="small primary" data-mod-toggle="${esc(m.id)}" data-next="active">Pin to Dashboard</button>`
+            : `<button type="button" class="small" data-mod-toggle="${esc(m.id)}" data-next="archived">Archive to History</button>`;
+        return `
+          <div class="mod-card ${isArchived ? "archived" : ""}">
+            <div class="mod-top">
+              <div class="mod-title">${esc(m.label)}</div>
+              ${statusBadge}
+            </div>
+            <div style="font-size:11.5px; color:var(--text-muted); font-family:var(--mono);">${esc(m.href)}${m.archivedAt ? ` · archived ${esc(m.archivedAt.slice(0, 10))}` : ""}</div>
+            <div class="mod-actions">
+              <a href="${esc((m.href || "").replace(/^\//, ""))}" class="nav-btn" style="padding:3px 8px; font-size:12px;">Open →</a>
+              ${actionBtn}
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      grid.querySelectorAll("[data-mod-toggle]").forEach(btn => {
+        btn.onclick = async () => {
+          const id = btn.dataset.modToggle;
+          const status = btn.dataset.next;
+          const res = await fetch("/api/household/modules", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ id, status })
+          });
+          const out = await res.json();
+          if (!res.ok) {
+            showToast(out.error || "Could not update module");
+            return;
+          }
+          if (household && household.shared) household.shared.modules = out.modules;
+          showToast(status === "archived" ? "Moved page to Historical Reference" : "Pinned page to Dashboard");
+          renderModules();
+          // Refresh nav bar live
+          setTimeout(() => window.location.reload(), 450);
+        };
+      });
+    }
+
+    function render() {
+      document.getElementById("contextInput").value = data.currentContext || "";
+      document.getElementById("maxActiveSelect").value = String(data.maxActive || 3);
+
+      const active = data.goals.filter(g => g.bucket === "active");
+      const maint = data.goals.filter(g => g.bucket === "maintenance");
+      const parked = data.goals.filter(g => g.bucket === "parked" || !g.bucket);
+      const archived = data.goals.filter(g => g.bucket === "archived");
+
+      const maxA = Number(data.maxActive || 3);
+      const over = active.length > maxA;
+      const bar = document.getElementById("capacityBar");
+      bar.classList.toggle("over", over);
+      const wipBadge = document.getElementById("wipBadge");
+      wipBadge.className = "badge mono " + (over ? "red" : active.length === maxA ? "yellow" : "green");
+      wipBadge.textContent = over
+        ? `Over Capacity: ${active.length} / ${maxA} active`
+        : `Active Focus: ${active.length} / ${maxA}`;
+
+      document.getElementById("countActive").textContent = String(active.length);
+      document.getElementById("countMaint").textContent = String(maint.length);
+      document.getElementById("countParked").textContent = String(parked.length);
+      document.getElementById("countArchived").textContent = String(archived.length);
+
+      document.getElementById("listActive").innerHTML = active.length
+        ? active.map(renderGoalCard).join("")
+        : `<div class="empty-msg">No active priorities yet. Promote 1–3 realistic goals from Parked.</div>`;
+      document.getElementById("listMaint").innerHTML = maint.length
+        ? maint.map(renderGoalCard).join("")
+        : `<div class="empty-msg">Steady routines that no longer need active coaching live here.</div>`;
+      document.getElementById("listParked").innerHTML = parked.length
+        ? parked.map(renderGoalCard).join("")
+        : `<div class="empty-msg">Park future ideas here cleanly so they don't compete with today's focus.</div>`;
+      document.getElementById("listArchived").innerHTML = archived.length
+        ? archived.map(renderGoalCard).join("")
+        : `<div class="empty-msg">Completed priorities archive here with their outcome notes and full History timestamps.</div>`;
+
+      // Bind card actions
+      document.querySelectorAll("[data-move]").forEach(btn => {
+        btn.onclick = () => {
+          const id = btn.dataset.move;
+          const dest = btn.dataset.to;
+          const g = data.goals.find(x => x.id === id);
+          if (!g) return;
+          if (dest === "active") {
+            const curActive = data.goals.filter(x => x.bucket === "active").length;
+            if (curActive >= Number(data.maxActive || 3)) {
+              if (!confirm(`You already have ${curActive}/${data.maxActive} active priorities. Promote anyway? (Tip: park or complete one first to protect realistic capacity.)`)) {
+                return;
+              }
+            }
+          }
+          g.bucket = dest;
+          g.updatedAt = new Date().toISOString();
+          render();
+          saveData(`Moved to ${dest}`);
+        };
+      });
+
+      document.querySelectorAll("[data-edit]").forEach(btn => {
+        btn.onclick = () => openGoalModal(btn.dataset.edit);
+      });
+
+      document.querySelectorAll("[data-archive]").forEach(btn => {
+        btn.onclick = () => {
+          archivingId = btn.dataset.archive;
+          const g = data.goals.find(x => x.id === archivingId);
+          document.getElementById("archivePromptText").textContent =
+            `Archive "${g?.title || "Goal"}" into Historical Reference (also logged with exact date & time in History & Audit).`;
+          document.getElementById("archiveOutcome").value = g?.outcomeNote || "";
+          document.getElementById("archiveModal").classList.add("open");
+          document.getElementById("archiveOutcome").focus();
+        };
+      });
+
+      document.querySelectorAll("[data-del]").forEach(btn => {
+        btn.onclick = () => {
+          const idx = data.goals.findIndex(x => x.id === btn.dataset.del);
+          if (idx >= 0 && confirm("Remove this parked priority?")) {
+            data.goals.splice(idx, 1);
+            render();
+            saveData("Priority removed");
+          }
+        };
+      });
+
+      renderModules();
+    }
+
+    function openGoalModal(id = null) {
+      editingId = id;
+      const g = id ? data.goals.find(x => x.id === id) : null;
+      document.getElementById("goalModalTitle").textContent = g ? "Edit Shared Priority" : "Add Shared Priority";
+      document.getElementById("gTitle").value = g?.title || "";
+      document.getElementById("gBucket").value = g?.bucket && g.bucket !== "archived" ? g.bucket : "parked";
+      document.getElementById("gOwner").value = g?.owner || "Shared";
+      document.getElementById("gHorizon").value = g?.horizon || "Next 30 Days";
+      document.getElementById("gModule").value = g?.linkedModule || "";
+      document.getElementById("gWhy").value = g?.why || "";
+      document.getElementById("gNext").value = g?.nextAction || "";
+      document.getElementById("goalModal").classList.add("open");
+      document.getElementById("gTitle").focus();
+    }
+
+    document.getElementById("btnAddGoal").onclick = () => openGoalModal(null);
+    document.getElementById("btnCancelGoal").onclick = () => document.getElementById("goalModal").classList.remove("open");
+    document.getElementById("btnSaveGoal").onclick = () => {
+      const title = document.getElementById("gTitle").value.trim();
+      if (!title) { showToast("Enter a goal title"); return; }
+      const bucket = document.getElementById("gBucket").value;
+      const payload = {
+        id: editingId || ("pg-" + Date.now()),
+        title,
+        bucket,
+        owner: document.getElementById("gOwner").value,
+        horizon: document.getElementById("gHorizon").value.trim(),
+        linkedModule: document.getElementById("gModule").value,
+        why: document.getElementById("gWhy").value.trim(),
+        nextAction: document.getElementById("gNext").value.trim(),
+        updatedAt: new Date().toISOString()
+      };
+      if (editingId) {
+        const idx = data.goals.findIndex(x => x.id === editingId);
+        if (idx >= 0) data.goals[idx] = { ...data.goals[idx], ...payload };
+      } else {
+        data.goals.unshift(payload);
+      }
+      document.getElementById("goalModal").classList.remove("open");
+      render();
+      saveData(editingId ? "Priority updated" : "Priority added");
+    };
+
+    document.getElementById("btnCancelArchive").onclick = () => document.getElementById("archiveModal").classList.remove("open");
+    document.getElementById("btnConfirmArchive").onclick = () => {
+      const g = data.goals.find(x => x.id === archivingId);
+      if (!g) return;
+      g.bucket = "archived";
+      g.archivedAt = new Date().toISOString();
+      g.outcomeNote = document.getElementById("archiveOutcome").value.trim();
+      document.getElementById("archiveModal").classList.remove("open");
+      render();
+      saveData("Priority archived to Historical Reference");
+    };
+
+    document.getElementById("contextInput").onchange = (e) => {
+      data.currentContext = e.target.value.trim();
+      saveData("Context updated");
+    };
+    document.getElementById("maxActiveSelect").onchange = (e) => {
+      data.maxActive = Number(e.target.value || 3);
+      render();
+      saveData("Capacity cap updated");
+    };
+    document.getElementById("btnReload").onclick = () => loadAll(true);
+
+    loadAll();
+  </script>
+  <script src="lifeos-session.js"></script>
+</body>
+</html>

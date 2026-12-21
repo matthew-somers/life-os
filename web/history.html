@@ -238,6 +238,14 @@
       <a href="history.html" class="tab-btn active">History &amp; Audit</a>
     </nav>
 
+    <section class="filter-panel" id="archivedPagesBar" style="display:none; border-left:4px solid var(--yellow);">
+      <div class="pill-row">
+        <strong style="font-size:13.5px;">Archived / Historical Reference Pages</strong>
+        <a href="priorities.html#pagesPanel" style="font-size:12px; color:var(--accent); text-decoration:none; font-weight:600;">Manage Pinned Pages →</a>
+      </div>
+      <div class="pill-group" id="archivedPagesList"></div>
+    </section>
+
     <section class="filter-panel">
       <div class="pill-row">
         <div class="pill-group" id="quickPills">
@@ -404,6 +412,17 @@
       const m = memberMap[actor];
       if (m) return `<span class="badge ${esc(m.accent || "accent")}">${esc(m.displayName)}</span>`;
       const label = actor === "family" ? "Family" : (actor || "System");
+      if (entry.area === "priorities") {
+        return `
+          <details class="snap-box">
+            <summary>View Archived Priority Snapshot (${esc(snap.horizon || "Completed")})</summary>
+            <div class="snap-body">
+              ${snap.why ? `<div class="snap-sec"><h4>Why It Mattered</h4><div>${esc(snap.why)}</div></div>` : ""}
+              ${snap.outcomeNote ? `<div class="snap-sec"><h4>Outcome / What Worked</h4><div>${esc(snap.outcomeNote)}</div></div>` : ""}
+            </div>
+          </details>
+        `;
+      }
       return `<span class="badge green">${esc(label)}</span>`;
     }
 
@@ -414,7 +433,18 @@
         const rhythmHtml = (snap.dailyRhythm || []).map(r => `<li><strong>${esc(r.time)}</strong> — ${esc(r.block)} (${esc(r.owner || "—")})</li>`).join("");
         const expHtml = (snap.monthlyExpectations || []).map(e => `<li><strong>${esc(e.area)}:</strong> ${esc(e.expectation)} <em>[${esc(e.status || "Active")}]</em></li>`).join("");
         const wordsHtml = (snap.recentWordsAndMilestones || []).map(w => `<li><code>${esc(w.date || "")}</code> [${esc(w.type || "Log")}] ${esc(w.entry)}</li>`).join("");
+        if (entry.area === "priorities") {
         return `
+          <details class="snap-box">
+            <summary>View Archived Priority Snapshot (${esc(snap.horizon || "Completed")})</summary>
+            <div class="snap-body">
+              ${snap.why ? `<div class="snap-sec"><h4>Why It Mattered</h4><div>${esc(snap.why)}</div></div>` : ""}
+              ${snap.outcomeNote ? `<div class="snap-sec"><h4>Outcome / What Worked</h4><div>${esc(snap.outcomeNote)}</div></div>` : ""}
+            </div>
+          </details>
+        `;
+      }
+      return `
           <details class="snap-box">
             <summary>View Saved Snapshot (${esc(snap.windowLabel || "Child")} · ${snap.currentAgeMonths ?? "—"} mo · ${snap.wordAndMilestoneCount ?? 0} logged milestones)</summary>
             <div class="snap-body">
@@ -427,12 +457,34 @@
       }
       if (entry.area === "goals") {
         const tasksHtml = (snap.tasks || []).map(t => `<li>${t.done ? "✓" : "○"} ${esc(t.text)}</li>`).join("");
+        if (entry.area === "priorities") {
         return `
+          <details class="snap-box">
+            <summary>View Archived Priority Snapshot (${esc(snap.horizon || "Completed")})</summary>
+            <div class="snap-body">
+              ${snap.why ? `<div class="snap-sec"><h4>Why It Mattered</h4><div>${esc(snap.why)}</div></div>` : ""}
+              ${snap.outcomeNote ? `<div class="snap-sec"><h4>Outcome / What Worked</h4><div>${esc(snap.outcomeNote)}</div></div>` : ""}
+            </div>
+          </details>
+        `;
+      }
+      return `
           <details class="snap-box">
             <summary>View Saved Goal Snapshot (${esc(snap.status || "—")} · ${esc(snap.tier || "—")})</summary>
             <div class="snap-body">
               ${snap.notes ? `<div class="snap-sec"><h4>Notes</h4><div>${esc(snap.notes)}</div></div>` : ""}
               ${tasksHtml ? `<div class="snap-sec"><h4>Tasks</h4><ul>${tasksHtml}</ul></div>` : ""}
+            </div>
+          </details>
+        `;
+      }
+      if (entry.area === "priorities") {
+        return `
+          <details class="snap-box">
+            <summary>View Archived Priority Snapshot (${esc(snap.horizon || "Completed")})</summary>
+            <div class="snap-body">
+              ${snap.why ? `<div class="snap-sec"><h4>Why It Mattered</h4><div>${esc(snap.why)}</div></div>` : ""}
+              ${snap.outcomeNote ? `<div class="snap-sec"><h4>Outcome / What Worked</h4><div>${esc(snap.outcomeNote)}</div></div>` : ""}
             </div>
           </details>
         `;
@@ -494,12 +546,43 @@
           : "Wallboard mode — shared family history only";
 
         populateFacets(lastResponse.facets || {}, isMember);
+        renderArchivedPages(isMember);
         renderTimeline(lastResponse.entries || []);
         if (notify) showToast("History reloaded");
       } catch {
         pill.className = "sync-pill local";
         pill.textContent = "○ Server Offline";
       }
+    }
+
+    function renderArchivedPages(isMember) {
+      const bar = document.getElementById("archivedPagesBar");
+      const list = document.getElementById("archivedPagesList");
+      const archived = (household?.shared?.modules || []).filter(m => m.status === "archived" || m.enabled === false);
+      if (!archived.length) {
+        bar.style.display = "none";
+        return;
+      }
+      bar.style.display = "";
+      list.innerHTML = archived.map(m => `
+        <div style="display:inline-flex; align-items:center; gap:6px; padding:4px 9px; border-radius:8px; background:var(--bg); border:1px solid var(--border);">
+          <a href="${esc((m.href || "").replace(/^\//, ""))}" style="color:var(--text); text-decoration:none; font-weight:600; font-size:12.5px;">${esc(m.label)} →</a>
+          ${isMember ? `<button type="button" class="small" data-repin="${esc(m.id)}" title="Pin back to daily nav">Re-Pin</button>` : ""}
+        </div>
+      `).join("");
+      list.querySelectorAll("[data-repin]").forEach(btn => {
+        btn.onclick = async () => {
+          const res = await fetch("/api/household/modules", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ id: btn.dataset.repin, status: "active" })
+          });
+          if (res.ok) {
+            showToast("Re-pinned to Dashboard");
+            setTimeout(() => window.location.reload(), 400);
+          }
+        };
+      });
     }
 
     function populateFacets(facets, isMember) {
@@ -547,6 +630,7 @@
       const areaLabelMap = {
         child: depName,
         goals: "Goals",
+        priorities: "Priority Goals",
         meals: "Meals",
         sync: "Weekly Sync",
         conflicts: "Conflicts",
