@@ -1,0 +1,1130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Life OS — Achievements &amp; Stats</title>
+  <link rel="icon" type="image/png" href="reminder.png" />
+  <style>
+    :root {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface-2: #1f2630;
+      --border: #2d3540;
+      --border-hover: #445060;
+      --text: #e6edf3;
+      --text-muted: #8b949e;
+      --accent: #58a6ff;
+      --accent-soft: rgba(88, 166, 255, 0.14);
+      --green: #3fb950;
+      --green-soft: rgba(63, 185, 80, 0.14);
+      --yellow: #d29922;
+      --yellow-soft: rgba(210, 153, 34, 0.15);
+      --red: #f85149;
+      --red-soft: rgba(248, 81, 73, 0.14);
+      --purple: #a371f7;
+      --purple-soft: rgba(163, 113, 247, 0.15);
+      --gold: #f0b429;
+      --gold-soft: rgba(240, 180, 41, 0.16);
+      --gray-soft: rgba(139, 148, 158, 0.16);
+      --radius: 10px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body.light {
+      --bg: #f6f8fa;
+      --surface: #ffffff;
+      --surface-2: #f0f3f6;
+      --border: #d0d7de;
+      --border-hover: #afb8c1;
+      --text: #1f2328;
+      --text-muted: #57606a;
+      --accent: #0969da;
+      --accent-soft: rgba(9, 105, 218, 0.1);
+      --green: #1a7f37;
+      --green-soft: rgba(26, 127, 55, 0.1);
+      --yellow: #9a6700;
+      --yellow-soft: rgba(154, 103, 0, 0.12);
+      --red: #cf222e;
+      --red-soft: rgba(207, 34, 46, 0.1);
+      --purple: #8250df;
+      --purple-soft: rgba(130, 80, 223, 0.12);
+      --gold: #b07d00;
+      --gold-soft: rgba(176, 125, 0, 0.12);
+      --gray-soft: rgba(87, 96, 106, 0.12);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 14px;
+      line-height: 1.45;
+      min-height: 100vh;
+      padding: 20px;
+    }
+    .container { max-width: 1360px; margin: 0 auto; }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 18px;
+    }
+    .title-group h1 { font-size: 20px; font-weight: 650; letter-spacing: -0.02em; }
+    .subtitle-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      margin-top: 3px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+    .sync-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: 99px;
+      font-size: 11px;
+      font-weight: 600;
+      font-family: var(--mono);
+    }
+    .sync-pill.synced { background: var(--green-soft); color: var(--green); }
+    .sync-pill.local { background: var(--yellow-soft); color: var(--yellow); }
+
+    .header-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .reminder-thumb {
+      width: 56px;
+      height: 56px;
+      border-radius: 10px;
+      object-fit: cover;
+      object-position: center 35%;
+      border: 2px solid var(--accent);
+      flex-shrink: 0;
+      transition: transform 0.15s;
+    }
+    .reminder-thumb:hover { transform: scale(1.06); }
+
+    button, select, input, textarea, a.nav-btn {
+      font-family: inherit;
+      font-size: 13px;
+      color: var(--text);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 10px;
+      outline: none;
+      text-decoration: none;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    button, a.nav-btn { cursor: pointer; font-weight: 500; display: inline-flex; align-items: center; gap: 6px; }
+    button:hover, a.nav-btn:hover, input:focus, select:focus { border-color: var(--border-hover); }
+    button.primary { background: var(--accent); color: #fff; border-color: transparent; }
+    button.small { padding: 3px 8px; font-size: 12px; }
+    button.danger { color: var(--red); }
+
+    .tabs { display: flex; gap: 6px; margin-bottom: 18px; }
+    .tab-btn {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--text-muted);
+      padding: 7px 14px;
+      border-radius: 7px;
+      font-weight: 600;
+      text-decoration: none;
+    }
+    .tab-btn.active { background: var(--surface); border-color: var(--border); color: var(--text); }
+
+    /* Hero Rank + Top Stats */
+    .hero-grid {
+      display: grid;
+      grid-template-columns: 1.4fr repeat(3, 1fr);
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    @media (max-width: 960px) { .hero-grid { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 560px) { .hero-grid { grid-template-columns: 1fr; } }
+
+    .stat-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 15px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .stat-card.rank {
+      border-left: 3px solid var(--gold);
+      background: linear-gradient(135deg, var(--surface) 0%, var(--surface-2) 100%);
+    }
+    .stat-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      font-weight: 600;
+      display: flex;
+      justify-content: space-between;
+    }
+    .stat-big {
+      font-family: var(--mono);
+      font-size: 26px;
+      font-weight: 700;
+      line-height: 1.15;
+    }
+    .stat-sub { font-size: 12px; color: var(--text-muted); }
+
+    .progress-bar {
+      width: 100%;
+      height: 7px;
+      background: var(--surface-2);
+      border-radius: 99px;
+      overflow: hidden;
+    }
+    .progress-fill { height: 100%; background: var(--accent); border-radius: 99px; transition: width 0.25s ease; }
+    .progress-fill.green { background: var(--green); }
+    .progress-fill.gold { background: var(--gold); }
+    .progress-fill.purple { background: var(--purple); }
+    .progress-fill.yellow { background: var(--yellow); }
+
+    /* Analytics Row */
+    .analytics-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .panel h2 {
+      font-size: 15px;
+      font-weight: 650;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .bar-row {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .bar-row-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+    }
+    .bar-row-head .val { font-family: var(--mono); color: var(--text-muted); }
+
+    .telemetry-list {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .telemetry-item {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+    }
+    .telemetry-item .t-k { font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .telemetry-item .t-v { font-family: var(--mono); font-size: 17px; font-weight: 700; margin-top: 3px; }
+    .telemetry-item .t-s { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+
+    /* Timeline SVG chart */
+    .chart-wrap {
+      width: 100%;
+      min-height: 140px;
+      display: flex;
+      align-items: flex-end;
+      gap: 10px;
+      padding-top: 12px;
+    }
+    .chart-col {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+    .chart-bar-bg {
+      width: 100%;
+      max-width: 44px;
+      height: 105px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      display: flex;
+      align-items: flex-end;
+      overflow: hidden;
+    }
+    .chart-bar-fill {
+      width: 100%;
+      background: var(--accent);
+      border-radius: 4px 4px 0 0;
+      transition: height 0.25s;
+    }
+    .chart-count { font-family: var(--mono); font-size: 12px; font-weight: 700; }
+    .chart-date { font-family: var(--mono); font-size: 11px; color: var(--text-muted); }
+
+    /* Achievements */
+    .ach-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .ach-controls { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .seg-btn { font-size: 12px; padding: 4px 10px; background: var(--surface-2); color: var(--text-muted); }
+    .seg-btn.active { background: var(--gold-soft); border-color: var(--gold); color: var(--gold); font-weight: 600; }
+
+    .ach-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+      gap: 12px;
+    }
+    .ach-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+      display: flex;
+      gap: 12px;
+      align-items: flex-start;
+    }
+    .ach-card.unlocked {
+      border-color: var(--gold);
+      background: linear-gradient(180deg, var(--surface) 0%, var(--surface-2) 100%);
+    }
+    .ach-card.locked { opacity: 0.62; }
+    .ach-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--mono);
+      font-size: 16px;
+      font-weight: 700;
+      flex-shrink: 0;
+      background: var(--gray-soft);
+      color: var(--text-muted);
+    }
+    .ach-card.unlocked .ach-icon {
+      background: var(--gold-soft);
+      color: var(--gold);
+      border: 1px solid var(--gold);
+    }
+    .ach-body { flex: 1; display: flex; flex-direction: column; gap: 4px; }
+    .ach-title { font-weight: 650; font-size: 14px; display: flex; justify-content: space-between; gap: 6px; }
+    .ach-desc { font-size: 12.5px; color: var(--text-muted); }
+    .ach-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; align-items: center; }
+    .badge {
+      font-size: 11px;
+      padding: 2px 7px;
+      border-radius: 99px;
+      font-weight: 600;
+      background: var(--gray-soft);
+      color: var(--text-muted);
+    }
+    .badge.gold { background: var(--gold-soft); color: var(--gold); font-family: var(--mono); }
+    .badge.green { background: var(--green-soft); color: var(--green); font-family: var(--mono); }
+
+    .add-ach-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+    }
+
+    .steam-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+      gap: 12px;
+    }
+    .steam-card {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .steam-card img {
+      width: 100%;
+      height: 104px;
+      object-fit: cover;
+      background: var(--surface-2);
+    }
+    .steam-body {
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .steam-name { font-weight: 650; font-size: 14px; }
+    .steam-meta { display: flex; justify-content: space-between; font-size: 12px; color: var(--text-muted); font-family: var(--mono); }
+
+    .toast {
+      position: fixed;
+      bottom: 18px;
+      right: 18px;
+      background: var(--surface-2);
+      border: 1px solid var(--accent);
+      color: var(--text);
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s;
+      z-index: 200;
+    }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="title-group">
+        <h1><span data-lifeos-user>Personal</span> — Achievements &amp; Stats</h1>
+        <div class="subtitle-row">
+          <span class="sync-pill local" id="syncPill">○ Checking disk sync...</span>
+          <span id="lastSavedText">Reading state.json...</span>
+        </div>
+      </div>
+      <div class="header-actions">
+        <a href="index.html" class="nav-btn">← Back to Dashboard</a>
+        <button id="btnReload">Reload Disk</button>
+        <button id="btnTheme">Light / Dark</button>
+        <a href="reminder.png" target="_blank" title="Reminder (click to enlarge)">
+          <img src="reminder.png" alt="Reminder" class="reminder-thumb" />
+        </a>
+      </div>
+    </header>
+
+    <div class="tabs">
+      <a href="index.html" class="tab-btn">Upcoming &amp; Goals</a>
+      <span class="tab-btn active">Achievements &amp; Stats</span>
+      <a href="health.html" class="tab-btn">Health &amp; Sync →</a>
+      <a href="housing.html" class="tab-btn">Housing Modeler →</a>
+    </div>
+
+    <!-- Hero KPI Row -->
+    <section class="hero-grid">
+      <div class="stat-card rank">
+        <div class="stat-label">
+          <span>Operator Rank</span>
+          <span id="xpLabel" style="font-family:var(--mono); color:var(--gold);">0 XP</span>
+        </div>
+        <div class="stat-big" id="rankTitle">Level 1 · Initiated</div>
+        <div class="progress-bar"><div class="progress-fill gold" id="xpBar" style="width:0%"></div></div>
+        <div class="stat-sub" id="xpNextSub">Next level progress</div>
+      </div>
+
+      <div class="stat-card">
+        <div class="stat-label"><span>Trophies Unlocked</span><span id="trophyPct" style="font-family:var(--mono);">0%</span></div>
+        <div class="stat-big" id="trophyCount">0 / 0</div>
+        <div class="progress-bar"><div class="progress-fill gold" id="trophyBar" style="width:0%"></div></div>
+        <div class="stat-sub" id="trophySub">Auto-tracked + custom wins</div>
+      </div>
+
+      <div class="stat-card">
+        <div class="stat-label"><span>Coach Milestones</span><span id="milePct" style="font-family:var(--mono);">0%</span></div>
+        <div class="stat-big" id="mileCount">0 / 0</div>
+        <div class="progress-bar"><div class="progress-fill green" id="mileBar" style="width:0%"></div></div>
+        <div class="stat-sub" id="mileSub">Upcoming queue execution</div>
+      </div>
+
+      <div class="stat-card">
+        <div class="stat-label"><span>All Goal Sub-Tasks</span><span id="taskPct" style="font-family:var(--mono);">0%</span></div>
+        <div class="stat-big" id="taskCount">0 / 0</div>
+        <div class="progress-bar"><div class="progress-fill" id="taskBar" style="width:0%"></div></div>
+        <div class="stat-sub" id="taskSub">Across all active goals</div>
+      </div>
+    </section>
+
+    <!-- Analytics Panels -->
+    <section class="analytics-grid">
+      <!-- Completion Activity Timeline -->
+      <div class="panel">
+        <h2>Completion Timeline <span class="badge" id="activeDaysBadge">0 active days</span></h2>
+        <div class="chart-wrap" id="timelineChart"></div>
+      </div>
+
+      <!-- Tier & Category Breakdown -->
+      <div class="panel">
+        <h2>Progress by Tier &amp; Top Lanes</h2>
+        <div id="tierBars" style="display:flex; flex-direction:column; gap:10px;"></div>
+      </div>
+
+      <!-- Interesting Personal Telemetry -->
+      <div class="panel">
+        <h2>Personal Telemetry &amp; Projections</h2>
+        <div class="telemetry-list" id="telemetryGrid"></div>
+      </div>
+    </section>
+
+    <!-- Steam Gaming Telemetry -->
+    <section class="panel" style="margin-bottom: 18px;">
+      <h2>
+        Steam Gaming (Last 2 Weeks)
+        <div style="display:flex; gap:8px; align-items:center;">
+          <span class="badge" id="steamHoursBadge">Not configured</span>
+          <button class="small" id="btnRefreshSteam">Refresh Steam</button>
+        </div>
+      </h2>
+      <div id="steamContent" style="font-size:13px; color:var(--text-muted);">Loading Steam data...</div>
+      <div id="playniteWrap" style="margin-top:14px; padding-top:12px; border-top:1px solid var(--border);">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+          <strong style="font-size:13px;">Playnite / Non-Steam &amp; Emulator Games</strong>
+          <span class="badge" id="playniteBadge">0 tracked</span>
+        </div>
+        <div id="playniteContent" style="font-size:12.5px; color:var(--text-muted);">No Playnite sessions synced yet.</div>
+      </div>
+    </section>
+
+    <!-- Achievements Board -->
+    <section class="panel">
+      <div class="ach-header">
+        <h2>Achievements &amp; Milestones <span class="badge gold" id="achSummaryBadge">0 unlocked</span></h2>
+        <div class="ach-controls">
+          <button class="seg-btn active" data-afilter="all">All</button>
+          <button class="seg-btn" data-afilter="unlocked">Unlocked</button>
+          <button class="seg-btn" data-afilter="locked">Locked</button>
+        </div>
+      </div>
+
+      <div class="ach-grid" id="achGrid"></div>
+
+      <div class="add-ach-bar">
+        <input type="text" id="customAchTitle" placeholder="Log custom achievement (e.g., Beat Silksong DLC, Sub-25m 5K)..." style="flex:2; min-width:220px;" />
+        <input type="text" id="customAchDesc" placeholder="Short note / date detail..." style="flex:1.5; min-width:160px;" />
+        <input type="text" id="customAchCat" placeholder="Category (e.g., Gaming)" style="width:140px;" />
+        <button class="primary small" id="btnAddCustomAch">+ Log Achievement</button>
+      </div>
+    </section>
+  </div>
+
+  <div class="toast" id="toast">Saved</div>
+
+  <script>
+    const STORAGE_KEY = "lifeos_dashboard_state_v2";
+    const API_URL = "/api/member/state";
+
+    let state = null;
+    let achFilter = "all";
+    let diskSyncAvailable = false;
+
+    function localDateISO(d = new Date()) {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, "0");
+      const day = String(d.getDate()).padStart(2, "0");
+      return `${y}-${m}-${day}`;
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.remove("show"), 1800);
+    }
+
+    function setSyncStatus(synced, detail) {
+      diskSyncAvailable = synced;
+      const pill = document.getElementById("syncPill");
+      pill.className = "sync-pill " + (synced ? "synced" : "local");
+      pill.textContent = synced ? "● Synced to state.json" : "○ Browser-only";
+      if (detail) document.getElementById("lastSavedText").textContent = detail;
+    }
+
+    async function loadState() {
+      if (window.location.protocol.startsWith("http")) {
+        try {
+          const res = await fetch(API_URL, { cache: "no-store" });
+          if (res.ok) {
+            state = await res.json();
+            if (!Array.isArray(state.customAchievements)) state.customAchievements = [];
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+            setSyncStatus(true, `Live from state.json (${state.updatedAt || "now"})`);
+            renderAll();
+            return;
+          }
+        } catch (e) {
+          console.warn(e);
+        }
+      }
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        state = JSON.parse(raw);
+        if (!Array.isArray(state.customAchievements)) state.customAchievements = [];
+        setSyncStatus(false, "Loaded from browser localStorage");
+        renderAll();
+      } else {
+        setSyncStatus(false, "Open index.html first or start server.py");
+      }
+    }
+
+    async function saveState(toastMsg) {
+      if (!state) return;
+      state.updatedAt = new Date().toISOString();
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      if (window.location.protocol.startsWith("http")) {
+        try {
+          const res = await fetch(API_URL, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(state)
+          });
+          if (res.ok) {
+            setSyncStatus(true, `Saved to state.json`);
+            if (toastMsg) showToast(toastMsg);
+            return;
+          }
+        } catch (e) {}
+      }
+      if (toastMsg) showToast(toastMsg);
+    }
+
+    function hasUpcomingDone(id) {
+      return (state.upcomingTasks || []).some(t => t.id === id && t.done);
+    }
+    function goalTaskDone(goalId, taskId) {
+      const g = (state.goals || []).find(x => x.id === goalId);
+      return g ? (g.tasks || []).some(t => t.id === taskId && t.done) : false;
+    }
+    function goalStatus(goalId) {
+      const g = (state.goals || []).find(x => x.id === goalId);
+      return g ? g.status : "";
+    }
+
+    function computeAchievements() {
+      const upcomingDone = (state.upcomingTasks || []).filter(t => t.done).length;
+      const weeklyDone = (state.weeklyHabits || []).filter(h => h.done).length;
+      const weeklyTotal = (state.weeklyHabits || []).length;
+      const m = state.metrics || {};
+
+      const goalsDone = (state.goals || []).filter(g => g.status === "Done").length;
+      const goalsTotal = (state.goals || []).length;
+      const tasksDone = (state.goals || []).reduce((acc, g) => acc + (g.tasks || []).filter(t => t.done).length, 0);
+      const wStart = Number(m.weightStart ?? 0);
+      const wCur = Number(m.weightCurrent ?? 0);
+      const wGoal = Number(m.weightGoal ?? 0);
+      const hasWeightGoal = wStart > 0 && wGoal > 0 && wStart > wGoal;
+
+      const autoList = [
+        {
+          id: "a-sys",
+          code: "OS",
+          title: "System Online",
+          desc: "Deployed local Life OS Dashboard with live two-way state.json sync.",
+          category: "Systems",
+          xp: 50,
+          unlocked: true,
+          progress: "Active"
+        },
+        {
+          id: "a-first-milestone",
+          code: "1×",
+          title: "First Milestone Shipped",
+          desc: "Complete your first tracked milestone on the dashboard.",
+          category: "Execution",
+          xp: 50,
+          unlocked: upcomingDone >= 1,
+          progress: `${Math.min(upcomingDone, 1)}/1`
+        },
+        {
+          id: "a-m5",
+          code: "5×",
+          title: "Momentum Builder",
+          desc: "Complete at least 5 tracked milestones.",
+          category: "Execution",
+          xp: 75,
+          unlocked: upcomingDone >= 5,
+          progress: `${Math.min(upcomingDone, 5)}/5`
+        },
+        {
+          id: "a-m10",
+          code: "10",
+          title: "Double-Digit Finisher",
+          desc: "Complete at least 10 tracked milestones.",
+          category: "Execution",
+          xp: 125,
+          unlocked: upcomingDone >= 10,
+          progress: `${Math.min(upcomingDone, 10)}/10`
+        },
+        {
+          id: "a-m25",
+          code: "25",
+          title: "Quarter-Century Operator",
+          desc: "Complete at least 25 tracked milestones.",
+          category: "Execution",
+          xp: 200,
+          unlocked: upcomingDone >= 25,
+          progress: `${Math.min(upcomingDone, 25)}/25`
+        },
+        {
+          id: "a-t10",
+          code: "T+",
+          title: "Steady Progress",
+          desc: "Check off 10 goal subtasks across your active goals.",
+          category: "Goals",
+          xp: 100,
+          unlocked: tasksDone >= 10,
+          progress: `${Math.min(tasksDone, 10)}/10`
+        },
+        {
+          id: "a-g1",
+          code: "G1",
+          title: "Goal Completed",
+          desc: "Finish your first full goal from start to Done.",
+          category: "Goals",
+          xp: 150,
+          unlocked: goalsDone >= 1,
+          progress: `${Math.min(goalsDone, 1)}/1`
+        },
+        {
+          id: "a-g3",
+          code: "G3",
+          title: "Three-Goal Finisher",
+          desc: "Bring 3 separate goals cleanly to Done.",
+          category: "Goals",
+          xp: 250,
+          unlocked: goalsDone >= 3,
+          progress: `${Math.min(goalsDone, 3)}/3`
+        },
+        {
+          id: "a-week",
+          code: "WK",
+          title: "Full Week Sweep",
+          desc: "Hit every single Weekly Core Anchor in the same week.",
+          category: "Consistency",
+          xp: 150,
+          unlocked: weeklyTotal > 0 && weeklyDone === weeklyTotal,
+          progress: `${weeklyDone}/${weeklyTotal}`
+        },
+        ...(hasWeightGoal ? [
+          {
+            id: "a-w-half",
+            code: "50%",
+            title: "Halfway to Target Weight",
+            desc: `Cross the halfway mark between ${wStart} lbs and ${wGoal} lbs.`,
+            category: "Health",
+            xp: 125,
+            unlocked: wCur > 0 && wCur <= (wStart + wGoal) / 2,
+            progress: `${wCur.toFixed(1)} → ${((wStart + wGoal) / 2).toFixed(1)}`
+          },
+          {
+            id: "a-w-goal",
+            code: "WT",
+            title: "Target Weight Locked",
+            desc: `Reach your ${wGoal} lbs target weight.`,
+            category: "Health",
+            xp: 250,
+            unlocked: wCur > 0 && wCur <= wGoal,
+            progress: `${wCur.toFixed(1)} → ${wGoal}`
+          }
+        ] : [])
+      ];
+
+      const custom = (state.customAchievements || []).map(c => ({
+        id: c.id,
+        code: "★",
+        title: c.title,
+        desc: c.desc || "Custom logged win.",
+        category: c.category || "Custom",
+        xp: 100,
+        unlocked: true,
+        progress: c.date || "Logged",
+        isCustom: true
+      }));
+
+      return [...custom, ...autoList];
+    }
+
+    function computeRank(xp) {
+      const levels = [
+        { lvl: 1, min: 0, name: "Initiated" },
+        { lvl: 2, min: 200, name: "Calibrated" },
+        { lvl: 3, min: 450, name: "Systems Operator" },
+        { lvl: 4, min: 750, name: "Momentum Engine" },
+        { lvl: 5, min: 1100, name: "Portfolio Architect" },
+        { lvl: 6, min: 1500, name: "Executive Master" }
+      ];
+      let cur = levels[0];
+      let next = levels[1];
+      for (let i = 0; i < levels.length; i++) {
+        if (xp >= levels[i].min) {
+          cur = levels[i];
+          next = levels[i + 1] || null;
+        }
+      }
+      const pct = next ? Math.min(100, Math.round(((xp - cur.min) / (next.min - cur.min)) * 100)) : 100;
+      return { cur, next, pct };
+    }
+
+    function renderAll() {
+      if (!state) return;
+      document.body.classList.toggle("light", state.theme === "light");
+
+      const achs = computeAchievements();
+      const unlockedAchs = achs.filter(a => a.unlocked);
+      const totalXP = unlockedAchs.reduce((acc, a) => acc + (a.xp || 0), 0);
+      const rank = computeRank(totalXP);
+
+      document.getElementById("xpLabel").textContent = `${totalXP} XP`;
+      document.getElementById("rankTitle").textContent = `Level ${rank.cur.lvl} · ${rank.cur.name}`;
+      document.getElementById("xpBar").style.width = `${rank.pct}%`;
+      document.getElementById("xpNextSub").textContent = rank.next
+        ? `${rank.next.min - totalXP} XP to Level ${rank.next.lvl} (${rank.next.name})`
+        : "Max rank achieved";
+
+      const tPct = achs.length ? Math.round((unlockedAchs.length / achs.length) * 100) : 0;
+      document.getElementById("trophyCount").textContent = `${unlockedAchs.length} / ${achs.length}`;
+      document.getElementById("trophyPct").textContent = `${tPct}%`;
+      document.getElementById("trophyBar").style.width = `${tPct}%`;
+
+      const up = state.upcomingTasks || [];
+      const upDone = up.filter(t => t.done).length;
+      const upPct = up.length ? Math.round((upDone / up.length) * 100) : 0;
+      document.getElementById("mileCount").textContent = `${upDone} / ${up.length}`;
+      document.getElementById("milePct").textContent = `${upPct}%`;
+      document.getElementById("mileBar").style.width = `${upPct}%`;
+
+      const allTasks = (state.goals || []).flatMap(g => g.tasks || []);
+      const allDone = allTasks.filter(t => t.done).length;
+      const allPct = allTasks.length ? Math.round((allDone / allTasks.length) * 100) : 0;
+      document.getElementById("taskCount").textContent = `${allDone} / ${allTasks.length}`;
+      document.getElementById("taskPct").textContent = `${allPct}%`;
+      document.getElementById("taskBar").style.width = `${allPct}%`;
+
+      renderTimeline(up);
+      renderTierBars();
+      renderTelemetry();
+      renderAchievements(achs);
+    }
+
+    function renderTimeline(upcoming) {
+      const byDate = {};
+      upcoming.filter(t => t.done && t.completedAt).forEach(t => {
+        byDate[t.completedAt] = (byDate[t.completedAt] || 0) + 1;
+      });
+      const dates = Object.keys(byDate).sort();
+      document.getElementById("activeDaysBadge").textContent = `${dates.length} active days`;
+
+      const wrap = document.getElementById("timelineChart");
+      wrap.innerHTML = "";
+      if (dates.length === 0) {
+        wrap.innerHTML = `<div style="color:var(--text-muted); font-size:13px;">Check off upcoming milestones to populate completion velocity.</div>`;
+        return;
+      }
+      const maxVal = Math.max(...dates.map(d => byDate[d]), 1);
+      dates.slice(-10).forEach(d => {
+        const count = byDate[d];
+        const hPct = Math.round((count / maxVal) * 100);
+        const col = document.createElement("div");
+        col.className = "chart-col";
+        col.innerHTML = `
+          <div class="chart-count">${count}</div>
+          <div class="chart-bar-bg"><div class="chart-bar-fill" style="height:${hPct}%"></div></div>
+          <div class="chart-date">${d.slice(5)}</div>
+        `;
+        wrap.appendChild(col);
+      });
+    }
+
+    function renderTierBars() {
+      const wrap = document.getElementById("tierBars");
+      wrap.innerHTML = "";
+      const tiers = [
+        { key: "Tier 1", label: "Tier 1 — Core Anchors", cls: "green" },
+        { key: "Tier 2", label: "Tier 2 — Legal / Medical / Home", cls: "yellow" },
+        { key: "Tier 3", label: "Tier 3 — Career / Builder / Play", cls: "purple" }
+      ];
+      tiers.forEach(t => {
+        const gs = (state.goals || []).filter(g => g.tier === t.key);
+        const tasks = gs.flatMap(g => g.tasks || []);
+        const done = tasks.filter(x => x.done).length;
+        const pct = tasks.length ? Math.round((done / tasks.length) * 100) : 0;
+        const row = document.createElement("div");
+        row.className = "bar-row";
+        row.innerHTML = `
+          <div class="bar-row-head"><span>${t.label}</span><span class="val">${done}/${tasks.length} (${pct}%)</span></div>
+          <div class="progress-bar"><div class="progress-fill ${t.cls}" style="width:${pct}%"></div></div>
+        `;
+        wrap.appendChild(row);
+      });
+
+      // Category counts from completed milestones
+      const catCounts = {};
+      (state.upcomingTasks || []).filter(u => u.done).forEach(u => {
+        const c = u.category || "General";
+        catCounts[c] = (catCounts[c] || 0) + 1;
+      });
+      const topCats = Object.entries(catCounts).sort((a, b) => b[1] - a[1]).slice(0, 4);
+      if (topCats.length) {
+        const sep = document.createElement("div");
+        sep.style.cssText = "margin-top:6px; padding-top:10px; border-top:1px solid var(--border); font-size:11px; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.04em; font-weight:600;";
+        sep.textContent = "Top Completed Categories";
+        wrap.appendChild(sep);
+
+        const maxC = topCats[0][1];
+        topCats.forEach(([cat, cnt]) => {
+          const row = document.createElement("div");
+          row.className = "bar-row";
+          row.innerHTML = `
+            <div class="bar-row-head"><span>${escapeHtml(cat)}</span><span class="val">${cnt} completed</span></div>
+            <div class="progress-bar"><div class="progress-fill" style="width:${Math.round((cnt / maxC) * 100)}%"></div></div>
+          `;
+          wrap.appendChild(row);
+        });
+      }
+    }
+
+    function renderTelemetry() {
+      const m = state.metrics || {};
+      const wStart = Number(m.weightStart ?? 0);
+      const wCur = Number(m.weightCurrent ?? 0);
+      const wGoal = Number(m.weightGoal ?? 0);
+      const lost = wStart > 0 && wCur > 0 ? Math.max(0, wStart - wCur).toFixed(1) : "0.0";
+      const rem = wCur > 0 && wGoal > 0 ? Math.max(0, wCur - wGoal).toFixed(1) : "0.0";
+
+      const legacyKey = Object.keys(m).find(k => k.endsWith("Bottles"));
+      const prefix = legacyKey ? legacyKey.slice(0, -7) : null;
+      const capCount = m.capCount ?? (prefix ? m[prefix + "Bottles"] : 0) ?? 0;
+      const capMax = m.capMax ?? (prefix ? m[prefix + "Max"] : 12) ?? 12;
+      const capYear = m.capYear ?? (prefix ? m[prefix + "Year"] : new Date().getFullYear());
+      const capLabel = m.capLabel || `${capYear} Habit Cap`;
+
+      const weekly = state.weeklyHabits || [];
+      const weeklyDone = weekly.filter(h => h.done).length;
+
+      const items = [
+        { k: "Weight Progress", v: wCur > 0 ? `${wCur.toFixed(1)} lbs` : "—", s: wGoal > 0 ? `-${lost} lbs · ${rem} lbs to ${wGoal}` : "Track via dashboard or smart scale" },
+        { k: capLabel, v: `${capCount} / ${capMax}`, s: `Annual budget (${capYear})` },
+        { k: "Weekly Anchors", v: `${weeklyDone} / ${weekly.length}`, s: "Completed this week" },
+        { k: "Active Goals", v: String((state.goals || []).length), s: `${(state.goals || []).filter(g => g.status === "Done").length} completed` }
+      ];
+
+      const grid = document.getElementById("telemetryGrid");
+      grid.innerHTML = items.map(i => `
+        <div class="telemetry-item">
+          <div class="t-k">${i.k}</div>
+          <div class="t-v">${i.v}</div>
+          <div class="t-s">${i.s}</div>
+        </div>
+      `).join("");
+    }
+
+    function renderAchievements(achs) {
+      const unlockedCount = achs.filter(a => a.unlocked).length;
+      document.getElementById("achSummaryBadge").textContent = `${unlockedCount} / ${achs.length} unlocked`;
+
+      const filtered = achs.filter(a => {
+        if (achFilter === "unlocked") return a.unlocked;
+        if (achFilter === "locked") return !a.unlocked;
+        return true;
+      });
+
+      const grid = document.getElementById("achGrid");
+      grid.innerHTML = "";
+
+      filtered.forEach(a => {
+        const card = document.createElement("div");
+        card.className = "ach-card " + (a.unlocked ? "unlocked" : "locked");
+        card.innerHTML = `
+          <div class="ach-icon">${escapeHtml(a.code)}</div>
+          <div class="ach-body">
+            <div class="ach-title">
+              <span>${escapeHtml(a.title)}</span>
+              ${a.isCustom ? `<button class="small danger" style="padding:1px 6px;" title="Delete">×</button>` : ""}
+            </div>
+            <div class="ach-desc">${escapeHtml(a.desc)}</div>
+            <div class="ach-meta">
+              <span class="badge ${a.unlocked ? "gold" : ""}">${a.unlocked ? "UNLOCKED" : "LOCKED"} · +${a.xp} XP</span>
+              <span class="badge">${escapeHtml(a.category)}</span>
+              <span class="badge ${a.unlocked ? "green" : ""}">${escapeHtml(a.progress)}</span>
+            </div>
+          </div>
+        `;
+        if (a.isCustom) {
+          card.querySelector("button").onclick = () => {
+            state.customAchievements = state.customAchievements.filter(x => x.id !== a.id);
+            saveState("Custom achievement removed");
+            renderAll();
+          };
+        }
+        grid.appendChild(card);
+      });
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    document.querySelectorAll("[data-afilter]").forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll("[data-afilter]").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        achFilter = btn.dataset.afilter;
+        renderAll();
+      };
+    });
+
+    document.getElementById("btnAddCustomAch").onclick = () => {
+      const titleEl = document.getElementById("customAchTitle");
+      const descEl = document.getElementById("customAchDesc");
+      const catEl = document.getElementById("customAchCat");
+      const title = titleEl.value.trim();
+      if (!title || !state) return;
+      state.customAchievements.unshift({
+        id: "ca-" + Date.now(),
+        title,
+        desc: descEl.value.trim() || "Logged manually.",
+        category: catEl.value.trim() || "Win",
+        date: localDateISO()
+      });
+      titleEl.value = "";
+      descEl.value = "";
+      catEl.value = "";
+      saveState("Achievement logged");
+      renderAll();
+    };
+
+    document.getElementById("btnReload").onclick = async () => {
+      await loadState();
+      showToast("Reloaded from disk");
+    };
+
+    document.getElementById("btnTheme").onclick = () => {
+      if (!state) return;
+      state.theme = state.theme === "dark" ? "light" : "dark";
+      saveState();
+      renderAll();
+    };
+
+    async function loadSteam(force = false) {
+      const wrap = document.getElementById("steamContent");
+      const badge = document.getElementById("steamHoursBadge");
+      if (!window.location.protocol.startsWith("http")) {
+        badge.textContent = "Server required";
+        wrap.textContent = "Open via http://127.0.0.1:8765/stats.html to load Steam Web API data.";
+        return;
+      }
+      try {
+        const res = await fetch("/api/member/steam" + (force ? "?refresh=1" : ""), { cache: "no-store" });
+        const data = await res.json();
+        if (!data.configured) {
+          badge.textContent = "Setup needed";
+          wrap.innerHTML = `Add your Steam Web API key and 17-digit SteamID64 to <code>steam_config.json</code> (no server restart needed), ensure Steam Game Details are Public, then click <strong>Refresh Steam</strong>.`;
+          return;
+        }
+        if (data.error) {
+          badge.textContent = "API error";
+          wrap.textContent = data.error;
+          return;
+        }
+        badge.className = "badge green";
+        badge.textContent = `${data.totalHours2Weeks} hrs (14d)`;
+        if (!data.games || !data.games.length) {
+          wrap.textContent = "No Steam playtime recorded in the last 2 weeks (or Steam Game Details are set to Private).";
+          return;
+        }
+        wrap.innerHTML = `<div class="steam-grid">` + data.games.map(g => {
+          const hasAch = g.achTotal && g.achTotal > 0;
+          const pct = hasAch ? Math.round((g.achUnlocked / g.achTotal) * 100) : 0;
+          return `
+            <div class="steam-card">
+              <img src="${escapeHtml(g.capsuleUrl)}" alt="${escapeHtml(g.name)}" onerror="this.style.display='none'" />
+              <div class="steam-body">
+                <div class="steam-name">${escapeHtml(g.name)}</div>
+                <div class="steam-meta">
+                  <span>14d: ${g.hours2Weeks}h</span>
+                  <span>Total: ${g.hoursForever}h</span>
+                </div>
+                ${hasAch ? `
+                  <div class="progress-bar"><div class="progress-fill gold" style="width:${pct}%"></div></div>
+                  <div class="steam-meta">
+                    <span>Achievements: ${g.achUnlocked}/${g.achTotal} (${pct}%)</span>
+                    <span>${g.latestUnlock ? `Last: ${g.latestUnlock}` : ""}</span>
+                  </div>
+                ` : `<div style="font-size:11px; color:var(--text-muted);">No achievement data</div>`}
+              </div>
+            </div>
+          `;
+        }).join("") + `</div>`;
+      } catch (e) {
+        badge.textContent = "Offline";
+        wrap.textContent = "Could not reach /api/member/steam.";
+      }
+    }
+
+    async function loadPlaynite() {
+      const wrap = document.getElementById("playniteContent");
+      const badge = document.getElementById("playniteBadge");
+      if (!window.location.protocol.startsWith("http")) return;
+      try {
+        const res = await fetch("/api/member/playnite", { cache: "no-store" });
+        const data = await res.json();
+        const games = data.games || [];
+        badge.textContent = `${games.length} tracked`;
+        if (!games.length) {
+          wrap.textContent = "No Playnite sessions synced yet. Add the Playnite Exit Script to POST to /api/playnite-sync.";
+          return;
+        }
+        badge.className = "badge green";
+        wrap.innerHTML = `<div class="steam-grid">` + games.map(g => `
+          <div class="steam-card">
+            <div class="steam-body">
+              <div class="steam-name">${escapeHtml(g.name)}</div>
+              <div class="steam-meta">
+                <span>Total: ${g.hoursForever}h</span>
+                <span>Plays: ${g.playCount}</span>
+              </div>
+              <div class="steam-meta">
+                <span>${escapeHtml(g.platform || g.source)}</span>
+                <span>Last: ${escapeHtml(g.lastPlayed)}</span>
+              </div>
+            </div>
+          </div>
+        `).join("") + `</div>`;
+      } catch (e) {}
+    }
+
+    document.getElementById("btnRefreshSteam").onclick = () => { loadSteam(true); loadPlaynite(); };
+
+    loadState();
+    loadSteam(false);
+    loadPlaynite();
+  </script>
+  <script src="lifeos-session.js"></script>
+</body>
+</html>

@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Family Life OS — Sunday Sync &amp; Written Agreements</title>
+  <link rel="icon" type="image/png" href="reminder.png" />
+  <style>
+    :root {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface-2: #1f2630;
+      --border: #2d3540;
+      --border-hover: #445060;
+      --text: #e6edf3;
+      --text-muted: #8b949e;
+      --accent: #58a6ff;
+      --accent-soft: rgba(88, 166, 255, 0.14);
+      --green: #3fb950;
+      --green-soft: rgba(63, 185, 80, 0.14);
+      --yellow: #d29922;
+      --yellow-soft: rgba(210, 153, 34, 0.15);
+      --red: #f85149;
+      --red-soft: rgba(248, 81, 73, 0.14);
+      --purple: #a371f7;
+      --purple-soft: rgba(163, 113, 247, 0.15);
+      --gray-soft: rgba(139, 148, 158, 0.16);
+      --radius: 10px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body.light {
+      --bg: #f6f8fa;
+      --surface: #ffffff;
+      --surface-2: #f0f3f6;
+      --border: #d0d7de;
+      --border-hover: #afb8c1;
+      --text: #1f2328;
+      --text-muted: #57606a;
+      --accent: #0969da;
+      --accent-soft: rgba(9, 105, 218, 0.1);
+      --green: #1a7f37;
+      --green-soft: rgba(26, 127, 55, 0.1);
+      --yellow: #9a6700;
+      --yellow-soft: rgba(154, 103, 0, 0.12);
+      --red: #cf222e;
+      --red-soft: rgba(207, 34, 46, 0.1);
+      --purple: #8250df;
+      --purple-soft: rgba(130, 80, 223, 0.12);
+      --gray-soft: rgba(87, 96, 106, 0.12);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg); color: var(--text); font-family: var(--sans);
+      font-size: 14px; line-height: 1.45; min-height: 100vh; padding: 20px;
+    }
+    .container { max-width: 1200px; margin: 0 auto; }
+
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--border); margin-bottom: 16px;
+    }
+    .title-group h1 { font-size: 20px; font-weight: 650; letter-spacing: -0.02em; }
+    .subtitle-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 3px; font-size: 12px; color: var(--text-muted); }
+    .sync-pill {
+      display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px;
+      border-radius: 99px; font-size: 11px; font-weight: 600; font-family: var(--mono);
+    }
+    .sync-pill.synced { background: var(--green-soft); color: var(--green); }
+    .sync-pill.local { background: var(--yellow-soft); color: var(--yellow); }
+
+    .header-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .reminder-thumb {
+      width: 52px; height: 52px; border-radius: 10px; object-fit: cover; object-position: center 35%;
+      border: 2px solid var(--accent); flex-shrink: 0;
+    }
+
+    button, select, input, textarea {
+      font-family: inherit; font-size: 13px; color: var(--text);
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 6px; padding: 6px 10px; outline: none;
+    }
+    button { cursor: pointer; font-weight: 500; }
+    button:hover, select:hover, input:focus, textarea:focus { border-color: var(--border-hover); }
+    button.primary { background: var(--accent); color: #fff; border-color: transparent; }
+    button.small { padding: 3px 8px; font-size: 12px; }
+    button.danger { color: var(--red); }
+
+    .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+    .tab-btn {
+      background: transparent; border: 1px solid transparent; color: var(--text-muted);
+      padding: 7px 14px; border-radius: 7px; font-weight: 600; text-decoration: none;
+      display: inline-flex; align-items: center; gap: 5px; font-size: 13px;
+    }
+    .tab-btn:hover { color: var(--text); border-color: var(--border); }
+    .tab-btn.active { background: var(--surface); border-color: var(--border); color: var(--text); }
+
+    .timer-bar {
+      background: var(--surface); border: 1px solid var(--border); border-left: 4px solid var(--purple);
+      border-radius: var(--radius); padding: 14px 18px; margin-bottom: 16px;
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
+    }
+    .timer-readout {
+      font-family: var(--mono); font-size: 28px; font-weight: 700; letter-spacing: 0.04em;
+    }
+    .timer-readout.warn { color: var(--yellow); }
+    .timer-readout.done { color: var(--red); }
+
+    .panel {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 16px; margin-bottom: 16px;
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .panel.purple-top { border-top: 3px solid var(--purple); }
+    .panel.green-top { border-top: 3px solid var(--green); }
+    .panel h2 { font-size: 15px; font-weight: 650; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+
+    .badge {
+      font-size: 11px; padding: 2px 8px; border-radius: 99px; font-weight: 600;
+      background: var(--gray-soft); color: var(--text-muted); white-space: nowrap;
+    }
+    .badge.purple { background: var(--purple-soft); color: var(--purple); }
+    .badge.green { background: var(--green-soft); color: var(--green); }
+    .badge.accent { background: var(--accent-soft); color: var(--accent); }
+    .badge.mono { font-family: var(--mono); }
+
+    .agenda-list { list-style: none; display: flex; flex-direction: column; gap: 8px; }
+    .agenda-item {
+      display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px;
+      background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+    }
+    .agenda-item.done { opacity: 0.58; }
+    .agenda-item.done .a-text { text-decoration: line-through; color: var(--text-muted); }
+    .agenda-item input[type="checkbox"] { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--green); cursor: pointer; flex-shrink: 0; }
+
+    .agreement-grid { display: flex; flex-direction: column; gap: 10px; }
+    .agreement-card {
+      background: var(--bg); border: 1px solid var(--border); border-left: 3px solid var(--green);
+      border-radius: 8px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .agreement-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+
+    .form-row { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+    .form-row input, .form-row select, .form-row textarea { flex: 1; min-width: 130px; }
+
+    .toast {
+      position: fixed; bottom: 18px; right: 18px; background: var(--surface-2); border: 1px solid var(--accent);
+      color: var(--text); padding: 8px 14px; border-radius: 8px; font-size: 12px; font-weight: 600;
+      opacity: 0; pointer-events: none; transition: opacity 0.2s; z-index: 200;
+    }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="title-group">
+        <h1>Sunday Written-Agenda Sync &amp; Active Agreements</h1>
+        <div class="subtitle-row">
+          <span class="sync-pill local" id="syncPill">○ Connecting...</span>
+          <span id="updatedAtText">Shared file: sync.json</span>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="btnReload">Reload Disk</button>
+        <button id="btnTheme">Light / Dark</button>
+        <a href="reminder.png" target="_blank"><img src="reminder.png" alt="Reminder" class="reminder-thumb" /></a>
+      </div>
+    </header>
+
+    <nav class="tabs" data-lifeos-nav="shared">
+      <a href="family.html" class="tab-btn">Family Today</a>
+      <a href="child.html" class="tab-btn">Child Schedule</a>
+      <a href="meals.html" class="tab-btn">Weekly Meals</a>
+      <a href="sync.html" class="tab-btn active">Weekly Sync</a>
+      <a href="conflicts.html" class="tab-btn">Conflicts</a>
+    </nav>
+
+    <!-- Cadence + 30-Minute Cap Timer -->
+    <section class="timer-bar">
+      <div style="flex:1; min-width:240px;">
+        <div style="font-size:11.5px; text-transform:uppercase; letter-spacing:0.05em; color:var(--purple); font-weight:700; margin-bottom:4px;">Sync Cadence &amp; Time-Box</div>
+        <input type="text" id="cadenceInput" style="width:100%;" />
+      </div>
+      <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+        <div class="timer-readout" id="timerReadout">30:00</div>
+        <div style="display:flex; gap:6px;">
+          <button class="primary small" id="btnTimerToggle">Start</button>
+          <button class="small" id="btnTimerReset">Reset 30m</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Next Sunday Agenda -->
+    <section class="panel purple-top">
+      <h2>
+        Next Sync Written Agenda
+        <div style="display:flex; gap:6px; align-items:center;">
+          <span class="badge purple" id="agendaStats">0 open</span>
+          <button class="small danger" id="btnClearDoneAgenda">Clear Checked</button>
+        </div>
+      </h2>
+      <ul class="agenda-list" id="agendaList"></ul>
+      <div class="form-row">
+        <select id="newAgendaBy" style="max-width:130px;">
+          <option value="Shared">Shared</option>
+        </select>
+        <input type="text" id="newAgendaText" placeholder="Add calm written agenda bullet (aim for 2–3 total)..." style="flex:3;" />
+        <button class="primary small" id="btnAddAgenda">+ Add Bullet</button>
+      </div>
+    </section>
+
+    <!-- Active Written Agreements -->
+    <section class="panel green-top" id="agreements">
+      <h2>
+        Active Written Agreements
+        <span class="badge green" id="agreementsCount">0 active</span>
+      </h2>
+      <div class="agreement-grid" id="agreementsWrap"></div>
+      <div class="form-row">
+        <input type="date" id="newAgDate" style="max-width:145px;" />
+        <input type="text" id="newAgTitle" placeholder="Agreement title..." style="flex:2;" />
+      </div>
+      <div class="form-row" style="border-top:none; padding-top:0;">
+        <textarea id="newAgSummary" rows="2" placeholder="Clear, unambiguous written terms (dates, owners, triggers)..." style="flex:3; resize:vertical;"></textarea>
+        <button class="primary small" id="btnAddAgreement" style="align-self:flex-end;">+ Record Agreement</button>
+      </div>
+    </section>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    let data = { version: 1, cadence: "", nextAgenda: [], activeAgreements: [] };
+    let remainingSec = 30 * 60;
+    let timerHandle = null;
+
+    function esc(s) {
+      return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    }
+
+    function todayISO() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.remove("show"), 2000);
+    }
+
+    function applyTheme() {
+      document.body.classList.toggle("light", (localStorage.getItem("lifeos_theme") || "dark") === "light");
+    }
+    document.getElementById("btnTheme").addEventListener("click", () => {
+      const next = document.body.classList.contains("light") ? "dark" : "light";
+      localStorage.setItem("lifeos_theme", next);
+      applyTheme();
+    });
+
+    function renderTimer() {
+      const m = Math.floor(remainingSec / 60);
+      const s = remainingSec % 60;
+      const el = document.getElementById("timerReadout");
+      el.textContent = `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+      el.classList.toggle("warn", remainingSec > 0 && remainingSec <= 300);
+      el.classList.toggle("done", remainingSec === 0);
+      document.getElementById("btnTimerToggle").textContent = timerHandle ? "Pause" : "Start";
+    }
+
+    document.getElementById("btnTimerToggle").addEventListener("click", () => {
+      if (timerHandle) {
+        clearInterval(timerHandle);
+        timerHandle = null;
+      } else {
+        if (remainingSec <= 0) remainingSec = 30 * 60;
+        timerHandle = setInterval(() => {
+          remainingSec = Math.max(0, remainingSec - 1);
+          renderTimer();
+          if (remainingSec === 0) {
+            clearInterval(timerHandle);
+            timerHandle = null;
+            renderTimer();
+            showToast("30-minute sync cap reached");
+          }
+        }, 1000);
+      }
+      renderTimer();
+    });
+
+    document.getElementById("btnTimerReset").addEventListener("click", () => {
+      if (timerHandle) {
+        clearInterval(timerHandle);
+        timerHandle = null;
+      }
+      remainingSec = 30 * 60;
+      renderTimer();
+    });
+
+    async function loadData(notify = false) {
+      const pill = document.getElementById("syncPill");
+      try {
+        const res = await fetch("/api/shared/sync", { cache: "no-store" });
+        if (!res.ok) throw new Error("Failed");
+        data = await res.json();
+        pill.className = "sync-pill synced";
+        pill.textContent = "● Synced to Disk";
+        render();
+        if (notify) showToast("Reloaded from disk");
+      } catch {
+        pill.className = "sync-pill local";
+        pill.textContent = "○ Server Offline";
+      }
+    }
+
+    async function saveData(msg = "Saved to disk") {
+      try {
+        const res = await fetch("/api/shared/sync", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(data)
+        });
+        if (!res.ok) throw new Error("Failed");
+        const out = await res.json();
+        data.updatedAt = out.updatedAt;
+        document.getElementById("updatedAtText").textContent = `Updated: ${out.updatedAt}`;
+        document.getElementById("syncPill").className = "sync-pill synced";
+        document.getElementById("syncPill").textContent = "● Synced to Disk";
+        showToast(msg);
+      } catch {
+        showToast("Save failed");
+      }
+    }
+
+    let memberAccents = {};
+    fetch("/api/household", { cache: "no-store" })
+      .then(r => r.ok ? r.json() : null)
+      .then(hh => {
+        const sel = document.getElementById("newAgendaBy");
+        if (hh && Array.isArray(hh.members) && sel) {
+          sel.innerHTML = `<option value="Shared">Shared</option>` +
+            hh.members.map(m => {
+              memberAccents[m.displayName] = m.accent || "accent";
+              return `<option value="${esc(m.displayName)}">${esc(m.displayName)}</option>`;
+            }).join("");
+        }
+        if (data && data.nextAgenda) render();
+      })
+      .catch(() => {});
+
+    function render() {
+      document.getElementById("updatedAtText").textContent = data.updatedAt ? `Updated: ${data.updatedAt}` : "Shared file: sync.json";
+      document.getElementById("cadenceInput").value = data.cadence || "";
+
+      // Agenda
+      const agenda = data.nextAgenda || [];
+      const openCount = agenda.filter(a => !a.done).length;
+      document.getElementById("agendaStats").textContent = `${openCount} open / ${agenda.length} total`;
+      const aList = document.getElementById("agendaList");
+      aList.innerHTML = agenda.length
+        ? agenda.map((item, i) => `
+            <li class="agenda-item ${item.done ? "done" : ""}">
+              <input type="checkbox" ${item.done ? "checked" : ""} data-a-chk="${i}" />
+              <span class="a-text" style="flex:1;">${esc(item.text)}</span>
+              <span class="badge ${esc(memberAccents[item.addedBy] || "purple")}">${esc(item.addedBy || "Shared")}</span>
+              <button class="small danger" data-a-del="${i}">✕</button>
+            </li>
+          `).join("")
+        : `<li class="agenda-item" style="color:var(--text-muted); font-style:italic;">No agenda items queued for next sync.</li>`;
+
+      aList.querySelectorAll("[data-a-chk]").forEach(cb => {
+        cb.addEventListener("change", () => {
+          data.nextAgenda[Number(cb.dataset.aChk)].done = cb.checked;
+          render();
+          saveData();
+        });
+      });
+      aList.querySelectorAll("[data-a-del]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          data.nextAgenda.splice(Number(btn.dataset.aDel), 1);
+          render();
+          saveData("Bullet removed");
+        });
+      });
+
+      // Agreements
+      const agreements = data.activeAgreements || [];
+      document.getElementById("agreementsCount").textContent = `${agreements.length} active`;
+      const agWrap = document.getElementById("agreementsWrap");
+      agWrap.innerHTML = agreements.length
+        ? agreements.map((a, i) => `
+            <div class="agreement-card">
+              <div class="agreement-head">
+                <input type="text" value="${esc(a.title)}" data-ag-idx="${i}" data-ag-field="title" style="flex:1; font-weight:650;" />
+                <input type="date" value="${esc(a.date || "")}" data-ag-idx="${i}" data-ag-field="date" style="max-width:145px;" />
+                <button class="small danger" data-ag-del="${i}">✕</button>
+              </div>
+              <textarea rows="3" data-ag-idx="${i}" data-ag-field="summary" style="width:100%; resize:vertical; font-size:13px;">${esc(a.summary || "")}</textarea>
+            </div>
+          `).join("")
+        : `<div style="color:var(--text-muted); font-style:italic;">No written agreements recorded yet.</div>`;
+
+      agWrap.querySelectorAll("[data-ag-field]").forEach(el => {
+        el.addEventListener("change", () => {
+          data.activeAgreements[Number(el.dataset.agIdx)][el.dataset.agField] = el.value.trim();
+          saveData("Agreement updated");
+        });
+      });
+      agWrap.querySelectorAll("[data-ag-del]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          data.activeAgreements.splice(Number(btn.dataset.agDel), 1);
+          render();
+          saveData("Agreement removed");
+        });
+      });
+    }
+
+    document.getElementById("cadenceInput").addEventListener("change", e => {
+      data.cadence = e.target.value.trim();
+      saveData("Cadence updated");
+    });
+
+    document.getElementById("btnAddAgenda").addEventListener("click", () => {
+      const text = document.getElementById("newAgendaText").value.trim();
+      if (!text) return;
+      data.nextAgenda = data.nextAgenda || [];
+      data.nextAgenda.push({
+        id: `sa-${Date.now()}`,
+        addedBy: document.getElementById("newAgendaBy").value,
+        text,
+        done: false
+      });
+      document.getElementById("newAgendaText").value = "";
+      render();
+      saveData("Agenda bullet added");
+    });
+
+    document.getElementById("newAgendaText").addEventListener("keydown", e => {
+      if (e.key === "Enter") document.getElementById("btnAddAgenda").click();
+    });
+
+    document.getElementById("btnClearDoneAgenda").addEventListener("click", () => {
+      data.nextAgenda = (data.nextAgenda || []).filter(a => !a.done);
+      render();
+      saveData("Cleared checked bullets");
+    });
+
+    document.getElementById("btnAddAgreement").addEventListener("click", () => {
+      const title = document.getElementById("newAgTitle").value.trim();
+      const summary = document.getElementById("newAgSummary").value.trim();
+      if (!title || !summary) return;
+      data.activeAgreements = data.activeAgreements || [];
+      data.activeAgreements.unshift({
+        id: `ag-${Date.now()}`,
+        date: document.getElementById("newAgDate").value || todayISO(),
+        title,
+        summary
+      });
+      document.getElementById("newAgTitle").value = "";
+      document.getElementById("newAgSummary").value = "";
+      render();
+      saveData("Agreement recorded");
+    });
+
+    document.getElementById("btnReload").addEventListener("click", () => loadData(true));
+    document.getElementById("newAgDate").value = todayISO();
+
+    applyTheme();
+    renderTimer();
+    loadData();
+  </script>
+  <script src="lifeos-session.js"></script>
+</body>
+</html>

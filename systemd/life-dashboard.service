@@ -1,0 +1,13 @@
+[Unit]
+Description=Family Life OS Dashboard Server
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/git/life-os
+ExecStart=/usr/bin/python3 %h/git/life-os/server.py
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=default.target

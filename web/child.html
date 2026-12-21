@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Family Life OS — Child Schedule &amp; Milestones</title>
+  <link rel="icon" type="image/png" href="reminder.png" />
+  <style>
+    :root {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface-2: #1f2630;
+      --border: #2d3540;
+      --border-hover: #445060;
+      --text: #e6edf3;
+      --text-muted: #8b949e;
+      --accent: #58a6ff;
+      --accent-soft: rgba(88, 166, 255, 0.14);
+      --green: #3fb950;
+      --green-soft: rgba(63, 185, 80, 0.14);
+      --yellow: #d29922;
+      --yellow-soft: rgba(210, 153, 34, 0.15);
+      --red: #f85149;
+      --red-soft: rgba(248, 81, 73, 0.14);
+      --purple: #a371f7;
+      --purple-soft: rgba(163, 113, 247, 0.15);
+      --gray-soft: rgba(139, 148, 158, 0.16);
+      --radius: 10px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body.light {
+      --bg: #f6f8fa;
+      --surface: #ffffff;
+      --surface-2: #f0f3f6;
+      --border: #d0d7de;
+      --border-hover: #afb8c1;
+      --text: #1f2328;
+      --text-muted: #57606a;
+      --accent: #0969da;
+      --accent-soft: rgba(9, 105, 218, 0.1);
+      --green: #1a7f37;
+      --green-soft: rgba(26, 127, 55, 0.1);
+      --yellow: #9a6700;
+      --yellow-soft: rgba(154, 103, 0, 0.12);
+      --red: #cf222e;
+      --red-soft: rgba(207, 34, 46, 0.1);
+      --purple: #8250df;
+      --purple-soft: rgba(130, 80, 223, 0.12);
+      --gray-soft: rgba(87, 96, 106, 0.12);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg); color: var(--text); font-family: var(--sans);
+      font-size: 14px; line-height: 1.45; min-height: 100vh; padding: 20px;
+    }
+    .container { max-width: 1320px; margin: 0 auto; }
+
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--border); margin-bottom: 16px;
+    }
+    .title-group h1 { font-size: 20px; font-weight: 650; letter-spacing: -0.02em; }
+    .subtitle-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 3px; font-size: 12px; color: var(--text-muted); }
+    .sync-pill {
+      display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px;
+      border-radius: 99px; font-size: 11px; font-weight: 600; font-family: var(--mono);
+    }
+    .sync-pill.synced { background: var(--green-soft); color: var(--green); }
+    .sync-pill.local { background: var(--yellow-soft); color: var(--yellow); }
+
+    .header-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .reminder-thumb {
+      width: 52px; height: 52px; border-radius: 10px; object-fit: cover; object-position: center 35%;
+      border: 2px solid var(--accent); flex-shrink: 0;
+    }
+
+    button, select, input, textarea {
+      font-family: inherit; font-size: 13px; color: var(--text);
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 6px; padding: 6px 10px; outline: none;
+    }
+    button { cursor: pointer; font-weight: 500; }
+    button:hover, select:hover, input:focus, textarea:focus { border-color: var(--border-hover); }
+    button.primary { background: var(--accent); color: #fff; border-color: transparent; }
+    button.small { padding: 3px 8px; font-size: 12px; }
+    button.danger { color: var(--red); }
+
+    .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+    .tab-btn {
+      background: transparent; border: 1px solid transparent; color: var(--text-muted);
+      padding: 7px 14px; border-radius: 7px; font-weight: 600; text-decoration: none;
+      display: inline-flex; align-items: center; gap: 5px; font-size: 13px;
+    }
+    .tab-btn:hover { color: var(--text); border-color: var(--border); }
+    .tab-btn.active { background: var(--surface); border-color: var(--border); color: var(--text); }
+
+    .meta-bar {
+      display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between;
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 12px 16px; margin-bottom: 16px;
+    }
+    .meta-fields { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .meta-fields label { font-size: 12px; color: var(--text-muted); display: flex; align-items: center; gap: 6px; }
+
+    .panel {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 16px; margin-bottom: 16px;
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .panel.accent-top { border-top: 3px solid var(--accent); }
+    .panel.green-top { border-top: 3px solid var(--green); }
+    .panel.purple-top { border-top: 3px solid var(--purple); }
+    .panel h2 { font-size: 15px; font-weight: 650; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
+    @media (max-width: 880px) { .grid-2 { grid-template-columns: 1fr; } }
+
+    .badge {
+      font-size: 11px; padding: 2px 8px; border-radius: 99px; font-weight: 600;
+      background: var(--gray-soft); color: var(--text-muted); white-space: nowrap;
+    }
+    .badge.accent { background: var(--accent-soft); color: var(--accent); }
+    .badge.green { background: var(--green-soft); color: var(--green); }
+    .badge.yellow { background: var(--yellow-soft); color: var(--yellow); }
+    .badge.purple { background: var(--purple-soft); color: var(--purple); }
+    .badge.mono { font-family: var(--mono); }
+
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; min-width: 680px; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); background: var(--surface-2); }
+    tr:last-child td { border-bottom: none; }
+
+    .card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; }
+    .card {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+      padding: 12px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+    .card-title { font-weight: 650; font-size: 14px; }
+    .card-body { font-size: 13px; color: var(--text-muted); }
+
+    .log-list { list-style: none; display: flex; flex-direction: column; gap: 6px; }
+    .log-item {
+      display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+      padding: 8px 10px; background: var(--bg); border: 1px solid var(--border); border-radius: 7px;
+    }
+    .log-date { font-family: var(--mono); font-size: 12px; color: var(--text-muted); min-width: 88px; }
+
+    .form-row {
+      display: flex; flex-wrap: wrap; gap: 8px; padding-top: 8px; border-top: 1px solid var(--border);
+    }
+    .form-row input, .form-row select { flex: 1; min-width: 130px; }
+
+    .toast {
+      position: fixed; bottom: 18px; right: 18px; background: var(--surface-2); border: 1px solid var(--accent);
+      color: var(--text); padding: 8px 14px; border-radius: 8px; font-size: 12px; font-weight: 600;
+      opacity: 0; pointer-events: none; transition: opacity 0.2s; z-index: 200;
+    }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="title-group">
+        <h1 id="pageTitle">Child Schedule &amp; 30-Day Plan</h1>
+        <div class="subtitle-row">
+          <span class="sync-pill local" id="syncPill">○ Connecting...</span>
+          <span id="updatedAtText">Shared child schedule</span>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button class="primary" id="btnSaveSnapshot" title="Freeze a readable timestamped snapshot of this development window in History">Save Snapshot</button>
+        <button id="btnReload">Reload Disk</button>
+        <button id="btnTheme">Light / Dark</button>
+        <a href="reminder.png" target="_blank"><img src="reminder.png" alt="Reminder" class="reminder-thumb" /></a>
+      </div>
+    </header>
+
+    <nav class="tabs" data-lifeos-nav="shared">
+      <a href="family.html" class="tab-btn">Family Today</a>
+      <a href="child.html" class="tab-btn active">Child Schedule</a>
+      <a href="meals.html" class="tab-btn">Weekly Meals</a>
+      <a href="sync.html" class="tab-btn">Weekly Sync</a>
+      <a href="conflicts.html" class="tab-btn">Conflicts</a>
+    </nav>
+
+    <section class="meta-bar">
+      <div class="meta-fields">
+        <label>Name <input type="text" id="metaName" style="width:120px;" /></label>
+        <label>Age (mo) <input type="number" id="metaAge" min="0" max="240" style="width:74px;" /></label>
+        <label>30-Day Window <input type="text" id="metaWindow" style="width:320px; max-width:100%;" /></label>
+      </div>
+      <button class="primary small" id="btnSaveMeta">Save Header</button>
+    </section>
+
+    <!-- Daily Rhythm -->
+    <section class="panel accent-top">
+      <h2>
+        Daily Rhythm &amp; Ownership
+        <span class="badge accent" id="rhythmCount">0 blocks</span>
+      </h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:155px;">Time</th>
+              <th style="width:210px;">Block</th>
+              <th style="width:210px;">Owner</th>
+              <th>Minutiae &amp; Expectations</th>
+              <th style="width:70px;"></th>
+            </tr>
+          </thead>
+          <tbody id="rhythmBody"></tbody>
+        </table>
+      </div>
+      <div class="form-row">
+        <input type="text" id="newRTime" placeholder="Time (e.g., ~6:00am)" style="max-width:160px;" />
+        <input type="text" id="newRBlock" placeholder="Block name" />
+        <input type="text" id="newROwner" placeholder="Owner" />
+        <input type="text" id="newRMin" placeholder="Minutiae / exact expectations..." style="flex:2;" />
+        <button class="primary small" id="btnAddRhythm">+ Add Block</button>
+      </div>
+    </section>
+
+    <!-- 30-Day Shared Expectations -->
+    <section class="panel green-top">
+      <h2>
+        30-Day Shared Expectations
+        <span class="badge green" id="expCount">0 active</span>
+      </h2>
+      <div class="card-grid" id="expGrid"></div>
+      <div class="form-row">
+        <input type="text" id="newExpArea" placeholder="Area (e.g., Sleep, Speech)" style="max-width:200px;" />
+        <input type="text" id="newExpText" placeholder="Written expectation for the next 30 days..." style="flex:3;" />
+        <button class="primary small" id="btnAddExp">+ Add Expectation</button>
+      </div>
+    </section>
+
+    <div class="grid-2">
+      <!-- Play & Language Games -->
+      <section class="panel purple-top">
+        <h2>Play &amp; Language Games</h2>
+        <div style="display:flex; flex-direction:column; gap:8px;" id="gamesList"></div>
+        <div class="form-row">
+          <input type="text" id="newGameName" placeholder="Game name" />
+          <input type="text" id="newGameGoal" placeholder="Goal / cues..." style="flex:2;" />
+          <button class="primary small" id="btnAddGame">+ Add</button>
+        </div>
+      </section>
+
+      <!-- Word & Milestone Log -->
+      <section class="panel">
+        <h2>
+          Word &amp; Milestone Log
+          <select id="logFilter" style="font-size:12px; padding:3px 8px;">
+            <option value="ALL">All Types</option>
+            <option value="Word">Word</option>
+            <option value="Comprehension">Comprehension</option>
+            <option value="Motor">Motor</option>
+            <option value="Sleep">Sleep</option>
+            <option value="Social">Social</option>
+          </select>
+        </h2>
+        <ul class="log-list" id="milestoneList"></ul>
+        <div class="form-row">
+          <input type="date" id="newLogDate" style="max-width:145px;" />
+          <select id="newLogType" style="max-width:140px;">
+            <option value="Word">Word</option>
+            <option value="Comprehension">Comprehension</option>
+            <option value="Motor">Motor</option>
+            <option value="Sleep">Sleep</option>
+            <option value="Social">Social</option>
+          </select>
+          <input type="text" id="newLogEntry" placeholder="New word or milestone..." style="flex:2;" />
+          <button class="primary small" id="btnAddLog">+ Log</button>
+        </div>
+      </section>
+    </div>
+
+    <!-- Caregiver Notes -->
+    <section class="panel">
+      <h2>Caregiver Coverage &amp; Protected Windows</h2>
+      <ul class="log-list" id="caregiverList"></ul>
+      <div class="form-row">
+        <input type="text" id="newCareNote" placeholder="Add recurring coverage window or caregiver note..." style="flex:3;" />
+        <button class="primary small" id="btnAddCare">+ Add Note</button>
+      </div>
+    </section>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    let data = {
+      version: 1,
+      childName: "Child",
+      currentAgeMonths: 0,
+      windowLabel: "",
+      dailyRhythm: [],
+      monthlyExpectations: [],
+      games: [],
+      wordAndMilestoneLog: [],
+      caregiverNotes: []
+    };
+
+    function esc(s) {
+      return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    }
+
+    function todayISO() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.remove("show"), 2000);
+    }
+
+    function applyTheme() {
+      document.body.classList.toggle("light", (localStorage.getItem("lifeos_theme") || "dark") === "light");
+    }
+    document.getElementById("btnTheme").addEventListener("click", () => {
+      const next = document.body.classList.contains("light") ? "dark" : "light";
+      localStorage.setItem("lifeos_theme", next);
+      applyTheme();
+    });
+
+    async function loadData(notify = false) {
+      const pill = document.getElementById("syncPill");
+      try {
+        const res = await fetch("/api/shared/child", { cache: "no-store" });
+        if (!res.ok) throw new Error("Failed");
+        data = await res.json();
+        pill.className = "sync-pill synced";
+        pill.textContent = "● Synced to Disk";
+        render();
+        if (notify) showToast("Reloaded from disk");
+      } catch {
+        pill.className = "sync-pill local";
+        pill.textContent = "○ Server Offline";
+      }
+    }
+
+    async function saveData(msg = "Saved to disk") {
+      try {
+        const res = await fetch("/api/shared/child", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(data)
+        });
+        if (!res.ok) throw new Error("Failed");
+        const out = await res.json();
+        data.updatedAt = out.updatedAt;
+        document.getElementById("updatedAtText").textContent = `Updated: ${out.updatedAt}`;
+        document.getElementById("syncPill").className = "sync-pill synced";
+        document.getElementById("syncPill").textContent = "● Synced to Disk";
+        showToast(msg);
+      } catch {
+        showToast("Save failed");
+      }
+    }
+
+    function render() {
+      const name = data.childName || "Child";
+      document.getElementById("pageTitle").textContent = `${name} — Schedule, 30-Day Plan & Milestones`;
+      document.getElementById("updatedAtText").textContent = data.updatedAt ? `Updated: ${data.updatedAt}` : "Shared child schedule";
+      document.getElementById("metaName").value = name;
+      document.getElementById("metaAge").value = data.currentAgeMonths ?? "";
+      document.getElementById("metaWindow").value = data.windowLabel || "";
+
+      // Daily Rhythm
+      const rhythm = data.dailyRhythm || [];
+      document.getElementById("rhythmCount").textContent = `${rhythm.length} blocks`;
+      const tbody = document.getElementById("rhythmBody");
+      tbody.innerHTML = rhythm.map((r, i) => `
+        <tr>
+          <td><input type="text" value="${esc(r.time)}" data-r-idx="${i}" data-r-field="time" style="width:100%; font-family:var(--mono); font-size:12px;" /></td>
+          <td><input type="text" value="${esc(r.block)}" data-r-idx="${i}" data-r-field="block" style="width:100%; font-weight:600;" /></td>
+          <td><input type="text" value="${esc(r.owner)}" data-r-idx="${i}" data-r-field="owner" style="width:100%;" /></td>
+          <td><textarea rows="2" data-r-idx="${i}" data-r-field="minutiae" style="width:100%; resize:vertical;">${esc(r.minutiae)}</textarea></td>
+          <td><button class="small danger" data-r-del="${i}" title="Remove block">✕</button></td>
+        </tr>
+      `).join("");
+
+      tbody.querySelectorAll("[data-r-field]").forEach(el => {
+        el.addEventListener("change", () => {
+          const idx = Number(el.dataset.rIdx);
+          data.dailyRhythm[idx][el.dataset.rField] = el.value.trim();
+          saveData();
+        });
+      });
+      tbody.querySelectorAll("[data-r-del]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          data.dailyRhythm.splice(Number(btn.dataset.rDel), 1);
+          render();
+          saveData("Block removed");
+        });
+      });
+
+      // 30-Day Expectations
+      const exps = data.monthlyExpectations || [];
+      const activeCount = exps.filter(e => e.status === "Active").length;
+      document.getElementById("expCount").textContent = `${activeCount} active / ${exps.length} total`;
+      const expGrid = document.getElementById("expGrid");
+      expGrid.innerHTML = exps.map((e, i) => `
+        <div class="card">
+          <div class="card-top">
+            <span class="card-title">${esc(e.area)}</span>
+            <div style="display:flex; gap:6px; align-items:center;">
+              <select data-exp-status="${i}" style="font-size:11.5px; padding:2px 6px;">
+                ${["Active", "Monitoring", "Done"].map(st => `<option value="${st}" ${e.status === st ? "selected" : ""}>${st}</option>`).join("")}
+              </select>
+              <button class="small danger" data-exp-del="${i}">✕</button>
+            </div>
+          </div>
+          <textarea rows="3" data-exp-text="${i}" style="width:100%; font-size:12.5px; resize:vertical;">${esc(e.expectation)}</textarea>
+        </div>
+      `).join("");
+
+      expGrid.querySelectorAll("[data-exp-status]").forEach(sel => {
+        sel.addEventListener("change", () => {
+          data.monthlyExpectations[Number(sel.dataset.expStatus)].status = sel.value;
+          render();
+          saveData();
+        });
+      });
+      expGrid.querySelectorAll("[data-exp-text]").forEach(ta => {
+        ta.addEventListener("change", () => {
+          data.monthlyExpectations[Number(ta.dataset.expText)].expectation = ta.value.trim();
+          saveData();
+        });
+      });
+      expGrid.querySelectorAll("[data-exp-del]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          data.monthlyExpectations.splice(Number(btn.dataset.expDel), 1);
+          render();
+          saveData("Expectation removed");
+        });
+      });
+
+      // Games
+      const games = data.games || [];
+      const gamesWrap = document.getElementById("gamesList");
+      gamesWrap.innerHTML = games.map((g, i) => `
+        <div class="card">
+          <div class="card-top">
+            <span class="card-title">${esc(g.name)}</span>
+            <button class="small danger" data-g-del="${i}">✕</button>
+          </div>
+          <div class="card-body">${esc(g.goal)}</div>
+        </div>
+      `).join("");
+      gamesWrap.querySelectorAll("[data-g-del]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          data.games.splice(Number(btn.dataset.gDel), 1);
+          render();
+          saveData("Game removed");
+        });
+      });
+
+      // Word & Milestone Log
+      const filter = document.getElementById("logFilter").value;
+      const logs = (data.wordAndMilestoneLog || [])
+        .map((item, idx) => ({ ...item, _idx: idx }))
+        .filter(item => filter === "ALL" || item.type === filter)
+        .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+      const logWrap = document.getElementById("milestoneList");
+      logWrap.innerHTML = logs.length
+        ? logs.map(l => `
+            <li class="log-item">
+              <span class="log-date">${esc(l.date)}</span>
+              <span class="badge purple">${esc(l.type || "Note")}</span>
+              <span style="flex:1;">${esc(l.entry)}</span>
+              <button class="small danger" data-log-del="${l._idx}">✕</button>
+            </li>
+          `).join("")
+        : `<li class="log-item" style="color:var(--text-muted); font-style:italic;">No entries matching filter.</li>`;
+      logWrap.querySelectorAll("[data-log-del]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          data.wordAndMilestoneLog.splice(Number(btn.dataset.logDel), 1);
+          render();
+          saveData("Entry removed");
+        });
+      });
+
+      // Caregiver Notes
+      const notes = data.caregiverNotes || [];
+      const careWrap = document.getElementById("caregiverList");
+      careWrap.innerHTML = notes.map((n, i) => `
+        <li class="log-item">
+          <span style="flex:1;">${esc(n)}</span>
+          <button class="small danger" data-care-del="${i}">✕</button>
+        </li>
+      `).join("");
+      careWrap.querySelectorAll("[data-care-del]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          data.caregiverNotes.splice(Number(btn.dataset.careDel), 1);
+          render();
+          saveData("Note removed");
+        });
+      });
+    }
+
+    document.getElementById("btnSaveMeta").addEventListener("click", () => {
+      data.childName = document.getElementById("metaName").value.trim() || "Child";
+      data.currentAgeMonths = Number(document.getElementById("metaAge").value) || 0;
+      data.windowLabel = document.getElementById("metaWindow").value.trim();
+      render();
+      saveData("Header updated");
+    });
+
+    document.getElementById("btnAddRhythm").addEventListener("click", () => {
+      const time = document.getElementById("newRTime").value.trim();
+      const block = document.getElementById("newRBlock").value.trim();
+      if (!time || !block) return;
+      data.dailyRhythm = data.dailyRhythm || [];
+      data.dailyRhythm.push({
+        time,
+        block,
+        owner: document.getElementById("newROwner").value.trim(),
+        minutiae: document.getElementById("newRMin").value.trim()
+      });
+      ["newRTime", "newRBlock", "newROwner", "newRMin"].forEach(id => (document.getElementById(id).value = ""));
+      render();
+      saveData("Block added");
+    });
+
+    document.getElementById("btnAddExp").addEventListener("click", () => {
+      const area = document.getElementById("newExpArea").value.trim();
+      const expectation = document.getElementById("newExpText").value.trim();
+      if (!area || !expectation) return;
+      data.monthlyExpectations = data.monthlyExpectations || [];
+      data.monthlyExpectations.push({ id: `ce-${Date.now()}`, area, expectation, status: "Active" });
+      document.getElementById("newExpArea").value = "";
+      document.getElementById("newExpText").value = "";
+      render();
+      saveData("Expectation added");
+    });
+
+    document.getElementById("btnAddGame").addEventListener("click", () => {
+      const name = document.getElementById("newGameName").value.trim();
+      const goal = document.getElementById("newGameGoal").value.trim();
+      if (!name) return;
+      data.games = data.games || [];
+      data.games.push({ name, goal });
+      document.getElementById("newGameName").value = "";
+      document.getElementById("newGameGoal").value = "";
+      render();
+      saveData("Game added");
+    });
+
+    document.getElementById("btnAddLog").addEventListener("click", () => {
+      const entry = document.getElementById("newLogEntry").value.trim();
+      if (!entry) return;
+      data.wordAndMilestoneLog = data.wordAndMilestoneLog || [];
+      data.wordAndMilestoneLog.push({
+        date: document.getElementById("newLogDate").value || todayISO(),
+        type: document.getElementById("newLogType").value,
+        entry
+      });
+      document.getElementById("newLogEntry").value = "";
+      render();
+      saveData("Milestone logged");
+    });
+
+    document.getElementById("btnAddCare").addEventListener("click", () => {
+      const note = document.getElementById("newCareNote").value.trim();
+      if (!note) return;
+      data.caregiverNotes = data.caregiverNotes || [];
+      data.caregiverNotes.push(note);
+      document.getElementById("newCareNote").value = "";
+      render();
+      saveData("Caregiver note added");
+    });
+
+    document.getElementById("logFilter").addEventListener("change", render);
+    document.getElementById("btnReload").addEventListener("click", () => loadData(true));
+    document.getElementById("btnSaveSnapshot").addEventListener("click", async () => {
+      try {
+        const res = await fetch("/api/history/snapshot", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ kind: "child", label: data.windowLabel || "" })
+        });
+        if (!res.ok) throw new Error("Failed");
+        showToast("Snapshot saved to History & Audit Log");
+      } catch {
+        showToast("Could not save snapshot");
+      }
+    });
+    document.getElementById("newLogDate").value = todayISO();
+
+    applyTheme();
+    loadData();
+  </script>
+  <script src="lifeos-session.js"></script>
+</body>
+</html>

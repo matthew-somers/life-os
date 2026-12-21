@@ -1,0 +1,82 @@
+{
+  "version": 1,
+  "householdName": "Family Life OS",
+  "timezone": "America/Los_Angeles",
+  "members": [
+    {
+      "id": "partner_a",
+      "displayName": "Partner A",
+      "role": "adult",
+      "accent": "accent",
+      "dashboard": "/index.html",
+      "dataDir": "partner_a",
+      "careLogFile": "care_log.json",
+      "playnite": false,
+      "pages": [
+        "/index.html",
+        "/stats.html",
+        "/housing.html",
+        "/care-log.html"
+      ],
+      "nav": [
+        { "href": "index.html", "label": "Dashboard" },
+        { "href": "stats.html", "label": "Stats" },
+        { "href": "housing.html", "label": "Housing" },
+        { "href": "care-log.html", "label": "Care Log" }
+      ],
+      "health": {
+        "enabled": true,
+        "syncWeightToState": true,
+        "trackCycle": false
+      }
+    },
+    {
+      "id": "partner_b",
+      "displayName": "Partner B",
+      "role": "adult",
+      "accent": "purple",
+      "dashboard": "/personal.html",
+      "dataDir": "partner_b",
+      "careLogFile": "care_log.json",
+      "playnite": false,
+      "pages": [
+        "/personal.html"
+      ],
+      "nav": [
+        { "href": "personal.html", "label": "Dashboard" }
+      ],
+      "health": {
+        "enabled": true,
+        "syncWeightToState": false,
+        "trackCycle": true
+      }
+    }
+  ],
+  "dependents": [
+    {
+      "id": "child",
+      "displayName": "Child",
+      "dataFile": "shared/child.json",
+      "mealsField": "child",
+      "page": "/child.html"
+    }
+  ],
+  "shared": {
+    "wallboard": {
+      "enabled": true,
+      "id": "family",
+      "displayName": "Family Wallboard",
+      "home": "/family.html"
+    },
+    "modules": [
+      { "id": "family", "label": "Family Today", "href": "/family.html", "enabled": true, "status": "active" },
+      { "id": "child", "label": "Child Schedule", "href": "/child.html", "enabled": true, "status": "active" },
+      { "id": "meals", "label": "Weekly Meals", "href": "/meals.html", "enabled": true, "status": "active" },
+      { "id": "sync", "label": "Weekly Sync", "href": "/sync.html", "enabled": true, "status": "active" },
+      { "id": "conflicts", "label": "Conflicts", "href": "/conflicts.html", "enabled": true, "status": "active" },
+      { "id": "history", "label": "History & Audit", "href": "/history.html", "enabled": true, "status": "active" },
+      { "id": "health", "label": "Shared Health", "href": "/health.html", "enabled": true, "status": "active" }
+    ]
+  },
+  "legacyRedirects": {}
+}

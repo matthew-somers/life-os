@@ -1,0 +1,3048 @@
+#!/usr/bin/env python3
+"""Local server for Family Life OS Dashboard + Multi-User Health Sync.
+Serves static views from ./web and persists personal & shared family data
+atomically to an external LIFE_OS_DATA_DIR outside version control.
+"""
+
+import csv
+import hashlib
+import hmac
+import io
+import json
+import os
+import secrets
+import tempfile
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import datetime
+from http.cookies import SimpleCookie
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+BASE_DIR = Path(__file__).resolve().parent
+WEB_DIR = BASE_DIR / "web"
+LOCAL_SETTINGS_FILE = BASE_DIR / ".lifeos.local.json"
+HOUSEHOLD_EXAMPLE_FILE = BASE_DIR / "household.example.json"
+
+
+def _load_local_settings() -> dict:
+    if LOCAL_SETTINGS_FILE.exists():
+        try:
+            return json.loads(LOCAL_SETTINGS_FILE.read_text(encoding="utf-8"))
+        except Exception:
+            return {}
+    return {}
+
+
+_LOCAL_SETTINGS = _load_local_settings()
+DATA_DIR = Path(
+    os.environ.get("LIFE_OS_DATA_DIR")
+    or _LOCAL_SETTINGS.get("dataDir")
+    or str(Path.home() / "life-os-data")
+).expanduser().resolve()
+
+MEALS_FILE = DATA_DIR / "shared" / "meals.json"
+SYNC_FILE = DATA_DIR / "shared" / "sync.json"
+CONFLICTS_FILE = DATA_DIR / "shared" / "conflicts.json"
+ACTIVITY_FILE = DATA_DIR / "shared" / "activity.json"
+SHARED_HISTORY_FILE = DATA_DIR / "shared" / "history.json"
+REMINDER_IMG = DATA_DIR / "shared" / "assets" / "reminder.png"
+
+HOUSEHOLD_FILE = DATA_DIR / "system" / "household.json"
+HEALTH_FILE = DATA_DIR / "system" / "health_data.json"
+CONFIG_FILE = DATA_DIR / "system" / "sync_config.json"
+AUTH_CONFIG_FILE = DATA_DIR / "system" / "auth_config.json"
+LAST_WEBHOOK_FILE = DATA_DIR / "system" / "last_webhook_payload.json"
+
+SESSION_COOKIE_NAME = "lifeos_session"
+SESSION_MAX_AGE = 60 * 60 * 24 * 365  # 1 year per browser profile / device
+
+SHARED_PAGES = {"/family.html", "/child.html", "/meals.html", "/sync.html", "/conflicts.html", "/health.html", "/history.html"}
+PUBLIC_STATIC = {"/login.html", "/lifeos-session.js", "/reminder.png", "/favicon.ico"}
+
+_STEAM_CACHE: dict[str, dict] = {}
+
+HOST = os.environ.get("DASHBOARD_HOST", "0.0.0.0")
+PORT = int(os.environ.get("DASHBOARD_PORT", "8765"))
+
+
+def now_iso() -> str:
+    return datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def today_local() -> str:
+    return datetime.now().astimezone().strftime("%Y-%m-%d")
+
+
+def atomic_write_json(path: Path, data: dict):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_path = tempfile.mkstemp(dir=str(path.parent), suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as tmp:
+            json.dump(data, tmp, indent=2, ensure_ascii=False)
+            tmp.write("\n")
+        os.replace(tmp_path, path)
+    except Exception:
+        if os.path.exists(tmp_path):
+            os.unlink(tmp_path)
+        raise
+
+
+def load_json(path: Path, default: dict) -> dict:
+    if not path.exists():
+        return default
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _default_household() -> dict:
+    if HOUSEHOLD_EXAMPLE_FILE.exists():
+        try:
+            return json.loads(HOUSEHOLD_EXAMPLE_FILE.read_text(encoding="utf-8"))
+        except Exception:
+            pass
+    return {
+        "version": 1,
+        "householdName": "Family Life OS",
+        "timezone": "America/Los_Angeles",
+        "members": [
+            {
+                "id": "member_a",
+                "displayName": "Member A",
+                "role": "adult",
+                "accent": "accent",
+                "dashboard": "/index.html",
+                "dataDir": "member_a",
+                "careLogFile": "care_log.json",
+                "playnite": False,
+                "pages": ["/index.html", "/stats.html", "/housing.html", "/care-log.html"],
+                "nav": [
+                    {"href": "index.html", "label": "Dashboard"},
+                    {"href": "stats.html", "label": "Stats"},
+                    {"href": "housing.html", "label": "Housing"},
+                    {"href": "care-log.html", "label": "Care Log"},
+                ],
+                "health": {"enabled": True, "syncWeightToState": True, "trackCycle": False},
+            }
+        ],
+        "dependents": [
+            {
+                "id": "child",
+                "displayName": "Child",
+                "dataFile": "shared/child.json",
+                "mealsField": "child",
+                "page": "/child.html",
+            }
+        ],
+        "shared": {
+            "wallboard": {
+                "enabled": True,
+                "id": "family",
+                "displayName": "Family Wallboard",
+                "home": "/family.html",
+            },
+            "modules": [
+                {"id": "family", "label": "Family Today", "href": "/family.html", "enabled": True, "status": "active"},
+                {"id": "child", "label": "Child Schedule", "href": "/child.html", "enabled": True, "status": "active"},
+                {"id": "meals", "label": "Weekly Meals", "href": "/meals.html", "enabled": True, "status": "active"},
+                {"id": "sync", "label": "Weekly Sync", "href": "/sync.html", "enabled": True, "status": "active"},
+                {"id": "conflicts", "label": "Conflicts", "href": "/conflicts.html", "enabled": True, "status": "active"},
+                {"id": "history", "label": "History & Audit", "href": "/history.html", "enabled": True, "status": "active"},
+                {"id": "health", "label": "Shared Health", "href": "/health.html", "enabled": True, "status": "active"},
+            ],
+        },
+        "legacyRedirects": {},
+    }
+
+
+def load_household() -> dict:
+    if not HOUSEHOLD_FILE.exists():
+        hh = _default_household()
+        atomic_write_json(HOUSEHOLD_FILE, hh)
+        return hh
+    hh = load_json(HOUSEHOLD_FILE, {})
+    hh.setdefault("householdName", "Family Life OS")
+    hh.setdefault("timezone", "America/Los_Angeles")
+    hh.setdefault("members", [])
+    hh.setdefault("dependents", [])
+    hh.setdefault("shared", {})
+    hh["shared"].setdefault("wallboard", {"enabled": True, "id": "family", "displayName": "Family Wallboard", "home": "/family.html"})
+    hh["shared"].setdefault("modules", [])
+    hh.setdefault("legacyRedirects", {})
+    return hh
+
+
+def get_members_map(hh: dict) -> dict[str, dict]:
+    return {str(m["id"]): m for m in (hh.get("members") or []) if isinstance(m, dict) and m.get("id")}
+
+
+def get_member(hh: dict, member_id: str | None) -> dict | None:
+    if not member_id:
+        return None
+    return get_members_map(hh).get(str(member_id))
+
+
+def get_wallboard_id(hh: dict) -> str | None:
+    wb = (hh.get("shared") or {}).get("wallboard") or {}
+    if wb.get("enabled", True):
+        return str(wb.get("id") or "family")
+    return None
+
+
+def get_all_profile_ids(hh: dict) -> set[str]:
+    ids = set(get_members_map(hh).keys())
+    wb_id = get_wallboard_id(hh)
+    if wb_id:
+        ids.add(wb_id)
+    return ids
+
+
+def get_member_file(member: dict, filename: str) -> Path:
+    sub = str(member.get("dataDir") or member["id"]).strip("/")
+    target = (DATA_DIR / sub / filename).resolve()
+    if DATA_DIR not in target.parents:
+        raise ValueError("Invalid member data path")
+    return target
+
+
+def get_dependent(hh: dict) -> dict:
+    deps = [d for d in (hh.get("dependents") or []) if isinstance(d, dict)]
+    if deps:
+        return deps[0]
+    return {"id": "child", "displayName": "Child", "dataFile": "shared/child.json", "mealsField": "child", "page": "/child.html"}
+
+
+def get_child_file(hh: dict) -> Path:
+    dep = get_dependent(hh)
+    rel = str(dep.get("dataFile") or "shared/child.json").lstrip("/")
+    target = (DATA_DIR / rel).resolve()
+    if DATA_DIR not in target.parents:
+        raise ValueError("Invalid dependent data path")
+    return target
+
+
+def get_member_pages(member: dict) -> set[str]:
+    pages = set()
+    dash = str(member.get("dashboard") or "").strip()
+    if dash:
+        pages.add(dash if dash.startswith("/") else "/" + dash)
+    for p in (member.get("pages") or []):
+        ps = str(p or "").strip()
+        if ps:
+            pages.add(ps if ps.startswith("/") else "/" + ps)
+    return pages
+
+
+def get_allowed_users_for_page(hh: dict, path: str) -> set[str] | None:
+    """Returns allowed profile IDs for a private HTML page, or None if not a private page."""
+    members = get_members_map(hh)
+    all_private = set()
+    for m in members.values():
+        all_private |= (get_member_pages(m) - SHARED_PAGES)
+    if path not in all_private:
+        return None
+    return {mid for mid, m in members.items() if path in get_member_pages(m)}
+
+
+def build_public_household(hh: dict) -> dict:
+    members = []
+    for m in (hh.get("members") or []):
+        if not isinstance(m, dict) or not m.get("id"):
+            continue
+        members.append(
+            {
+                "id": m["id"],
+                "displayName": m.get("displayName", str(m["id"]).title()),
+                "role": m.get("role", "adult"),
+                "accent": m.get("accent", "accent"),
+                "dashboard": m.get("dashboard", "/personal.html"),
+                "pages": sorted(get_member_pages(m)),
+                "nav": m.get("nav") or [],
+                "health": m.get("health") or {},
+            }
+        )
+    deps = []
+    for d in (hh.get("dependents") or []):
+        if isinstance(d, dict):
+            deps.append(
+                {
+                    "id": d.get("id", "child"),
+                    "displayName": d.get("displayName", "Child"),
+                    "mealsField": d.get("mealsField", "child"),
+                    "page": d.get("page", "/child.html"),
+                }
+            )
+    return {
+        "version": hh.get("version", 1),
+        "householdName": hh.get("householdName", "Family Life OS"),
+        "timezone": hh.get("timezone", "America/Los_Angeles"),
+        "members": members,
+        "dependents": deps,
+        "shared": hh.get("shared") or {},
+    }
+
+
+def load_config(hh: dict | None = None) -> dict:
+    hh = hh or load_household()
+    cfg = load_json(CONFIG_FILE, {"users": {}})
+    users = cfg.setdefault("users", {})
+    changed = False
+    for m in (hh.get("members") or []):
+        if not isinstance(m, dict) or not m.get("id"):
+            continue
+        if not (m.get("health") or {}).get("enabled", True):
+            continue
+        mid = str(m["id"])
+        if mid not in users:
+            sharing = {"steps": True, "workouts": True, "sleep": False, "weight": False}
+            if (m.get("health") or {}).get("trackCycle"):
+                sharing["cycle"] = False
+            users[mid] = {
+                "displayName": m.get("displayName", mid.title()),
+                "token": secrets.token_urlsafe(24),
+                "sharing": sharing,
+            }
+            changed = True
+    if changed:
+        atomic_write_json(CONFIG_FILE, cfg)
+    return cfg
+
+
+def load_auth_config(hh: dict | None = None) -> dict:
+    hh = hh or load_household()
+    desired: dict[str, dict] = {}
+    for m in (hh.get("members") or []):
+        if not isinstance(m, dict) or not m.get("id"):
+            continue
+        mid = str(m["id"])
+        desired[mid] = {
+            "displayName": m.get("displayName", mid.title()),
+            "home": m.get("dashboard", "/personal.html"),
+            "accent": m.get("accent", "accent"),
+            "role": m.get("role", "adult"),
+            "pin": "",
+        }
+    wb = (hh.get("shared") or {}).get("wallboard") or {}
+    if wb.get("enabled", True):
+        wb_id = str(wb.get("id") or "family")
+        desired[wb_id] = {
+            "displayName": wb.get("displayName", "Family Wallboard"),
+            "home": wb.get("home", "/family.html"),
+            "accent": "green",
+            "role": "wallboard",
+            "pin": "",
+        }
+
+    if not AUTH_CONFIG_FILE.exists():
+        cfg = {"version": 1, "secret": secrets.token_hex(32), "profiles": desired}
+        atomic_write_json(AUTH_CONFIG_FILE, cfg)
+        return cfg
+
+    cfg = load_json(AUTH_CONFIG_FILE, {})
+    changed = False
+    if not cfg.get("secret"):
+        cfg["secret"] = secrets.token_hex(32)
+        changed = True
+    profiles = cfg.setdefault("profiles", {})
+    for pid, pdef in desired.items():
+        if pid not in profiles:
+            profiles[pid] = dict(pdef)
+            changed = True
+        else:
+            for k in ("displayName", "home", "accent", "role"):
+                if profiles[pid].get(k) != pdef[k]:
+                    profiles[pid][k] = pdef[k]
+                    changed = True
+    if changed:
+        atomic_write_json(AUTH_CONFIG_FILE, cfg)
+    return cfg
+
+
+def sign_session(profile_id: str, secret: str) -> str:
+    sig = hmac.new(secret.encode("utf-8"), profile_id.encode("utf-8"), hashlib.sha256).hexdigest()
+    return f"{profile_id}.{sig}"
+
+
+def verify_session(token: str, auth_cfg: dict) -> str | None:
+    if not token or "." not in token:
+        return None
+    profile_id, sig = token.split(".", 1)
+    if profile_id not in auth_cfg.get("profiles", {}):
+        return None
+    expected = hmac.new(
+        str(auth_cfg.get("secret") or "").encode("utf-8"),
+        profile_id.encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+    if hmac.compare_digest(sig, expected):
+        return profile_id
+    return None
+
+
+def now_iso_ms() -> str:
+    return datetime.now().astimezone().isoformat(timespec="milliseconds")
+
+
+def load_activity(hh: dict | None = None) -> dict:
+    hh = hh or load_household()
+    member_ids = list(get_members_map(hh).keys())
+    ts = now_iso_ms()
+    if not ACTIVITY_FILE.exists():
+        data = {
+            "version": 1,
+            "updatedAt": ts,
+            "lastSeen": {mid: "" for mid in member_ids},
+            "entries": [],
+        }
+        atomic_write_json(ACTIVITY_FILE, data)
+        return data
+    data = load_json(ACTIVITY_FILE, {})
+    data.setdefault("version", 1)
+    ls = data.setdefault("lastSeen", {})
+    for mid in member_ids:
+        ls.setdefault(mid, "")
+    data.setdefault("entries", [])
+    return data
+
+
+def append_activity(
+    hh: dict,
+    actor: str,
+    source: str,
+    area: str,
+    page: str,
+    summary: str,
+    details: list[str] | None = None,
+) -> dict:
+    act = load_activity(hh)
+    ts = now_iso_ms()
+    entry = {
+        "id": f"act-{datetime.now().strftime('%Y%m%d-%H%M%S')}-{secrets.token_hex(2)}",
+        "timestamp": ts,
+        "actor": actor,
+        "source": source,
+        "area": area,
+        "page": page,
+        "summary": summary,
+        "details": [str(d) for d in (details or [])[:6]],
+    }
+    entries = act.setdefault("entries", [])
+    entries.insert(0, entry)
+    del entries[200:]
+    act["updatedAt"] = ts
+    atomic_write_json(ACTIVITY_FILE, act)
+    return entry
+
+
+def _strip_meta(obj):
+    if isinstance(obj, dict):
+        return {k: _strip_meta(v) for k, v in obj.items() if k != "updatedAt"}
+    if isinstance(obj, list):
+        return [_strip_meta(v) for v in obj]
+    return obj
+
+
+def _trunc(text: str, limit: int = 72) -> str:
+    s = str(text or "").strip().replace("\n", " ")
+    return s if len(s) <= limit else s[: limit - 1] + "…"
+
+
+def summarize_shared_change(hh: dict, area: str, old_data: dict, new_data: dict) -> tuple[str | None, list[str]]:
+    if _strip_meta(old_data) == _strip_meta(new_data):
+        return None, []
+
+    details: list[str] = []
+
+    if area == "child":
+        dep_name = get_dependent(hh).get("displayName", "Child")
+        old_log = old_data.get("wordAndMilestoneLog") or []
+        new_log = new_data.get("wordAndMilestoneLog") or []
+        if len(new_log) > len(old_log):
+            old_keys = {(x.get("date"), x.get("type"), x.get("entry")) for x in old_log if isinstance(x, dict)}
+            added = [x for x in new_log if isinstance(x, dict) and (x.get("date"), x.get("type"), x.get("entry")) not in old_keys]
+            for item in added[:3]:
+                details.append(f"Milestone/word ({item.get('type', 'Log')}): {_trunc(item.get('entry'))}")
+        elif _strip_meta(old_log) != _strip_meta(new_log):
+            details.append("Updated word & milestone log")
+
+        if _strip_meta(old_data.get("monthlyExpectations")) != _strip_meta(new_data.get("monthlyExpectations")):
+            details.append("Updated 30-day expectations")
+        if _strip_meta(old_data.get("dailyRhythm")) != _strip_meta(new_data.get("dailyRhythm")):
+            details.append("Updated daily rhythm")
+        if _strip_meta(old_data.get("games")) != _strip_meta(new_data.get("games")):
+            details.append("Updated play & learning games")
+        if _strip_meta(old_data.get("caregiverNotes")) != _strip_meta(new_data.get("caregiverNotes")):
+            details.append("Updated caregiver notes")
+        if old_data.get("windowLabel") != new_data.get("windowLabel"):
+            details.append(f"Window: {_trunc(new_data.get('windowLabel'))}")
+
+        summary = details[0] if len(details) == 1 else f"Updated {dep_name} schedule ({len(details) or 1} change{'s' if len(details) != 1 else ''})"
+        return summary, details
+
+    if area == "meals":
+        old_g = [g for g in (old_data.get("groceryList") or []) if isinstance(g, dict)]
+        new_g = [g for g in (new_data.get("groceryList") or []) if isinstance(g, dict)]
+        old_g_map = {str(g.get("id") or g.get("item") or i): g for i, g in enumerate(old_g)}
+        new_g_map = {str(g.get("id") or g.get("item") or i): g for i, g in enumerate(new_g)}
+
+        added_g = [g.get("item") for k, g in new_g_map.items() if k not in old_g_map and g.get("item")]
+        removed_g = [g.get("item") for k, g in old_g_map.items() if k not in new_g_map and g.get("item")]
+        checked_g = [
+            g.get("item")
+            for k, g in new_g_map.items()
+            if k in old_g_map and bool(g.get("checked")) and not bool(old_g_map[k].get("checked"))
+        ]
+        unchecked_g = [
+            g.get("item")
+            for k, g in new_g_map.items()
+            if k in old_g_map and not bool(g.get("checked")) and bool(old_g_map[k].get("checked"))
+        ]
+        if added_g:
+            details.append(f"Added to groceries: {', '.join(_trunc(x, 30) for x in added_g[:4])}")
+        if checked_g:
+            details.append(f"Checked off {len(checked_g)} grocery item{'s' if len(checked_g) != 1 else ''}")
+        if unchecked_g:
+            details.append(f"Re-opened {len(unchecked_g)} grocery item{'s' if len(unchecked_g) != 1 else ''}")
+        if removed_g:
+            details.append(f"Removed {len(removed_g)} grocery item{'s' if len(removed_g) != 1 else ''}")
+
+        old_days = {d.get("day"): d for d in (old_data.get("days") or []) if isinstance(d, dict)}
+        new_days = {d.get("day"): d for d in (new_data.get("days") or []) if isinstance(d, dict)}
+        changed_days = [day for day, dval in new_days.items() if _strip_meta(old_days.get(day)) != _strip_meta(dval)]
+        if changed_days:
+            details.append(f"Updated meal plan: {', '.join(str(d) for d in changed_days[:4])}")
+
+        if _strip_meta(old_data.get("recipes")) != _strip_meta(new_data.get("recipes")):
+            details.append("Updated batch recipes")
+
+        summary = details[0] if len(details) == 1 else f"Updated weekly meals & groceries ({len(details) or 1} changes)"
+        return summary, details
+
+    if area == "sync":
+        old_ag = {a.get("id"): a for a in (old_data.get("nextAgenda") or []) if isinstance(a, dict)}
+        new_ag = {a.get("id"): a for a in (new_data.get("nextAgenda") or []) if isinstance(a, dict)}
+        for aid, item in new_ag.items():
+            if aid not in old_ag:
+                details.append(f"Added agenda item: {_trunc(item.get('text'))}")
+            elif bool(item.get("done")) != bool(old_ag[aid].get("done")):
+                verb = "Completed" if item.get("done") else "Reopened"
+                details.append(f"{verb} agenda item: {_trunc(item.get('text'))}")
+            elif item.get("text") != old_ag[aid].get("text"):
+                details.append(f"Edited agenda item: {_trunc(item.get('text'))}")
+        for aid, item in old_ag.items():
+            if aid not in new_ag:
+                details.append(f"Removed agenda item: {_trunc(item.get('text'))}")
+
+        old_agr = {a.get("id"): a for a in (old_data.get("activeAgreements") or []) if isinstance(a, dict)}
+        new_agr = {a.get("id"): a for a in (new_data.get("activeAgreements") or []) if isinstance(a, dict)}
+        for aid, item in new_agr.items():
+            if aid not in old_agr:
+                details.append(f"Added agreement: {_trunc(item.get('title'))}")
+            elif _strip_meta(item) != _strip_meta(old_agr[aid]):
+                details.append(f"Updated agreement: {_trunc(item.get('title'))}")
+        for aid, item in old_agr.items():
+            if aid not in new_agr:
+                details.append(f"Removed agreement: {_trunc(item.get('title'))}")
+
+        if old_data.get("cadence") != new_data.get("cadence"):
+            details.append("Updated sync cadence")
+
+        summary = details[0] if len(details) == 1 else f"Updated Weekly Sync ({len(details) or 1} changes)"
+        return summary, details
+
+    if area == "conflicts":
+        members = hh.get("members") or []
+        p_a = (members[0].get("displayName") if len(members) > 0 else "Partner A")
+        p_b = (members[1].get("displayName") if len(members) > 1 else "Partner B")
+        field_labels = {
+            "title": "title",
+            "status": "status",
+            "priority": "priority",
+            "partnerAPerspective": f"{p_a} perspective",
+            "partnerBPerspective": f"{p_b} perspective",
+            "translation": "translation",
+            "sharedGround": "shared ground",
+            "currentPlan": "current plan",
+            "openQuestions": "open questions",
+        }
+        old_c = {c.get("id"): c for c in (old_data.get("conflicts") or []) if isinstance(c, dict)}
+        new_c = {c.get("id"): c for c in (new_data.get("conflicts") or []) if isinstance(c, dict)}
+        for cid, item in new_c.items():
+            if cid not in old_c:
+                details.append(f"Added conflict: {_trunc(item.get('title'))}")
+            else:
+                changed_fields = [
+                    lbl for fk, lbl in field_labels.items() if item.get(fk) != old_c[cid].get(fk)
+                ]
+                if changed_fields:
+                    details.append(f"Updated '{_trunc(item.get('title'), 42)}' ({', '.join(changed_fields[:3])})")
+        for cid, item in old_c.items():
+            if cid not in new_c:
+                details.append(f"Removed conflict: {_trunc(item.get('title'))}")
+
+        summary = details[0] if len(details) == 1 else f"Updated Conflicts log ({len(details) or 1} changes)"
+        return summary, details
+
+    return f"Updated {area}", []
+
+
+def load_history_file(path: Path) -> dict:
+    if not path.exists():
+        return {"version": 1, "updatedAt": None, "entries": []}
+    data = load_json(path, {})
+    data.setdefault("version", 1)
+    data.setdefault("entries", [])
+    return data
+
+
+def append_history_entries(path: Path, new_entries: list[dict]) -> list[dict]:
+    if not new_entries:
+        return []
+    hist = load_history_file(path)
+    ts = now_iso_ms()
+    entries = hist.setdefault("entries", [])
+    for item in reversed(new_entries):
+        rec = {
+            "id": item.get("id") or f"his-{datetime.now().strftime('%Y%m%d-%H%M%S')}-{secrets.token_hex(3)}",
+            "timestamp": item.get("timestamp") or ts,
+            "scope": item.get("scope", "shared"),
+            "area": item.get("area", "family"),
+            "category": item.get("category", "General"),
+            "subjectId": item.get("subjectId", ""),
+            "subjectTitle": item.get("subjectTitle", ""),
+            "actor": item.get("actor", "system"),
+            "source": item.get("source", "web"),
+            "summary": item.get("summary", ""),
+            "details": [str(d) for d in (item.get("details") or [])[:12]],
+        }
+        if item.get("snapshot"):
+            rec["snapshot"] = item["snapshot"]
+        entries.insert(0, rec)
+    del entries[2000:]
+    hist["updatedAt"] = ts
+    atomic_write_json(path, hist)
+    return entries[: len(new_entries)]
+
+
+def build_member_state_audit_entries(actor: str, old_state: dict, new_state: dict) -> list[dict]:
+    if _strip_meta(old_state) == _strip_meta(new_state):
+        return []
+    ts = now_iso_ms()
+    out: list[dict] = []
+
+    old_goals = {str(g.get("id")): g for g in (old_state.get("goals") or []) if isinstance(g, dict) and g.get("id")}
+    new_goals = {str(g.get("id")): g for g in (new_state.get("goals") or []) if isinstance(g, dict) and g.get("id")}
+
+    for gid, g in new_goals.items():
+        title = str(g.get("title") or "Untitled Goal")
+        cat = str(g.get("lane") or g.get("tier") or "Goals")
+        if gid not in old_goals:
+            out.append({
+                "timestamp": ts,
+                "scope": "personal",
+                "area": "goals",
+                "category": cat,
+                "subjectId": gid,
+                "subjectTitle": title,
+                "actor": actor,
+                "source": "web",
+                "summary": f"Created goal: {_trunc(title, 80)}",
+                "details": [f"Tier: {g.get('tier', '—')} · Status: {g.get('status', 'Not Started')}"],
+            })
+            continue
+
+        og = old_goals[gid]
+        changes = []
+        if og.get("status") != g.get("status"):
+            changes.append(f"Status: {og.get('status', '—')} → {g.get('status', '—')}")
+        if og.get("tier") != g.get("tier"):
+            changes.append(f"Tier: {og.get('tier', '—')} → {g.get('tier', '—')}")
+        if og.get("title") != g.get("title"):
+            changes.append(f"Renamed: {_trunc(og.get('title'))} → {_trunc(title)}")
+        if og.get("notes") != g.get("notes"):
+            changes.append("Updated goal notes")
+        if og.get("slot") != g.get("slot"):
+            changes.append(f"Schedule slot: {g.get('slot') or 'cleared'}")
+
+        old_tasks = {str(t.get("id") or t.get("text")): t for t in (og.get("tasks") or []) if isinstance(t, dict)}
+        new_tasks = {str(t.get("id") or t.get("text")): t for t in (g.get("tasks") or []) if isinstance(t, dict)}
+        for tid, t in new_tasks.items():
+            if tid not in old_tasks:
+                changes.append(f"Added task: {_trunc(t.get('text'))}")
+            elif bool(t.get("done")) != bool(old_tasks[tid].get("done")):
+                verb = "Completed task" if t.get("done") else "Reopened task"
+                changes.append(f"{verb}: {_trunc(t.get('text'))}")
+        for tid, t in old_tasks.items():
+            if tid not in new_tasks:
+                changes.append(f"Removed task: {_trunc(t.get('text'))}")
+
+        if changes:
+            headline = changes[0] if len(changes) == 1 else f"Updated '{_trunc(title, 48)}' ({len(changes)} changes)"
+            out.append({
+                "timestamp": ts,
+                "scope": "personal",
+                "area": "goals",
+                "category": cat,
+                "subjectId": gid,
+                "subjectTitle": title,
+                "actor": actor,
+                "source": "web",
+                "summary": headline,
+                "details": changes[:10],
+            })
+
+    for gid, og in old_goals.items():
+        if gid not in new_goals:
+            title = str(og.get("title") or "Goal")
+            out.append({
+                "timestamp": ts,
+                "scope": "personal",
+                "area": "goals",
+                "category": str(og.get("lane") or og.get("tier") or "Goals"),
+                "subjectId": gid,
+                "subjectTitle": title,
+                "actor": actor,
+                "source": "web",
+                "summary": f"Removed goal: {_trunc(title, 80)}",
+                "details": [f"Last status: {og.get('status', '—')}"],
+            })
+
+    old_up = {str(u.get("id")): u for u in (old_state.get("upcomingTasks") or []) if isinstance(u, dict) and u.get("id")}
+    new_up = {str(u.get("id")): u for u in (new_state.get("upcomingTasks") or []) if isinstance(u, dict) and u.get("id")}
+    for uid, u in new_up.items():
+        cat = str(u.get("category") or "Milestones")
+        txt = str(u.get("text") or "Milestone")
+        if uid not in old_up:
+            out.append({
+                "timestamp": ts,
+                "scope": "personal",
+                "area": "goals",
+                "category": cat,
+                "subjectId": uid,
+                "subjectTitle": _trunc(txt, 60),
+                "actor": actor,
+                "source": "web",
+                "summary": f"Added milestone: {_trunc(txt, 80)}",
+                "details": [f"Due: {u.get('due', 'Upcoming')}"],
+            })
+        elif bool(u.get("done")) != bool(old_up[uid].get("done")):
+            verb = "Completed milestone" if u.get("done") else "Reopened milestone"
+            out.append({
+                "timestamp": ts,
+                "scope": "personal",
+                "area": "goals",
+                "category": cat,
+                "subjectId": uid,
+                "subjectTitle": _trunc(txt, 60),
+                "actor": actor,
+                "source": "web",
+                "summary": f"{verb}: {_trunc(txt, 80)}",
+                "details": [f"Category: {cat}"],
+            })
+
+    old_m = old_state.get("metrics") or {}
+    new_m = new_state.get("metrics") or {}
+    if old_m.get("weightCurrent") != new_m.get("weightCurrent") and new_m.get("weightCurrent") is not None:
+        out.append({
+            "timestamp": ts,
+            "scope": "personal",
+            "area": "metrics",
+            "category": "Weight",
+            "subjectId": "metric-weight",
+            "subjectTitle": "Weight Tracking",
+            "actor": actor,
+            "source": "web",
+            "summary": f"Weight updated: {old_m.get('weightCurrent', '—')} → {new_m.get('weightCurrent')} lbs",
+            "details": [],
+        })
+
+    return out
+
+
+def build_child_audit_entries(hh: dict, actor: str, old_data: dict, new_data: dict) -> list[dict]:
+    if _strip_meta(old_data) == _strip_meta(new_data):
+        return []
+    ts = now_iso_ms()
+    dep_name = str(new_data.get("childName") or get_dependent(hh).get("displayName") or "Child")
+    out: list[dict] = []
+
+    old_log = [x for x in (old_data.get("wordAndMilestoneLog") or []) if isinstance(x, dict)]
+    new_log = [x for x in (new_data.get("wordAndMilestoneLog") or []) if isinstance(x, dict)]
+    old_keys = {(x.get("date"), x.get("type"), x.get("entry")) for x in old_log}
+    for item in new_log:
+        key = (item.get("date"), item.get("type"), item.get("entry"))
+        if key not in old_keys:
+            dev_type = str(item.get("type") or "Milestone")
+            out.append({
+                "timestamp": ts,
+                "scope": "shared",
+                "area": "child",
+                "category": dev_type,
+                "subjectId": f"child-{dev_type.lower().replace(' ', '-')}",
+                "subjectTitle": f"{dep_name} — {dev_type}",
+                "actor": actor,
+                "source": "web",
+                "summary": f"{dep_name} ({dev_type}): {_trunc(item.get('entry'), 90)}",
+                "details": [f"Logged date: {item.get('date') or today_local()}"],
+            })
+
+    old_exp = {str(e.get("id") or e.get("expectation")): e for e in (old_data.get("monthlyExpectations") or []) if isinstance(e, dict)}
+    new_exp = {str(e.get("id") or e.get("expectation")): e for e in (new_data.get("monthlyExpectations") or []) if isinstance(e, dict)}
+    for eid, e in new_exp.items():
+        dev_area = str(e.get("area") or "Expectations")
+        if eid not in old_exp:
+            out.append({
+                "timestamp": ts,
+                "scope": "shared",
+                "area": "child",
+                "category": dev_area,
+                "subjectId": f"child-{dev_area.lower().replace(' ', '-')}",
+                "subjectTitle": f"{dep_name} — {dev_area}",
+                "actor": actor,
+                "source": "web",
+                "summary": f"Added {dev_area} expectation: {_trunc(e.get('expectation'), 80)}",
+                "details": [f"Status: {e.get('status', 'Active')}"],
+            })
+        elif _strip_meta(e) != _strip_meta(old_exp[eid]):
+            changes = []
+            if old_exp[eid].get("status") != e.get("status"):
+                changes.append(f"Status: {old_exp[eid].get('status', '—')} → {e.get('status', '—')}")
+            if old_exp[eid].get("expectation") != e.get("expectation"):
+                changes.append(f"Updated expectation: {_trunc(e.get('expectation'), 90)}")
+            out.append({
+                "timestamp": ts,
+                "scope": "shared",
+                "area": "child",
+                "category": dev_area,
+                "subjectId": f"child-{dev_area.lower().replace(' ', '-')}",
+                "subjectTitle": f"{dep_name} — {dev_area}",
+                "actor": actor,
+                "source": "web",
+                "summary": changes[0] if changes else f"Updated {dev_area} expectation",
+                "details": changes,
+            })
+
+    if _strip_meta(old_data.get("dailyRhythm")) != _strip_meta(new_data.get("dailyRhythm")):
+        out.append({
+            "timestamp": ts,
+            "scope": "shared",
+            "area": "child",
+            "category": "Daily Rhythm",
+            "subjectId": "child-daily-rhythm",
+            "subjectTitle": f"{dep_name} — Daily Rhythm",
+            "actor": actor,
+            "source": "web",
+            "summary": f"Updated {dep_name} daily rhythm ({len(new_data.get('dailyRhythm') or [])} blocks)",
+            "details": [f"{r.get('time', '')} — {r.get('block', '')}" for r in (new_data.get("dailyRhythm") or [])[:8] if isinstance(r, dict)],
+        })
+
+    if _strip_meta(old_data.get("games")) != _strip_meta(new_data.get("games")):
+        out.append({
+            "timestamp": ts,
+            "scope": "shared",
+            "area": "child",
+            "category": "Play & Games",
+            "subjectId": "child-play-games",
+            "subjectTitle": f"{dep_name} — Play & Games",
+            "actor": actor,
+            "source": "web",
+            "summary": f"Updated {dep_name} play & learning games",
+            "details": [f"{g.get('name', '')}: {_trunc(g.get('goal'), 70)}" for g in (new_data.get("games") or [])[:6] if isinstance(g, dict)],
+        })
+
+    if _strip_meta(old_data.get("caregiverNotes")) != _strip_meta(new_data.get("caregiverNotes")):
+        out.append({
+            "timestamp": ts,
+            "scope": "shared",
+            "area": "child",
+            "category": "Caregiver Notes",
+            "subjectId": "child-caregiver-notes",
+            "subjectTitle": f"{dep_name} — Caregiver Notes",
+            "actor": actor,
+            "source": "web",
+            "summary": f"Updated {dep_name} caregiver notes",
+            "details": [str(n) for n in (new_data.get("caregiverNotes") or [])[:6]],
+        })
+
+    if old_data.get("windowLabel") != new_data.get("windowLabel") or old_data.get("currentAgeMonths") != new_data.get("currentAgeMonths"):
+        out.append({
+            "timestamp": ts,
+            "scope": "shared",
+            "area": "child",
+            "category": "Development Window",
+            "subjectId": "child-window",
+            "subjectTitle": f"{dep_name} — Development Window",
+            "actor": actor,
+            "source": "web",
+            "summary": f"Updated development window: {new_data.get('windowLabel') or ''} ({new_data.get('currentAgeMonths', '—')} mo)",
+            "details": [],
+        })
+
+    return out
+
+
+def collect_baseline_history(hh: dict, user: str, member: dict | None, existing_fingerprints: set[str]) -> list[dict]:
+    """Derives dated historical entries already stored in current JSON files so history is useful on Day 1."""
+    items: list[dict] = []
+    dep = get_dependent(hh)
+    child_data = load_json(get_child_file(hh), {})
+    child_name = str(child_data.get("childName") or dep.get("displayName") or "Child")
+
+    for idx, m in enumerate(child_data.get("wordAndMilestoneLog") or []):
+        if not isinstance(m, dict) or not m.get("entry"):
+            continue
+        d = str(m.get("date") or today_local())
+        dev_type = str(m.get("type") or "Milestone")
+        summary = f"{child_name} ({dev_type}): {m.get('entry')}"
+        fp = f"child|{dev_type}|{summary}"
+        if fp in existing_fingerprints:
+            continue
+        items.append({
+            "id": f"base-child-{idx}-{d}",
+            "timestamp": d if "T" in d else f"{d}T12:00:00",
+            "scope": "shared",
+            "area": "child",
+            "category": dev_type,
+            "subjectId": f"child-{dev_type.lower().replace(' ', '-')}",
+            "subjectTitle": f"{child_name} — {dev_type}",
+            "actor": "family",
+            "source": "record",
+            "summary": summary,
+            "details": [f"Recorded in child milestone log ({d})"],
+        })
+
+    sync_data = load_json(SYNC_FILE, {})
+    for ag in (sync_data.get("activeAgreements") or []):
+        if not isinstance(ag, dict) or not ag.get("title"):
+            continue
+        d = str(ag.get("date") or today_local())
+        fp = f"sync|Written Agreement|Agreement: {ag.get('title')}"
+        if fp in existing_fingerprints:
+            continue
+        items.append({
+            "id": f"base-ag-{ag.get('id') or d}",
+            "timestamp": d if "T" in d else f"{d}T12:00:00",
+            "scope": "shared",
+            "area": "sync",
+            "category": "Written Agreement",
+            "subjectId": str(ag.get("id") or "agreement"),
+            "subjectTitle": str(ag.get("title")),
+            "actor": "family",
+            "source": "record",
+            "summary": f"Agreement: {ag.get('title')}",
+            "details": [str(ag.get("summary") or "")] if ag.get("summary") else [],
+        })
+
+    if member:
+        st = load_json(get_member_file(member, "state.json"), {})
+        for u in (st.get("upcomingTasks") or []):
+            if not isinstance(u, dict) or not u.get("done") or not u.get("completedAt"):
+                continue
+            d = str(u.get("completedAt"))
+            cat = str(u.get("category") or "Milestones")
+            txt = str(u.get("text") or "Milestone")
+            fp = f"personal|{_trunc(txt, 60)}"
+            if fp in existing_fingerprints:
+                continue
+            items.append({
+                "id": f"base-up-{u.get('id') or d}",
+                "timestamp": d if "T" in d else f"{d}T12:00:00",
+                "scope": "personal",
+                "area": "goals",
+                "category": cat,
+                "subjectId": str(u.get("id") or "milestone"),
+                "subjectTitle": _trunc(txt, 60),
+                "actor": user,
+                "source": "record",
+                "summary": f"Completed milestone: {txt}",
+                "details": [f"Category: {cat}"],
+            })
+
+    return items
+
+
+def fetch_steam_summary(member: dict, force_refresh: bool = False) -> dict:
+    steam_cfg_file = get_member_file(member, "steam_config.json")
+    cfg = load_json(steam_cfg_file, {"apiKey": "", "steamId": "", "cacheMinutes": 15})
+    api_key = str(cfg.get("apiKey") or "").strip()
+    steam_id = str(cfg.get("steamId") or "").strip()
+    cache_sec = max(60, int(cfg.get("cacheMinutes") or 15) * 60)
+
+    if not api_key or not steam_id:
+        return {
+            "configured": False,
+            "hint": "Paste your Steam Web API key and 17-digit SteamID64 into steam_config.json, then click Refresh.",
+        }
+
+    mid = str(member["id"])
+    cached = _STEAM_CACHE.get(mid) or {"ts": 0.0, "data": None}
+    now_ts = time.time()
+    if not force_refresh and cached["data"] and (now_ts - cached["ts"]) < cache_sec:
+        return cached["data"]
+
+    def steam_get(url: str) -> dict:
+        req = urllib.request.Request(url, headers={"User-Agent": "FamilyLifeOS/2.0"})
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+
+    q = urllib.parse.urlencode({"key": api_key, "steamid": steam_id, "count": 8})
+    recent_url = f"https://api.steampowered.com/IPlayerService/GetRecentlyPlayedGames/v1/?{q}"
+    recent_resp = steam_get(recent_url).get("response", {})
+    raw_games = recent_resp.get("games", []) or []
+
+    games = []
+    total_2wk_min = 0
+    for idx, g in enumerate(raw_games):
+        appid = g.get("appid")
+        p2w = int(g.get("playtime_2weeks") or 0)
+        pforever = int(g.get("playtime_forever") or 0)
+        total_2wk_min += p2w
+        ach_unlocked = None
+        ach_total = None
+        latest_unlock = None
+
+        if appid and idx < 5:
+            try:
+                aq = urllib.parse.urlencode({"key": api_key, "steamid": steam_id, "appid": appid})
+                aurl = f"https://api.steampowered.com/ISteamUserStats/GetPlayerAchievements/v1/?{aq}"
+                ap = steam_get(aurl).get("playerstats", {})
+                achs = ap.get("achievements") or []
+                if achs:
+                    ach_total = len(achs)
+                    unlocked = [a for a in achs if a.get("achieved") == 1]
+                    ach_unlocked = len(unlocked)
+                    times = [int(a.get("unlocktime") or 0) for a in unlocked if a.get("unlocktime")]
+                    if times:
+                        latest_unlock = datetime.fromtimestamp(max(times)).astimezone().strftime("%Y-%m-%d")
+            except Exception:
+                pass
+
+        games.append(
+            {
+                "appid": appid,
+                "name": g.get("name", f"App {appid}"),
+                "hours2Weeks": round(p2w / 60.0, 1),
+                "hoursForever": round(pforever / 60.0, 1),
+                "capsuleUrl": f"https://cdn.cloudflare.steamstatic.com/steam/apps/{appid}/capsule_231x87.jpg",
+                "achUnlocked": ach_unlocked,
+                "achTotal": ach_total,
+                "latestUnlock": latest_unlock,
+            }
+        )
+
+    result = {
+        "configured": True,
+        "fetchedAt": now_iso(),
+        "totalCount": recent_resp.get("total_count", len(games)),
+        "totalHours2Weeks": round(total_2wk_min / 60.0, 1),
+        "games": games,
+    }
+    _STEAM_CACHE[mid] = {"ts": now_ts, "data": result}
+    return result
+
+
+def load_health(hh: dict | None = None) -> dict:
+    hh = hh or load_household()
+    default_users = {
+        str(m["id"]): {"daily": {}, "workouts": []}
+        for m in (hh.get("members") or [])
+        if isinstance(m, dict) and m.get("id") and (m.get("health") or {}).get("enabled", True)
+    }
+    health = load_json(HEALTH_FILE, {"version": 1, "updatedAt": now_iso(), "users": default_users})
+    users = health.setdefault("users", {})
+    for uid in default_users:
+        users.setdefault(uid, {"daily": {}, "workouts": []})
+    return health
+
+
+def resolve_user_from_token(token: str, config: dict):
+    if not token:
+        return None
+    for user_id, info in config.get("users", {}).items():
+        if info.get("token") == token:
+            return user_id
+    return None
+
+
+def normalize_workout(raw: dict) -> dict | None:
+    if not isinstance(raw, dict):
+        return None
+    start = (
+        raw.get("startTime")
+        or raw.get("start_time")
+        or raw.get("start")
+        or raw.get("timestamp")
+        or ""
+    )
+    date_str = raw.get("date") or (str(start)[:10] if len(str(start)) >= 10 else today_local())
+    wtype = str(
+        raw.get("type")
+        or raw.get("exercise_type")
+        or raw.get("exerciseType")
+        or raw.get("activity")
+        or "WORKOUT"
+    ).upper()
+
+    dur = raw.get("durationMin") or raw.get("duration_minutes") or raw.get("duration")
+    if dur is not None:
+        try:
+            dur = round(float(dur), 1)
+        except Exception:
+            dur = None
+
+    dist = raw.get("distanceMiles") or raw.get("distance_miles")
+    if dist is None and (raw.get("distanceMeters") or raw.get("distance_meters") or raw.get("distance")):
+        try:
+            val = float(raw.get("distanceMeters") or raw.get("distance_meters") or raw.get("distance"))
+            dist = round(val / 1609.344, 2) if val > 100 else round(val, 2)
+        except Exception:
+            dist = None
+    elif dist is not None:
+        try:
+            dist = round(float(dist), 2)
+        except Exception:
+            dist = None
+
+    hr = raw.get("avgHr") or raw.get("avg_hr") or raw.get("heartRate")
+    if hr is not None:
+        try:
+            hr = int(round(float(hr)))
+        except Exception:
+            hr = None
+
+    wid = str(raw.get("id") or f"{date_str}-{wtype}-{start}-{dur or 0}")
+    return {
+        "id": wid,
+        "date": date_str,
+        "startTime": str(start) if start else f"{date_str}T07:00:00",
+        "type": wtype,
+        "durationMin": dur,
+        "distanceMiles": dist,
+        "avgHr": hr,
+        "source": str(raw.get("source") or raw.get("source_app") or "Health Connect"),
+        "notes": str(raw.get("notes") or ""),
+    }
+
+
+def compute_cycle_summary(cycle_obj: dict | None) -> dict:
+    """Computes current cycle day, average length, and next expected start from synced periods/flows."""
+    cycle = cycle_obj if isinstance(cycle_obj, dict) else {}
+    raw_periods = [p for p in (cycle.get("periods") or []) if isinstance(p, dict) and p.get("startDate")]
+    raw_flows = [f for f in (cycle.get("flows") or []) if isinstance(f, dict) and f.get("date")]
+
+    # Deduplicate periods by startDate (keep latest endDate)
+    by_start = {}
+    for p in raw_periods:
+        sd = str(p["startDate"])[:10]
+        ed = str(p.get("endDate") or sd)[:10]
+        if sd not in by_start or ed > by_start[sd]["endDate"]:
+            by_start[sd] = {"startDate": sd, "endDate": ed, "source": p.get("source") or "Health Connect"}
+
+    # If only flow events exist (or flow events fall outside recorded periods), group consecutive flow days (<=2d gap)
+    if raw_flows:
+        flow_dates = sorted({str(f["date"])[:10] for f in raw_flows})
+        groups = []
+        for fd in flow_dates:
+            try:
+                dt = datetime.strptime(fd, "%Y-%m-%d").date()
+            except ValueError:
+                continue
+            if not groups or (dt - groups[-1][1]).days > 2:
+                groups.append([dt, dt])
+            else:
+                groups[-1][1] = dt
+        for g_start, g_end in groups:
+            sd = g_start.isoformat()
+            ed = g_end.isoformat()
+            # Only add if not already covered by an existing period within +-2 days
+            covered = False
+            for psd, prec in by_start.items():
+                try:
+                    ps = datetime.strptime(psd, "%Y-%m-%d").date()
+                    pe = datetime.strptime(prec["endDate"], "%Y-%m-%d").date()
+                    if (g_start - pe).days <= 2 and (ps - g_end).days <= 2:
+                        covered = True
+                        break
+                except ValueError:
+                    pass
+            if not covered:
+                by_start[sd] = {"startDate": sd, "endDate": ed, "source": "Flow log"}
+
+    periods = sorted(by_start.values(), key=lambda x: x["startDate"])
+    flows = sorted(raw_flows, key=lambda x: x.get("date") or "", reverse=True)[:14]
+
+    if not periods:
+        return {
+            "hasData": False,
+            "lastPeriodStart": None,
+            "lastPeriodEnd": None,
+            "cycleDay": None,
+            "avgCycleLength": None,
+            "nextExpectedStart": None,
+            "periods": [],
+            "flows": flows,
+        }
+
+    # Compute average cycle length from realistic gaps (18-60 days)
+    gaps = []
+    for i in range(1, len(periods)):
+        try:
+            d1 = datetime.strptime(periods[i - 1]["startDate"], "%Y-%m-%d").date()
+            d2 = datetime.strptime(periods[i]["startDate"], "%Y-%m-%d").date()
+            diff = (d2 - d1).days
+            if 18 <= diff <= 60:
+                gaps.append(diff)
+        except ValueError:
+            pass
+
+    avg_len = round(sum(gaps) / len(gaps)) if gaps else None
+    latest = periods[-1]
+    today_d = datetime.now().astimezone().date()
+    try:
+        last_start_d = datetime.strptime(latest["startDate"], "%Y-%m-%d").date()
+        cycle_day = (today_d - last_start_d).days + 1
+        est_len = avg_len or 28
+        from datetime import timedelta
+        next_exp = (last_start_d + timedelta(days=est_len)).isoformat()
+    except ValueError:
+        cycle_day = None
+        next_exp = None
+
+    return {
+        "hasData": True,
+        "lastPeriodStart": latest["startDate"],
+        "lastPeriodEnd": latest["endDate"],
+        "cycleDay": cycle_day,
+        "avgCycleLength": avg_len,
+        "nextExpectedStart": next_exp,
+        "nextExpectedIsDefault28": avg_len is None,
+        "periods": list(reversed(periods[-6:])),
+        "flows": flows,
+    }
+
+
+def merge_health_payload(health: dict, user_id: str, payload: dict) -> dict:
+    """Idempotently merges single or batch Health Connect / HC Webhook / custom payloads."""
+    users = health.setdefault("users", {})
+    u = users.setdefault(user_id, {"daily": {}, "workouts": []})
+    daily = u.setdefault("daily", {})
+    workouts = u.setdefault("workouts", [])
+    existing_ids = {w["id"]: i for i, w in enumerate(workouts)}
+
+    stats = {"dailyUpserted": 0, "workoutsAdded": 0, "workoutsUpdated": 0, "cycleUpserted": 0}
+    ts = now_iso()
+    cycle_store = u.setdefault("cycle", {"periods": [], "flows": []})
+    cycle_periods = cycle_store.setdefault("periods", [])
+    cycle_flows = cycle_store.setdefault("flows", [])
+    period_idx = {p.get("id"): i for i, p in enumerate(cycle_periods) if isinstance(p, dict) and p.get("id")}
+    flow_idx = {f.get("id"): i for i, f in enumerate(cycle_flows) if isinstance(f, dict) and f.get("id")}
+
+    def upsert_period(start_raw: str, end_raw: str | None = None, rec_id: str | None = None, source: str = "Health Connect"):
+        sd = str(start_raw or "")[:10]
+        if len(sd) < 10:
+            return
+        ed = str(end_raw or sd)[:10] if end_raw else sd
+        pid = str(rec_id or f"period|{sd}|{ed}")
+        item = {"id": pid, "startDate": sd, "endDate": ed, "source": source, "updatedAt": ts}
+        if pid in period_idx:
+            cycle_periods[period_idx[pid]] = item
+        else:
+            period_idx[pid] = len(cycle_periods)
+            cycle_periods.append(item)
+        stats["cycleUpserted"] += 1
+
+    def upsert_flow(time_raw: str, flow_val=None, rec_id: str | None = None, source: str = "Health Connect"):
+        fd = str(time_raw or "")[:10]
+        if len(fd) < 10:
+            return
+        fid = str(rec_id or f"flow|{time_raw}")
+        item = {"id": fid, "date": fd, "time": str(time_raw), "flow": flow_val, "source": source, "updatedAt": ts}
+        if fid in flow_idx:
+            cycle_flows[flow_idx[fid]] = item
+        else:
+            flow_idx[fid] = len(cycle_flows)
+            cycle_flows.append(item)
+        stats["cycleUpserted"] += 1
+
+    def upsert_daily(
+        date_str: str,
+        steps=None,
+        weight_lbs=None,
+        sleep_hrs=None,
+        distance_mi=None,
+        active_kcal=None,
+        body_fat_pct=None,
+        lean_mass_lbs=None,
+        bone_mass_lbs=None,
+        water_mass_lbs=None,
+        water_pct=None,
+        bmr_kcal=None,
+        visceral_fat=None,
+    ):
+        if not date_str or len(date_str) < 10:
+            date_str = today_local()
+        date_str = date_str[:10]
+        rec = daily.setdefault(
+            date_str,
+            {
+                "steps": None,
+                "weightLbs": None,
+                "sleepHours": None,
+                "distanceMiles": None,
+                "activeCalories": None,
+                "bodyFatPct": None,
+                "leanMassLbs": None,
+                "boneMassLbs": None,
+                "waterMassLbs": None,
+                "waterPct": None,
+                "bmrKcal": None,
+                "visceralFat": None,
+                "updatedAt": ts,
+            },
+        )
+        changed = False
+        if steps is not None:
+            try:
+                s_val = int(round(float(steps)))
+                if rec.get("steps") is None or s_val >= rec["steps"]:
+                    rec["steps"] = s_val
+                    changed = True
+            except Exception:
+                pass
+        if weight_lbs is not None:
+            try:
+                w_val = round(float(weight_lbs), 1)
+                if 70 <= w_val <= 400:
+                    rec["weightLbs"] = w_val
+                    changed = True
+            except Exception:
+                pass
+        if sleep_hrs is not None:
+            try:
+                sl_val = round(float(sleep_hrs), 2)
+                if 0 < sl_val <= 20:
+                    rec["sleepHours"] = sl_val
+                    changed = True
+            except Exception:
+                pass
+        if distance_mi is not None:
+            try:
+                d_val = round(float(distance_mi), 2)
+                if rec.get("distanceMiles") is None or d_val >= rec["distanceMiles"]:
+                    rec["distanceMiles"] = d_val
+                    changed = True
+            except Exception:
+                pass
+        if active_kcal is not None:
+            try:
+                c_val = int(round(float(active_kcal)))
+                if rec.get("activeCalories") is None or c_val >= rec["activeCalories"]:
+                    rec["activeCalories"] = c_val
+                    changed = True
+            except Exception:
+                pass
+        if body_fat_pct is not None:
+            try:
+                bf_val = float(body_fat_pct)
+                if 0 < bf_val <= 1.0:
+                    bf_val *= 100.0
+                bf_val = round(bf_val, 1)
+                if 2.0 <= bf_val <= 70.0:
+                    rec["bodyFatPct"] = bf_val
+                    changed = True
+            except Exception:
+                pass
+        if lean_mass_lbs is not None:
+            try:
+                lm_val = round(float(lean_mass_lbs), 1)
+                if 40.0 <= lm_val <= 300.0:
+                    rec["leanMassLbs"] = lm_val
+                    changed = True
+            except Exception:
+                pass
+        if bone_mass_lbs is not None:
+            try:
+                bm_val = round(float(bone_mass_lbs), 1)
+                if 1.0 <= bm_val <= 30.0:
+                    rec["boneMassLbs"] = bm_val
+                    changed = True
+            except Exception:
+                pass
+        if water_mass_lbs is not None:
+            try:
+                wm_val = round(float(water_mass_lbs), 1)
+                if 20.0 <= wm_val <= 250.0:
+                    rec["waterMassLbs"] = wm_val
+                    changed = True
+            except Exception:
+                pass
+        if water_pct is not None:
+            try:
+                wp_val = float(water_pct)
+                if 0 < wp_val <= 1.0:
+                    wp_val *= 100.0
+                wp_val = round(wp_val, 1)
+                if 20.0 <= wp_val <= 85.0:
+                    rec["waterPct"] = wp_val
+                    changed = True
+            except Exception:
+                pass
+        if bmr_kcal is not None:
+            try:
+                bmr_val = int(round(float(bmr_kcal)))
+                if 500 <= bmr_val <= 5000:
+                    rec["bmrKcal"] = bmr_val
+                    changed = True
+            except Exception:
+                pass
+        if visceral_fat is not None:
+            try:
+                vf_val = round(float(visceral_fat), 1)
+                if 1.0 <= vf_val <= 50.0:
+                    rec["visceralFat"] = vf_val
+                    changed = True
+            except Exception:
+                pass
+        if changed:
+            rec["updatedAt"] = ts
+            stats["dailyUpserted"] += 1
+
+    def extract_mass_lbs(rec: dict, nested_key: str = "mass"):
+        if not isinstance(rec, dict):
+            return None
+        obj = rec.get(nested_key) if isinstance(rec.get(nested_key), dict) else rec
+        for k in ("inPounds", "pounds", "lbs", "massLbs", "mass_lbs", "weightLbs", "weight_lbs"):
+            if obj.get(k) is not None:
+                try:
+                    return float(obj[k])
+                except Exception:
+                    pass
+        for k in ("inKilograms", "kilograms", "kg", "massKg", "mass_kg", "weightKg", "weight_kg"):
+            if obj.get(k) is not None:
+                try:
+                    return float(obj[k]) * 2.20462
+                except Exception:
+                    pass
+        return None
+
+    def extract_pct(rec: dict):
+        if not isinstance(rec, dict):
+            return None
+        for k in ("percentage", "percent", "pct", "value", "bodyFatPct", "body_fat_pct", "waterPct", "water_pct"):
+            v = rec.get(k)
+            if isinstance(v, dict):
+                v = v.get("value") if v.get("value") is not None else v.get("percentage")
+            if v is not None:
+                try:
+                    return float(v)
+                except Exception:
+                    pass
+        return None
+
+    def extract_bmr_kcal(rec: dict):
+        if not isinstance(rec, dict):
+            return None
+        obj = rec.get("basalMetabolicRate") if isinstance(rec.get("basalMetabolicRate"), dict) else rec
+        for k in ("inKilocaloriesPerDay", "kilocalories_per_day", "kcal_per_day", "bmrKcal", "bmr_kcal", "kcal", "calories"):
+            if obj.get(k) is not None:
+                try:
+                    return float(obj[k])
+                except Exception:
+                    pass
+        for k in ("watts", "inWatts", "power_watts"):
+            if obj.get(k) is not None:
+                try:
+                    return float(obj[k]) * 86400.0 / 4184.0
+                except Exception:
+                    pass
+        return None
+
+    # 1. Top-level or nested daily metrics
+    sync_date = (
+        payload.get("date")
+        or (str(payload.get("sync_timestamp") or payload.get("timestamp") or "")[:10])
+        or today_local()
+    )
+    metrics = payload.get("metrics") if isinstance(payload.get("metrics"), dict) else {}
+    top_steps = payload.get("steps") if payload.get("steps") is not None else metrics.get("steps")
+    top_weight = (
+        payload.get("weightLbs")
+        or payload.get("weight_lbs")
+        or metrics.get("weightLbs")
+        or metrics.get("weight_lbs")
+    )
+    if top_weight is None and (payload.get("weightKg") or payload.get("weight_kg") or metrics.get("weight_kg")):
+        try:
+            kg = float(payload.get("weightKg") or payload.get("weight_kg") or metrics.get("weight_kg"))
+            top_weight = round(kg * 2.20462, 1)
+        except Exception:
+            pass
+    top_sleep = payload.get("sleepHours") or payload.get("sleep_hours") or metrics.get("sleep_hours")
+    top_bf = payload.get("bodyFatPct") or payload.get("body_fat_pct") or metrics.get("bodyFatPct") or metrics.get("body_fat_pct")
+    top_lm = payload.get("leanMassLbs") or payload.get("lean_mass_lbs") or metrics.get("leanMassLbs") or metrics.get("lean_mass_lbs")
+    top_bm = payload.get("boneMassLbs") or payload.get("bone_mass_lbs") or metrics.get("boneMassLbs") or metrics.get("bone_mass_lbs")
+    top_wm = payload.get("waterMassLbs") or payload.get("water_mass_lbs") or metrics.get("waterMassLbs") or metrics.get("water_mass_lbs")
+    top_wp = payload.get("waterPct") or payload.get("water_pct") or metrics.get("waterPct") or metrics.get("water_pct")
+    top_bmr = payload.get("bmrKcal") or payload.get("bmr_kcal") or metrics.get("bmrKcal") or metrics.get("bmr_kcal")
+    top_vf = payload.get("visceralFat") or payload.get("visceral_fat") or metrics.get("visceralFat") or metrics.get("visceral_fat")
+    if any(v is not None for v in (top_steps, top_weight, top_sleep, top_bf, top_lm, top_bm, top_wm, top_wp, top_bmr, top_vf)):
+        upsert_daily(
+            sync_date,
+            steps=top_steps,
+            weight_lbs=top_weight,
+            sleep_hrs=top_sleep,
+            body_fat_pct=top_bf,
+            lean_mass_lbs=top_lm,
+            bone_mass_lbs=top_bm,
+            water_mass_lbs=top_wm,
+            water_pct=top_wp,
+            bmr_kcal=top_bmr,
+            visceral_fat=top_vf,
+        )
+
+    # 2. Batch daily records (historical import or HC Webhook steps array)
+    for item in payload.get("daily", []) if isinstance(payload.get("daily"), list) else []:
+        if isinstance(item, dict):
+            upsert_daily(
+                item.get("date") or item.get("start_time") or "",
+                steps=item.get("steps") or item.get("count"),
+                weight_lbs=item.get("weightLbs") or item.get("weight_lbs"),
+                sleep_hrs=item.get("sleepHours") or item.get("sleep_hours"),
+                body_fat_pct=item.get("bodyFatPct") or item.get("body_fat_pct"),
+                lean_mass_lbs=item.get("leanMassLbs") or item.get("lean_mass_lbs"),
+                bone_mass_lbs=item.get("boneMassLbs") or item.get("bone_mass_lbs"),
+                water_mass_lbs=item.get("waterMassLbs") or item.get("water_mass_lbs"),
+                water_pct=item.get("waterPct") or item.get("water_pct"),
+                bmr_kcal=item.get("bmrKcal") or item.get("bmr_kcal"),
+                visceral_fat=item.get("visceralFat") or item.get("visceral_fat"),
+            )
+
+    # HC Webhook v1.9+ top-level OR nested "data" dict
+    # Supports both top-level keys (steps, distance, active_calories, weight, sleep_session, exercise_session)
+    # and payload["data"] dict.
+    d_obj = payload["data"] if isinstance(payload.get("data"), dict) else payload
+    if isinstance(d_obj, dict):
+        seen_steps = u.setdefault("stepRecords", {})
+
+        # Steps array (handles both HC Webhook midnight-anchored daily aggregates and raw StepsRecord items)
+        step_list = d_obj.get("steps") if isinstance(d_obj.get("steps"), list) else (
+            d_obj.get("StepsRecord") or d_obj.get("step") or []
+        )
+        if isinstance(step_list, list) and step_list:
+            affected_dates = set()
+            for rec in step_list:
+                if not isinstance(rec, dict):
+                    continue
+                st = str(rec.get("startTime") or rec.get("start_time") or rec.get("time") or today_local())
+                en = str(rec.get("endTime") or rec.get("end_time") or "")
+                rdate = st[:10] if len(st) >= 10 else today_local()
+                meta_id = (rec.get("metadata") or {}).get("id")
+                try:
+                    cnt = int(round(float(rec.get("count") or rec.get("steps") or 0)))
+                except Exception:
+                    cnt = 0
+                if cnt <= 0:
+                    continue
+                is_midnight_agg = (not meta_id) and ("T00:00:00" in st)
+                if is_midnight_agg:
+                    rid = f"daily|{rdate}"
+                    prev = seen_steps.get(rid, {}).get("count", 0)
+                    seen_steps[rid] = {"date": rdate, "count": max(prev, cnt), "aggregate": True}
+                else:
+                    rid = str(meta_id or f"{st}|{en}")
+                    seen_steps[rid] = {"date": rdate, "count": cnt}
+                affected_dates.add(rdate)
+            for ad in affected_dates:
+                agg_key = f"daily|{ad}"
+                if agg_key in seen_steps:
+                    day_total = seen_steps[agg_key]["count"]
+                else:
+                    day_total = sum(v["count"] for v in seen_steps.values() if v["date"] == ad)
+                upsert_daily(ad, steps=day_total)
+
+        # Distance array (HC Webhook v1.9.32: [{"meters": ..., "start_time": ..., "end_time": ...}])
+        dist_list = d_obj.get("distance") if isinstance(d_obj.get("distance"), list) else []
+        if dist_list:
+            dist_by_day = {}
+            for rec in dist_list:
+                if not isinstance(rec, dict):
+                    continue
+                st = str(rec.get("start_time") or rec.get("startTime") or today_local())
+                rdate = st[:10]
+                m_val = rec.get("meters") or rec.get("distance") or 0
+                try:
+                    dist_by_day[rdate] = dist_by_day.get(rdate, 0.0) + float(m_val)
+                except Exception:
+                    pass
+            for d, meters in dist_by_day.items():
+                upsert_daily(d, distance_mi=meters / 1609.344)
+
+        # Active calories array (HC Webhook v1.9.32: [{"calories": ..., "start_time": ..., "end_time": ...}])
+        cal_list = d_obj.get("active_calories") if isinstance(d_obj.get("active_calories"), list) else []
+        if cal_list:
+            cal_by_day = {}
+            for rec in cal_list:
+                if not isinstance(rec, dict):
+                    continue
+                st = str(rec.get("start_time") or rec.get("startTime") or today_local())
+                rdate = st[:10]
+                c_val = rec.get("calories") or rec.get("kcal") or 0
+                try:
+                    cal_by_day[rdate] = cal_by_day.get(rdate, 0.0) + float(c_val)
+                except Exception:
+                    pass
+            for d, kcal in cal_by_day.items():
+                upsert_daily(d, active_kcal=kcal)
+
+        # Weight array
+        weight_list = d_obj.get("weight") if isinstance(d_obj.get("weight"), list) else (d_obj.get("WeightRecord") or [])
+        if isinstance(weight_list, list):
+            for rec in weight_list:
+                if not isinstance(rec, dict):
+                    continue
+                rdate = str(rec.get("time") or rec.get("start_time") or rec.get("startTime") or today_local())[:10]
+                w_lbs = extract_mass_lbs(rec, "weight")
+                if w_lbs is not None:
+                    upsert_daily(rdate, weight_lbs=w_lbs)
+
+        # Body Fat array (HC Webhook: body_fat / BodyFatRecord)
+        bf_list = d_obj.get("body_fat") if isinstance(d_obj.get("body_fat"), list) else (d_obj.get("BodyFatRecord") or [])
+        if isinstance(bf_list, list):
+            for rec in bf_list:
+                if not isinstance(rec, dict):
+                    continue
+                rdate = str(rec.get("time") or rec.get("start_time") or rec.get("startTime") or today_local())[:10]
+                pct = extract_pct(rec)
+                if pct is not None:
+                    upsert_daily(rdate, body_fat_pct=pct)
+
+        # Lean Body Mass array (HC Webhook: lean_body_mass / LeanBodyMassRecord / muscle_mass)
+        lm_list = (
+            d_obj.get("lean_body_mass")
+            if isinstance(d_obj.get("lean_body_mass"), list)
+            else (d_obj.get("LeanBodyMassRecord") or d_obj.get("muscle_mass") or [])
+        )
+        if isinstance(lm_list, list):
+            for rec in lm_list:
+                if not isinstance(rec, dict):
+                    continue
+                rdate = str(rec.get("time") or rec.get("start_time") or rec.get("startTime") or today_local())[:10]
+                lm_lbs = extract_mass_lbs(rec, "mass")
+                if lm_lbs is not None:
+                    upsert_daily(rdate, lean_mass_lbs=lm_lbs)
+
+        # Bone Mass array (HC Webhook: bone_mass / BoneMassRecord)
+        bm_list = d_obj.get("bone_mass") if isinstance(d_obj.get("bone_mass"), list) else (d_obj.get("BoneMassRecord") or [])
+        if isinstance(bm_list, list):
+            for rec in bm_list:
+                if not isinstance(rec, dict):
+                    continue
+                rdate = str(rec.get("time") or rec.get("start_time") or rec.get("startTime") or today_local())[:10]
+                bm_lbs = extract_mass_lbs(rec, "mass")
+                if bm_lbs is not None:
+                    upsert_daily(rdate, bone_mass_lbs=bm_lbs)
+
+        # Body Water Mass array (HC Webhook: body_water_mass / BodyWaterMassRecord / body_water)
+        wm_list = (
+            d_obj.get("body_water_mass")
+            if isinstance(d_obj.get("body_water_mass"), list)
+            else (d_obj.get("BodyWaterMassRecord") or d_obj.get("body_water") or [])
+        )
+        if isinstance(wm_list, list):
+            for rec in wm_list:
+                if not isinstance(rec, dict):
+                    continue
+                rdate = str(rec.get("time") or rec.get("start_time") or rec.get("startTime") or today_local())[:10]
+                wm_lbs = extract_mass_lbs(rec, "mass")
+                wp = extract_pct(rec) if wm_lbs is None else None
+                if wm_lbs is not None or wp is not None:
+                    upsert_daily(rdate, water_mass_lbs=wm_lbs, water_pct=wp)
+
+        # Basal Metabolic Rate array (HC Webhook: basal_metabolic_rate / BasalMetabolicRateRecord)
+        bmr_list = (
+            d_obj.get("basal_metabolic_rate")
+            if isinstance(d_obj.get("basal_metabolic_rate"), list)
+            else (d_obj.get("BasalMetabolicRateRecord") or d_obj.get("bmr") or [])
+        )
+        if isinstance(bmr_list, list):
+            for rec in bmr_list:
+                if not isinstance(rec, dict):
+                    continue
+                rdate = str(rec.get("time") or rec.get("start_time") or rec.get("startTime") or today_local())[:10]
+                kcal = extract_bmr_kcal(rec)
+                if kcal is not None:
+                    upsert_daily(rdate, bmr_kcal=kcal)
+
+        # Sleep array
+        sleep_list = (
+            d_obj.get("sleep_session")
+            or d_obj.get("sleep")
+            or d_obj.get("SleepSessionRecord")
+            or []
+        )
+        if isinstance(sleep_list, list):
+            for rec in sleep_list:
+                if not isinstance(rec, dict):
+                    continue
+                st = rec.get("startTime") or rec.get("start_time")
+                en = rec.get("endTime") or rec.get("end_time")
+                if st and en:
+                    try:
+                        t1 = datetime.fromisoformat(str(st).replace("Z", "+00:00"))
+                        t2 = datetime.fromisoformat(str(en).replace("Z", "+00:00"))
+                        hrs = round((t2 - t1).total_seconds() / 3600.0, 2)
+                        upsert_daily(str(en)[:10], sleep_hrs=hrs)
+                    except Exception:
+                        pass
+
+        # Menstruation Period & Flow arrays (HC Webhook / Health Connect)
+        for mkey in ("menstruation_period", "menstruation_periods", "MenstruationPeriodRecord", "menstruation"):
+            mlist = d_obj.get(mkey)
+            if not isinstance(mlist, list):
+                continue
+            for rec in mlist:
+                if not isinstance(rec, dict):
+                    continue
+                meta = rec.get("metadata") if isinstance(rec.get("metadata"), dict) else {}
+                rid = rec.get("id") or meta.get("id")
+                src = str(meta.get("data_origin") or rec.get("source") or "Health Connect")
+                st = rec.get("start_time") or rec.get("startTime") or rec.get("startDate")
+                en = rec.get("end_time") or rec.get("endTime") or rec.get("endDate")
+                tm = rec.get("time") or rec.get("date")
+                flow_v = rec.get("flow") if rec.get("flow") is not None else rec.get("flow_type")
+                if st and (en or mkey != "menstruation" or flow_v is None):
+                    upsert_period(st, en, rid, src)
+                elif tm or flow_v is not None:
+                    upsert_flow(tm or st, flow_v, rid, src)
+
+        for fkey in ("menstruation_flow", "menstruation_flows", "MenstruationFlowRecord"):
+            flist = d_obj.get(fkey)
+            if not isinstance(flist, list):
+                continue
+            for rec in flist:
+                if not isinstance(rec, dict):
+                    continue
+                meta = rec.get("metadata") if isinstance(rec.get("metadata"), dict) else {}
+                rid = rec.get("id") or meta.get("id")
+                src = str(meta.get("data_origin") or rec.get("source") or "Health Connect")
+                tm = rec.get("time") or rec.get("start_time") or rec.get("startTime") or rec.get("date")
+                flow_v = rec.get("flow") if rec.get("flow") is not None else rec.get("flow_type")
+                upsert_flow(tm, flow_v, rid, src)
+
+        # Exercise / Workouts array
+        ex_list = (
+            d_obj.get("exercise_session")
+            or d_obj.get("exercise_sessions")
+            or d_obj.get("exercise")
+            or d_obj.get("exercises")
+            or d_obj.get("ExerciseSessionRecord")
+            or []
+        )
+        if isinstance(ex_list, list):
+            for rec in ex_list:
+                if isinstance(rec, dict):
+                    st = rec.get("startTime") or rec.get("start_time")
+                    en = rec.get("endTime") or rec.get("end_time")
+                    if rec.get("durationMin") is None and st and en:
+                        try:
+                            t1 = datetime.fromisoformat(str(st).replace("Z", "+00:00"))
+                            t2 = datetime.fromisoformat(str(en).replace("Z", "+00:00"))
+                            rec = {**rec, "durationMin": round((t2 - t1).total_seconds() / 60.0, 1)}
+                        except Exception:
+                            pass
+                    if rec.get("id") is None and isinstance(rec.get("metadata"), dict) and rec["metadata"].get("id"):
+                        rec = {**rec, "id": rec["metadata"]["id"]}
+                    nw = normalize_workout(rec)
+                    if nw:
+                        if nw["id"] in existing_ids:
+                            workouts[existing_ids[nw["id"]]] = nw
+                            stats["workoutsUpdated"] += 1
+                        else:
+                            existing_ids[nw["id"]] = len(workouts)
+                            workouts.append(nw)
+                            stats["workoutsAdded"] += 1
+
+    # HC Webhook style "data" list (generic Health Connect records)
+    if isinstance(payload.get("data"), list):
+        step_buckets = {}
+        for rec in payload["data"]:
+            if not isinstance(rec, dict):
+                continue
+            rtype = str(rec.get("type") or rec.get("recordType") or "").lower()
+            rdate = str(rec.get("startTime") or rec.get("start_time") or rec.get("time") or today_local())[:10]
+            if "step" in rtype:
+                cnt = rec.get("count") or rec.get("steps") or 0
+                try:
+                    step_buckets[rdate] = step_buckets.get(rdate, 0) + int(round(float(cnt)))
+                except Exception:
+                    pass
+            elif "weight" in rtype:
+                w = extract_mass_lbs(rec, "weight")
+                upsert_daily(rdate, weight_lbs=w)
+            elif "bodyfat" in rtype or "body_fat" in rtype:
+                upsert_daily(rdate, body_fat_pct=extract_pct(rec))
+            elif "leanbodymass" in rtype or "lean_body_mass" in rtype:
+                upsert_daily(rdate, lean_mass_lbs=extract_mass_lbs(rec, "mass"))
+            elif "bonemass" in rtype or "bone_mass" in rtype:
+                upsert_daily(rdate, bone_mass_lbs=extract_mass_lbs(rec, "mass"))
+            elif "bodywater" in rtype or "body_water" in rtype:
+                wm = extract_mass_lbs(rec, "mass")
+                upsert_daily(rdate, water_mass_lbs=wm, water_pct=(extract_pct(rec) if wm is None else None))
+            elif "basalmetabolic" in rtype or "basal_metabolic" in rtype or rtype == "bmr":
+                upsert_daily(rdate, bmr_kcal=extract_bmr_kcal(rec))
+            elif "exercise" in rtype or "workout" in rtype:
+                nw = normalize_workout(rec)
+                if nw:
+                    if nw["id"] in existing_ids:
+                        workouts[existing_ids[nw["id"]]] = nw
+                        stats["workoutsUpdated"] += 1
+                    else:
+                        existing_ids[nw["id"]] = len(workouts)
+                        workouts.append(nw)
+                        stats["workoutsAdded"] += 1
+        for d, s_total in step_buckets.items():
+            upsert_daily(d, steps=s_total)
+
+    # 3. Workouts list
+    w_list = payload.get("workouts") or payload.get("exercises") or []
+    if isinstance(w_list, list):
+        for raw_w in w_list:
+            nw = normalize_workout(raw_w)
+            if not nw:
+                continue
+            if nw["id"] in existing_ids:
+                workouts[existing_ids[nw["id"]]] = nw
+                stats["workoutsUpdated"] += 1
+            else:
+                existing_ids[nw["id"]] = len(workouts)
+                workouts.append(nw)
+                stats["workoutsAdded"] += 1
+
+    workouts.sort(key=lambda x: x.get("startTime") or x.get("date") or "", reverse=True)
+    health["updatedAt"] = ts
+    return stats
+
+
+def sync_member_weight_to_state(hh: dict, member_id: str, health: dict):
+    """Reflects latest synced weight into the member's state.json when enabled in household.json."""
+    member = get_member(hh, member_id)
+    if not member or not (member.get("health") or {}).get("syncWeightToState"):
+        return
+    state_file = get_member_file(member, "state.json")
+    if not state_file.exists():
+        return
+    try:
+        state = load_json(state_file, {})
+        m_daily = health.get("users", {}).get(member_id, {}).get("daily", {})
+        dated_weights = [(d, rec["weightLbs"]) for d, rec in m_daily.items() if rec.get("weightLbs") is not None]
+        if dated_weights:
+            dated_weights.sort(key=lambda x: x[0])
+            latest_w = dated_weights[-1][1]
+            if state.get("metrics", {}).get("weightCurrent") != latest_w:
+                state.setdefault("metrics", {})["weightCurrent"] = latest_w
+                state["updatedAt"] = now_iso()
+                atomic_write_json(state_file, state)
+    except Exception:
+        pass
+
+
+def parse_csv_import(csv_text: str, tz_name: str = "America/Los_Angeles") -> dict:
+    """Strictly parses Samsung Health summary CSV exports (exercise, pedometer_day_summary,
+    step_daily_trend, weight) or generic simple CSVs. Skips unrelated com.samsung.* tables
+    so selecting all files in a Samsung export folder never pollutes workouts/steps.
+    """
+    from zoneinfo import ZoneInfo
+
+    local_tz = ZoneInfo(tz_name or "America/Los_Angeles")
+    lines = [ln for ln in csv_text.splitlines() if ln.strip()]
+    if not lines:
+        return {"daily": [], "workouts": []}
+
+    meta_table = ""
+    if lines[0].startswith("com.samsung."):
+        meta_table = lines[0].split(",")[0].strip().lower()
+        lines = lines[1:]
+
+    # Strict whitelist when file is a Samsung Health export
+    is_samsung = bool(meta_table)
+    is_samsung_exercise = meta_table == "com.samsung.shealth.exercise"
+    is_samsung_steps = meta_table in (
+        "com.samsung.shealth.tracker.pedometer_day_summary",
+        "com.samsung.shealth.step_daily_trend",
+    )
+    is_samsung_weight = meta_table == "com.samsung.health.weight"
+
+    if is_samsung and not (is_samsung_exercise or is_samsung_steps or is_samsung_weight):
+        return {"daily": [], "workouts": []}
+
+    reader = csv.DictReader(io.StringIO("\n".join(lines)))
+    daily_rows = []
+    workout_rows = []
+    if not reader.fieldnames:
+        return {"daily": [], "workouts": []}
+
+    cols = {}
+    for c in reader.fieldnames:
+        if not c:
+            continue
+        cl = c.strip().lower()
+        cols[cl] = c
+        short = cl.split(".")[-1]
+        if short not in cols:
+            cols[short] = c
+
+    SAMSUNG_EX_TYPES = {
+        "1001": "WALKING",
+        "1002": "RUNNING",
+        "11007": "CYCLING",
+        "13001": "HIKING",
+        "14001": "SWIMMING",
+        "10001": "STRENGTH",
+        "10002": "CIRCUIT",
+        "10004": "STRENGTH",
+        "15001": "TREADMILL",
+        "15003": "INDOOR_WORKOUT",
+    }
+
+    def utc_to_local_str(ts_raw: str) -> tuple[str, str]:
+        if not ts_raw:
+            d = today_local()
+            return d, f"{d}T07:00:00-08:00"
+        if ts_raw.isdigit() and len(ts_raw) >= 12:
+            dt = datetime.fromtimestamp(int(ts_raw) / 1000, tz=local_tz)
+            return dt.strftime("%Y-%m-%d"), dt.isoformat(timespec="seconds")
+        try:
+            clean = ts_raw.replace(" ", "T")
+            if "+" not in clean and "Z" not in clean and len(clean) >= 19:
+                dt = datetime.fromisoformat(clean + "+00:00").astimezone(local_tz)
+            else:
+                dt = datetime.fromisoformat(clean.replace("Z", "+00:00")).astimezone(local_tz)
+            return dt.strftime("%Y-%m-%d"), dt.isoformat(timespec="seconds")
+        except Exception:
+            return ts_raw[:10], ts_raw
+
+    for row in reader:
+        def get_col(*names):
+            for n in names:
+                if n in cols and row.get(cols[n]) not in (None, ""):
+                    return row[cols[n]].strip()
+            return None
+
+        if is_samsung_exercise or (not is_samsung and get_col("exercise_type", "activity")):
+            ex_type = get_col("exercise_type", "type", "activity") or "WORKOUT"
+            ex_type = SAMSUNG_EX_TYPES.get(ex_type, ex_type)
+            dur_val = get_col("duration", "duration_minutes", "duration_min")
+            dur_num = None
+            if dur_val:
+                try:
+                    d_f = float(dur_val)
+                    dur_num = round(d_f / 60000.0, 1) if is_samsung_exercise else (round(d_f / 60000.0, 1) if d_f > 600 else round(d_f, 1))
+                except Exception:
+                    pass
+            if dur_num is not None and dur_num < 3.0:
+                continue
+
+            dist_val = get_col("distance", "distance_miles", "distance_meters")
+            dist_miles = None
+            if dist_val:
+                try:
+                    dm = float(dist_val)
+                    dist_miles = round(dm / 1609.344, 2) if (is_samsung_exercise or "distance_meters" in cols) else round(dm, 2)
+                except Exception:
+                    pass
+
+            st_raw = get_col("start_time", "create_time", "date")
+            d_local, st_local = utc_to_local_str(st_raw)
+            workout_rows.append(
+                {
+                    "date": d_local,
+                    "startTime": st_local,
+                    "type": ex_type,
+                    "durationMin": dur_num,
+                    "distanceMiles": dist_miles,
+                    "avgHr": get_col("mean_heart_rate", "avg_hr", "heart_rate"),
+                    "source": "Samsung Health CSV" if is_samsung else "CSV Historical Import",
+                }
+            )
+            continue
+
+        if is_samsung_steps or is_samsung_weight or not is_samsung:
+            step_val = get_col("step_count", "steps", "count") if (is_samsung_steps or not is_samsung) else None
+            weight_val = get_col("weight_lbs", "weightlbs", "weight") if (is_samsung_weight or not is_samsung) else None
+            if weight_val is not None and (is_samsung_weight or ("weight_lbs" not in cols and "weightlbs" not in cols)):
+                try:
+                    wf = float(weight_val)
+                    if 35 <= wf <= 130:
+                        weight_val = str(round(wf * 2.20462, 1))
+                except Exception:
+                    pass
+            if step_val is None and weight_val is None:
+                continue
+            dt_raw = get_col("date", "day_time", "start_time", "create_time")
+            d_local, _ = utc_to_local_str(dt_raw)
+            daily_rows.append(
+                {
+                    "date": d_local,
+                    "steps": step_val,
+                    "weightLbs": weight_val,
+                    "sleepHours": get_col("sleep_hours", "sleep") if not is_samsung else None,
+                }
+            )
+
+    return {"daily": daily_rows, "workouts": workout_rows}
+
+
+class DashboardHandler(SimpleHTTPRequestHandler):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, directory=str(WEB_DIR), **kwargs)
+
+    def _send_json(self, code: int, payload: dict, extra_headers: list[tuple[str, str]] | None = None):
+        body = json.dumps(payload, indent=2, ensure_ascii=False).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        origin = self.headers.get("Origin")
+        if origin:
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Access-Control-Allow-Credentials", "true")
+            self.send_header("Vary", "Origin")
+        else:
+            self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
+        for hk, hv in (extra_headers or []):
+            self.send_header(hk, hv)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _redirect(self, location: str):
+        self.send_response(302)
+        self.send_header("Location", location)
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def _get_session_user(self, hh: dict | None = None) -> str | None:
+        raw_cookie = self.headers.get("Cookie")
+        if not raw_cookie:
+            return None
+        c = SimpleCookie()
+        try:
+            c.load(raw_cookie)
+        except Exception:
+            return None
+        morsel = c.get(SESSION_COOKIE_NAME)
+        if not morsel:
+            return None
+        return verify_session(morsel.value, load_auth_config(hh))
+
+    def _require_access(self, hh: dict, allowed: set[str], is_api: bool = True) -> str | None:
+        user = self._get_session_user(hh)
+        if not user:
+            if is_api:
+                self._send_json(401, {"error": "Sign in required", "loginUrl": "/login.html"})
+            else:
+                next_q = urllib.parse.quote(self.path, safe="/?=&")
+                self._redirect(f"/login.html?next={next_q}")
+            return None
+        if user not in allowed:
+            if is_api:
+                self._send_json(403, {"error": "Forbidden for current profile", "currentUser": user})
+            else:
+                auth_cfg = load_auth_config(hh)
+                home = auth_cfg.get("profiles", {}).get(user, {}).get("home", "/family.html")
+                self._redirect(home)
+            return None
+        return user
+
+    def _require_member(self, hh: dict, required_page: str | None = None) -> tuple[str | None, dict | None]:
+        members = get_members_map(hh)
+        if required_page:
+            allowed = {mid for mid, m in members.items() if required_page in get_member_pages(m)}
+        else:
+            allowed = set(members.keys())
+        uid = self._require_access(hh, allowed, is_api=True)
+        if not uid:
+            return None, None
+        return uid, members.get(uid)
+
+    def _read_body(self) -> bytes:
+        length = int(self.headers.get("Content-Length", "0"))
+        return self.rfile.read(length) if length > 0 else b""
+
+    def do_OPTIONS(self):
+        self.send_response(204)
+        origin = self.headers.get("Origin")
+        if origin:
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Access-Control-Allow-Credentials", "true")
+            self.send_header("Vary", "Origin")
+        else:
+            self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
+        self.end_headers()
+
+    def do_GET(self):
+        parsed = urlparse(self.path)
+        path = parsed.path
+        hh = load_household()
+        all_profiles = get_all_profile_ids(hh)
+        member_ids = set(get_members_map(hh).keys())
+
+        if path == "/reminder.png":
+            if not REMINDER_IMG.exists():
+                self.send_error(404, "reminder.png not found in shared assets")
+                return
+            data = REMINDER_IMG.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "image/png")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-cache")
+            self.end_headers()
+            self.wfile.write(data)
+            return
+
+        if path == "/api/household":
+            self._send_json(200, build_public_household(hh))
+            return
+
+        if path == "/api/auth/profiles":
+            auth_cfg = load_auth_config(hh)
+            ordered_ids = [str(m["id"]) for m in (hh.get("members") or []) if isinstance(m, dict) and m.get("id")]
+            wb_id = get_wallboard_id(hh)
+            if wb_id and wb_id not in ordered_ids:
+                ordered_ids.append(wb_id)
+            profiles = []
+            for pid in ordered_ids:
+                info = auth_cfg.get("profiles", {}).get(pid)
+                if info:
+                    profiles.append(
+                        {
+                            "id": pid,
+                            "displayName": info.get("displayName", pid.title()),
+                            "home": info.get("home", "/family.html"),
+                            "accent": info.get("accent", "accent"),
+                            "role": info.get("role", "adult"),
+                            "hasPin": bool(str(info.get("pin") or "").strip()),
+                        }
+                    )
+            self._send_json(200, {"householdName": hh.get("householdName", "Family Life OS"), "profiles": profiles})
+            return
+
+        if path == "/api/auth/me":
+            auth_cfg = load_auth_config(hh)
+            user = self._get_session_user(hh)
+            if not user:
+                self._send_json(200, {"authenticated": False, "user": None})
+                return
+            info = auth_cfg.get("profiles", {}).get(user, {})
+            member = get_member(hh, user)
+            self._send_json(
+                200,
+                {
+                    "authenticated": True,
+                    "user": user,
+                    "displayName": info.get("displayName", user.title()),
+                    "home": info.get("home", "/family.html"),
+                    "accent": info.get("accent", "accent"),
+                    "role": info.get("role", "adult"),
+                    "pages": sorted(get_member_pages(member)) if member else [],
+                    "nav": (member.get("nav") or []) if member else [],
+                    "hasPin": bool(str(info.get("pin") or "").strip()),
+                },
+            )
+            return
+
+        if path == "/api/activity":
+            user = self._require_access(hh, all_profiles, is_api=True)
+            if not user:
+                return
+            try:
+                act = load_activity(hh)
+                entries = act.get("entries") or []
+                last_seen = str((act.get("lastSeen") or {}).get(user) or "")
+                if user in member_ids:
+                    unread = [
+                        e
+                        for e in entries
+                        if e.get("actor") != user and (not last_seen or str(e.get("timestamp") or "") > last_seen)
+                    ]
+                else:
+                    unread = []
+                self._send_json(
+                    200,
+                    {
+                        "currentUser": user,
+                        "lastSeen": last_seen,
+                        "unreadCount": len(unread),
+                        "unread": unread[:25],
+                        "recent": entries[:30],
+                    },
+                )
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/history":
+            user = self._require_access(hh, all_profiles, is_api=True)
+            if not user:
+                return
+            try:
+                qs = parse_qs(parsed.query)
+                scope_filter = (qs.get("scope") or ["all"])[0].strip().lower()
+                area_filter = (qs.get("area") or [""])[0].strip().lower()
+                cat_filter = (qs.get("category") or [""])[0].strip().lower()
+                subj_filter = (qs.get("subject") or [""])[0].strip().lower()
+                q_filter = (qs.get("q") or [""])[0].strip().lower()
+                from_date = (qs.get("from") or [""])[0].strip()
+                to_date = (qs.get("to") or [""])[0].strip()
+                limit = min(500, max(10, int((qs.get("limit") or ["250"])[0])))
+
+                member = get_member(hh, user)
+                combined: list[dict] = []
+                fingerprints: set[str] = set()
+
+                shared_entries = load_history_file(SHARED_HISTORY_FILE).get("entries") or []
+                for e in shared_entries:
+                    combined.append(e)
+                    fingerprints.add(f"{e.get('area')}|{e.get('category')}|{e.get('summary')}")
+
+                if member:
+                    personal_entries = load_history_file(get_member_file(member, "history.json")).get("entries") or []
+                    for e in personal_entries:
+                        combined.append(e)
+                        fingerprints.add(f"personal|{e.get('subjectTitle')}")
+
+                combined.extend(collect_baseline_history(hh, user, member, fingerprints))
+                combined.sort(key=lambda x: str(x.get("timestamp") or ""), reverse=True)
+
+                goals_facet = []
+                if member:
+                    st = load_json(get_member_file(member, "state.json"), {})
+                    for g in (st.get("goals") or []):
+                        if isinstance(g, dict) and g.get("id"):
+                            goals_facet.append({
+                                "id": str(g["id"]),
+                                "title": str(g.get("title") or "Untitled"),
+                                "lane": str(g.get("lane") or g.get("tier") or ""),
+                                "status": str(g.get("status") or ""),
+                            })
+
+                child_cats = sorted({
+                    str(e.get("category"))
+                    for e in combined
+                    if e.get("area") == "child" and e.get("category")
+                })
+                all_cats = sorted({str(e.get("category")) for e in combined if e.get("category")})
+
+                filtered = []
+                for e in combined:
+                    if scope_filter in ("personal", "shared") and e.get("scope") != scope_filter:
+                        continue
+                    if area_filter and str(e.get("area") or "").lower() != area_filter:
+                        continue
+                    if cat_filter and str(e.get("category") or "").lower() != cat_filter:
+                        continue
+                    if subj_filter:
+                        sid = str(e.get("subjectId") or "").lower()
+                        stitle = str(e.get("subjectTitle") or "").lower()
+                        if subj_filter not in sid and subj_filter not in stitle:
+                            continue
+                    ts_str = str(e.get("timestamp") or "")
+                    d_str = ts_str[:10]
+                    if from_date and d_str and d_str < from_date:
+                        continue
+                    if to_date and d_str and d_str > to_date:
+                        continue
+                    if q_filter:
+                        hay = " ".join([
+                            str(e.get("summary") or ""),
+                            str(e.get("subjectTitle") or ""),
+                            str(e.get("category") or ""),
+                            str(e.get("area") or ""),
+                            " ".join(str(x) for x in (e.get("details") or [])),
+                        ]).lower()
+                        if q_filter not in hay:
+                            continue
+                    filtered.append(e)
+
+                self._send_json(
+                    200,
+                    {
+                        "currentUser": user,
+                        "isMember": bool(member),
+                        "totalCount": len(filtered),
+                        "entries": filtered[:limit],
+                        "facets": {
+                            "goals": goals_facet,
+                            "childCategories": child_cats,
+                            "categories": all_cats,
+                        },
+                    },
+                )
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/member/state":
+            uid, member = self._require_member(hh)
+            if not member:
+                return
+            state_file = get_member_file(member, "state.json")
+            if not state_file.exists():
+                self._send_json(404, {"error": "state.json not found for current member"})
+                return
+            try:
+                self._send_json(200, load_json(state_file, {}))
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/member/housing":
+            uid, member = self._require_member(hh, required_page="/housing.html")
+            if not member:
+                return
+            try:
+                self._send_json(200, load_json(get_member_file(member, "housing.json"), {}))
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/member/care-log":
+            uid, member = self._require_member(hh, required_page="/care-log.html")
+            if not member:
+                return
+            try:
+                fname = str(member.get("careLogFile") or "care_log.json")
+                self._send_json(200, load_json(get_member_file(member, fname), {"version": 1, "entries": []}))
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/member/steam":
+            uid, member = self._require_member(hh, required_page="/stats.html")
+            if not member:
+                return
+            try:
+                qs = parse_qs(parsed.query)
+                force = qs.get("refresh", ["0"])[0] in ("1", "true")
+                self._send_json(200, fetch_steam_summary(member, force_refresh=force))
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/member/playnite":
+            uid, member = self._require_member(hh, required_page="/stats.html")
+            if not member:
+                return
+            try:
+                self._send_json(200, load_json(get_member_file(member, "playnite_games.json"), {"updatedAt": None, "games": []}))
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/shared/child":
+            if not self._require_access(hh, all_profiles, is_api=True):
+                return
+            try:
+                dep = get_dependent(hh)
+                data = load_json(get_child_file(hh), {"version": 1, "childName": dep.get("displayName", "Child"), "dailyRhythm": [], "monthlyExpectations": [], "games": [], "wordAndMilestoneLog": [], "caregiverNotes": []})
+                self._send_json(200, data)
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/shared/meals":
+            if not self._require_access(hh, all_profiles, is_api=True):
+                return
+            try:
+                self._send_json(200, load_json(MEALS_FILE, {"version": 1, "days": [], "recipes": [], "groceryList": []}))
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/shared/sync":
+            if not self._require_access(hh, all_profiles, is_api=True):
+                return
+            try:
+                self._send_json(200, load_json(SYNC_FILE, {"version": 1, "cadence": "", "nextAgenda": [], "activeAgreements": []}))
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/shared/conflicts":
+            if not self._require_access(hh, all_profiles, is_api=True):
+                return
+            try:
+                members = hh.get("members") or []
+                default_partners = [m.get("displayName", m.get("id", "Partner")) for m in members[:2]] or ["Partner A", "Partner B"]
+                self._send_json(
+                    200,
+                    load_json(
+                        CONFLICTS_FILE,
+                        {
+                            "version": 1,
+                            "updatedAt": None,
+                            "partners": default_partners,
+                            "guide": "",
+                            "conflicts": [],
+                        },
+                    ),
+                )
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/health-sync":
+            cfg = load_config(hh)
+            qs = parse_qs(parsed.query)
+            token = qs["token"][0] if "token" in qs else ""
+            user_id = resolve_user_from_token(token, cfg) if token else None
+            self._send_json(
+                200,
+                {
+                    "ok": True,
+                    "endpoint": "/api/health-sync",
+                    "acceptedMethods": ["POST"],
+                    "tokenValid": bool(user_id) if token else None,
+                    "user": user_id,
+                    "hint": "Paste this URL with ?token=<USER_TOKEN> into HC Webhook (uses POST).",
+                },
+            )
+            return
+
+        if path == "/api/health":
+            user = self._require_access(hh, all_profiles, is_api=True)
+            if not user:
+                return
+            try:
+                health = load_health(hh)
+                cfg = load_config(hh)
+                health_members = []
+                shared = {}
+                scoped_config = {}
+                for m in (hh.get("members") or []):
+                    if not isinstance(m, dict) or not m.get("id"):
+                        continue
+                    h_meta = m.get("health") or {}
+                    if not h_meta.get("enabled", True):
+                        continue
+                    uid = str(m["id"])
+                    uinfo = cfg.get("users", {}).get(uid, {})
+                    prefs = uinfo.get("sharing", {})
+                    udata = health.get("users", {}).get(uid, {"daily": {}, "workouts": []})
+                    filtered_daily = {}
+                    for d, rec in udata.get("daily", {}).items():
+                        show_w = bool(prefs.get("weight"))
+                        filtered_daily[d] = {
+                            "steps": rec.get("steps") if prefs.get("steps") else None,
+                            "weightLbs": rec.get("weightLbs") if show_w else None,
+                            "bodyFatPct": rec.get("bodyFatPct") if show_w else None,
+                            "leanMassLbs": rec.get("leanMassLbs") if show_w else None,
+                            "boneMassLbs": rec.get("boneMassLbs") if show_w else None,
+                            "waterMassLbs": rec.get("waterMassLbs") if show_w else None,
+                            "waterPct": rec.get("waterPct") if show_w else None,
+                            "bmrKcal": rec.get("bmrKcal") if show_w else None,
+                            "visceralFat": rec.get("visceralFat") if show_w else None,
+                            "sleepHours": rec.get("sleepHours") if prefs.get("sleep") else None,
+                        }
+                    disp = m.get("displayName", uinfo.get("displayName", uid.title()))
+                    shared[uid] = {
+                        "displayName": disp,
+                        "sharing": prefs,
+                        "daily": filtered_daily,
+                        "workouts": udata.get("workouts", [])[:30] if prefs.get("workouts") else [],
+                        "cycle": compute_cycle_summary(udata.get("cycle")) if prefs.get("cycle") else None,
+                    }
+                    cfg_entry = {
+                        "displayName": disp,
+                        "sharing": prefs,
+                    }
+                    if uid == user:
+                        cfg_entry["token"] = uinfo.get("token", "")
+                    scoped_config[uid] = cfg_entry
+                    health_members.append(
+                        {
+                            "id": uid,
+                            "displayName": disp,
+                            "accent": m.get("accent", "accent"),
+                            "trackCycle": bool(h_meta.get("trackCycle")),
+                        }
+                    )
+
+                scoped_users = {}
+                if user in member_ids:
+                    scoped_users[user] = health.get("users", {}).get(user, {"daily": {}, "workouts": []})
+
+                self._send_json(
+                    200,
+                    {
+                        "currentUser": user,
+                        "updatedAt": health.get("updatedAt"),
+                        "members": health_members,
+                        "users": scoped_users,
+                        "shared": shared,
+                        "config": scoped_config,
+                    },
+                )
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
+        # Never serve sensitive config files directly over static HTTP
+        if path.lstrip("/") in ("steam_config.json", "sync_config.json", "auth_config.json", "household.json", ".lifeos.local.json"):
+            self._send_json(403, {"error": "Forbidden"})
+            return
+
+        # Optional legacy redirects configured in household.json
+        legacy_target = (hh.get("legacyRedirects") or {}).get(path)
+        if legacy_target:
+            self._redirect(legacy_target)
+            return
+
+        # Root redirects to signed-in user's home page (or login)
+        if path == "/":
+            user = self._get_session_user(hh)
+            if not user:
+                self._redirect("/login.html")
+                return
+            auth_cfg = load_auth_config(hh)
+            home = auth_cfg.get("profiles", {}).get(user, {}).get("home", "/family.html")
+            self._redirect(home)
+            return
+
+        # Enforce profile access on HTML pages
+        private_allowed = get_allowed_users_for_page(hh, path)
+        if private_allowed is not None:
+            if not self._require_access(hh, private_allowed, is_api=False):
+                return
+        elif path in SHARED_PAGES:
+            if not self._require_access(hh, all_profiles, is_api=False):
+                return
+        elif path not in PUBLIC_STATIC and path.endswith(".html"):
+            if not self._require_access(hh, all_profiles, is_api=False):
+                return
+
+        super().do_GET()
+
+    def do_POST(self):
+        parsed = urlparse(self.path)
+        path = parsed.path
+        qs = parse_qs(parsed.query)
+        hh = load_household()
+        all_profiles = get_all_profile_ids(hh)
+        member_ids = set(get_members_map(hh).keys())
+
+        if path == "/api/auth/login":
+            try:
+                body = json.loads(self._read_body().decode("utf-8"))
+                profile_id = str(body.get("profile") or "").strip().lower()
+                pin_input = str(body.get("pin") or "").strip()
+                auth_cfg = load_auth_config(hh)
+                info = auth_cfg.get("profiles", {}).get(profile_id)
+                if not info:
+                    self._send_json(400, {"error": "Unknown profile"})
+                    return
+                expected_pin = str(info.get("pin") or "").strip()
+                if expected_pin and not hmac.compare_digest(pin_input, expected_pin):
+                    self._send_json(403, {"error": "Incorrect PIN"})
+                    return
+                token = sign_session(profile_id, auth_cfg["secret"])
+                cookie_hdr = f"{SESSION_COOKIE_NAME}={token}; Max-Age={SESSION_MAX_AGE}; Path=/; HttpOnly; SameSite=Lax"
+                self._send_json(
+                    200,
+                    {
+                        "ok": True,
+                        "user": profile_id,
+                        "displayName": info.get("displayName", profile_id.title()),
+                        "home": info.get("home", "/family.html"),
+                    },
+                    extra_headers=[("Set-Cookie", cookie_hdr)],
+                )
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/auth/logout":
+            cookie_hdr = f"{SESSION_COOKIE_NAME}=; Max-Age=0; Path=/; HttpOnly; SameSite=Lax"
+            self._send_json(200, {"ok": True}, extra_headers=[("Set-Cookie", cookie_hdr)])
+            return
+
+        if path == "/api/auth/pin":
+            user = self._require_access(hh, all_profiles, is_api=True)
+            if not user:
+                return
+            try:
+                body = json.loads(self._read_body().decode("utf-8"))
+                current_pin = str(body.get("currentPin") or "").strip()
+                new_pin = str(body.get("newPin") or "").strip()
+                auth_cfg = load_auth_config(hh)
+                info = auth_cfg.get("profiles", {}).get(user, {})
+                existing = str(info.get("pin") or "").strip()
+                if existing and not hmac.compare_digest(current_pin, existing):
+                    self._send_json(403, {"error": "Current PIN does not match"})
+                    return
+                if new_pin and (len(new_pin) < 4 or len(new_pin) > 16):
+                    self._send_json(400, {"error": "PIN must be 4–16 characters (or blank to disable)"})
+                    return
+                auth_cfg["profiles"][user]["pin"] = new_pin
+                atomic_write_json(AUTH_CONFIG_FILE, auth_cfg)
+                self._send_json(200, {"ok": True, "hasPin": bool(new_pin)})
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/activity/seen":
+            user = self._require_access(hh, all_profiles, is_api=True)
+            if not user:
+                return
+            try:
+                act = load_activity(hh)
+                ts = now_iso_ms()
+                if user in member_ids:
+                    act.setdefault("lastSeen", {})[user] = ts
+                    act["updatedAt"] = ts
+                    atomic_write_json(ACTIVITY_FILE, act)
+                self._send_json(200, {"ok": True, "lastSeen": ts})
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/activity/log":
+            user = self._require_access(hh, all_profiles, is_api=True)
+            if not user:
+                return
+            try:
+                body = json.loads(self._read_body().decode("utf-8"))
+                summary = str(body.get("summary") or "").strip()
+                if not summary:
+                    self._send_json(400, {"error": "Missing summary"})
+                    return
+                area = str(body.get("area") or "family").strip()
+                page = str(body.get("page") or "/family.html").strip()
+                source = str(body.get("source") or "web").strip()
+                details = body.get("details") if isinstance(body.get("details"), list) else []
+                entry = append_activity(hh, user, source, area, page, summary, details)
+                self._send_json(200, {"ok": True, "entry": entry})
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/playnite-sync":
+            try:
+                body = json.loads(self._read_body().decode("utf-8"))
+                name = str(body.get("name") or "").strip()
+                if not name:
+                    self._send_json(400, {"error": "Missing game name"})
+                    return
+                req_member = (qs.get("member") or [body.get("member") or ""])[0]
+                target_member = get_member(hh, req_member) if req_member else None
+                if not target_member:
+                    for m in (hh.get("members") or []):
+                        if isinstance(m, dict) and m.get("playnite"):
+                            target_member = m
+                            break
+                if not target_member and (hh.get("members") or []):
+                    target_member = hh["members"][0]
+                if not target_member:
+                    self._send_json(400, {"error": "No household member configured"})
+                    return
+                playnite_file = get_member_file(target_member, "playnite_games.json")
+                gid = str(body.get("id") or name.lower())
+                sec = int(body.get("playtimeSeconds") or 0)
+                hours = round(sec / 3600.0, 1)
+                pdata = load_json(playnite_file, {"updatedAt": None, "games": []})
+                games = pdata.setdefault("games", [])
+                rec = {
+                    "id": gid,
+                    "name": name,
+                    "hoursForever": hours,
+                    "playCount": int(body.get("playCount") or 1),
+                    "source": str(body.get("source") or "Playnite"),
+                    "platform": str(body.get("platform") or "PC"),
+                    "lastPlayed": str(body.get("lastActivity") or now_iso())[:10],
+                    "updatedAt": now_iso(),
+                }
+                idx = next((i for i, g in enumerate(games) if g.get("id") == gid), None)
+                if idx is not None:
+                    games[idx] = rec
+                else:
+                    games.append(rec)
+                games.sort(key=lambda g: g.get("updatedAt") or "", reverse=True)
+                pdata["updatedAt"] = now_iso()
+                atomic_write_json(playnite_file, pdata)
+                self._send_json(200, {"ok": True, "member": target_member["id"], "game": rec})
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/history/snapshot":
+            user = self._require_access(hh, all_profiles, is_api=True)
+            if not user:
+                return
+            try:
+                body = json.loads(self._read_body().decode("utf-8"))
+                kind = str(body.get("kind") or "child").strip().lower()
+                label = str(body.get("label") or "").strip()
+                note = str(body.get("note") or "").strip()
+
+                if kind == "child":
+                    child_data = load_json(get_child_file(hh), {})
+                    dep_name = str(child_data.get("childName") or get_dependent(hh).get("displayName") or "Child")
+                    win = label or str(child_data.get("windowLabel") or f"{today_local()} Snapshot")
+                    word_log = child_data.get("wordAndMilestoneLog") or []
+                    exps = child_data.get("monthlyExpectations") or []
+                    rhythm = child_data.get("dailyRhythm") or []
+                    games = child_data.get("games") or []
+                    details = []
+                    if note:
+                        details.append(f"Note: {note}")
+                    details.append(f"Age: {child_data.get('currentAgeMonths', '—')} months · {len(rhythm)} rhythm blocks · {len(exps)} expectations · {len(word_log)} milestones/words")
+                    entry = append_history_entries(
+                        SHARED_HISTORY_FILE,
+                        [{
+                            "scope": "shared",
+                            "area": "child",
+                            "category": "Snapshot",
+                            "subjectId": "child-snapshot",
+                            "subjectTitle": f"{dep_name} — {win}",
+                            "actor": user,
+                            "source": "snapshot",
+                            "summary": f"Saved {dep_name} development snapshot: {win}",
+                            "details": details,
+                            "snapshot": {
+                                "childName": dep_name,
+                                "currentAgeMonths": child_data.get("currentAgeMonths"),
+                                "windowLabel": win,
+                                "dailyRhythm": rhythm,
+                                "monthlyExpectations": exps,
+                                "games": games,
+                                "wordAndMilestoneCount": len(word_log),
+                                "recentWordsAndMilestones": word_log[:20],
+                                "caregiverNotes": child_data.get("caregiverNotes") or [],
+                            },
+                        }],
+                    )[0]
+                    append_activity(hh, user, "web", "child", "/history.html", f"Saved {dep_name} development snapshot: {win}", details)
+                    self._send_json(200, {"ok": True, "entry": entry})
+                    return
+
+                if kind == "goal":
+                    member = get_member(hh, user)
+                    if not member:
+                        self._send_json(403, {"error": "Goal snapshots require an individual member profile"})
+                        return
+                    goal_id = str(body.get("goalId") or "").strip()
+                    st = load_json(get_member_file(member, "state.json"), {})
+                    goal = next((g for g in (st.get("goals") or []) if isinstance(g, dict) and str(g.get("id")) == goal_id), None)
+                    if not goal:
+                        self._send_json(404, {"error": "Goal not found"})
+                        return
+                    tasks = goal.get("tasks") or []
+                    done_n = sum(1 for t in tasks if isinstance(t, dict) and t.get("done"))
+                    title = str(goal.get("title") or "Untitled Goal")
+                    snap_label = label or f"{title} ({goal.get('status', 'Snapshot')})"
+                    details = [f"Status: {goal.get('status', '—')} · Tier: {goal.get('tier', '—')} · Tasks: {done_n}/{len(tasks)}"]
+                    if note:
+                        details.insert(0, f"Note: {note}")
+                    entry = append_history_entries(
+                        get_member_file(member, "history.json"),
+                        [{
+                            "scope": "personal",
+                            "area": "goals",
+                            "category": str(goal.get("lane") or "Snapshot"),
+                            "subjectId": str(goal.get("id")),
+                            "subjectTitle": title,
+                            "actor": user,
+                            "source": "snapshot",
+                            "summary": f"Saved goal snapshot: {snap_label}",
+                            "details": details,
+                            "snapshot": goal,
+                        }],
+                    )[0]
+                    self._send_json(200, {"ok": True, "entry": entry})
+                    return
+
+                self._send_json(400, {"error": "Unknown snapshot kind (expected 'child' or 'goal')"})
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/history/note":
+            user = self._require_access(hh, all_profiles, is_api=True)
+            if not user:
+                return
+            try:
+                body = json.loads(self._read_body().decode("utf-8"))
+                scope = str(body.get("scope") or "shared").strip().lower()
+                summary = str(body.get("summary") or "").strip()
+                if not summary:
+                    self._send_json(400, {"error": "Missing summary"})
+                    return
+                area = str(body.get("area") or ("goals" if scope == "personal" else "child")).strip().lower()
+                category = str(body.get("category") or "Note").strip()
+                subject_id = str(body.get("subjectId") or "").strip()
+                subject_title = str(body.get("subjectTitle") or category).strip()
+                details = body.get("details") if isinstance(body.get("details"), list) else ([str(body.get("note"))] if body.get("note") else [])
+
+                if scope == "personal":
+                    member = get_member(hh, user)
+                    if not member:
+                        self._send_json(403, {"error": "Personal notes require an individual member profile"})
+                        return
+                    entry = append_history_entries(
+                        get_member_file(member, "history.json"),
+                        [{
+                            "scope": "personal",
+                            "area": area,
+                            "category": category,
+                            "subjectId": subject_id,
+                            "subjectTitle": subject_title,
+                            "actor": user,
+                            "source": "manual",
+                            "summary": summary,
+                            "details": details,
+                        }],
+                    )[0]
+                    self._send_json(200, {"ok": True, "entry": entry})
+                    return
+
+                entry = append_history_entries(
+                    SHARED_HISTORY_FILE,
+                    [{
+                        "scope": "shared",
+                        "area": area,
+                        "category": category,
+                        "subjectId": subject_id,
+                        "subjectTitle": subject_title,
+                        "actor": user,
+                        "source": "manual",
+                        "summary": summary,
+                        "details": details,
+                    }],
+                )[0]
+                append_activity(hh, user, "web", area, "/history.html", summary, details)
+                self._send_json(200, {"ok": True, "entry": entry})
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/member/state":
+            uid, member = self._require_member(hh)
+            if not member:
+                return
+            try:
+                data = json.loads(self._read_body().decode("utf-8"))
+                if not isinstance(data, dict) or "goals" not in data:
+                    self._send_json(400, {"error": "Invalid state payload"})
+                    return
+                state_file = get_member_file(member, "state.json")
+                old_state = load_json(state_file, {})
+                data["updatedAt"] = now_iso()
+                atomic_write_json(state_file, data)
+                audit_entries = build_member_state_audit_entries(uid, old_state, data)
+                if audit_entries:
+                    append_history_entries(get_member_file(member, "history.json"), audit_entries)
+                self._send_json(200, {"ok": True, "updatedAt": data["updatedAt"]})
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/member/housing":
+            uid, member = self._require_member(hh, required_page="/housing.html")
+            if not member:
+                return
+            try:
+                data = json.loads(self._read_body().decode("utf-8"))
+                if not isinstance(data, dict):
+                    self._send_json(400, {"error": "Invalid housing payload"})
+                    return
+                data["updatedAt"] = now_iso()
+                atomic_write_json(get_member_file(member, "housing.json"), data)
+                self._send_json(200, {"ok": True, "updatedAt": data["updatedAt"]})
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/member/care-log":
+            uid, member = self._require_member(hh, required_page="/care-log.html")
+            if not member:
+                return
+            try:
+                data = json.loads(self._read_body().decode("utf-8"))
+                if not isinstance(data, dict) or not isinstance(data.get("entries"), list):
+                    self._send_json(400, {"error": "Invalid care-log payload"})
+                    return
+                data["updatedAt"] = now_iso()
+                fname = str(member.get("careLogFile") or "care_log.json")
+                atomic_write_json(get_member_file(member, fname), data)
+                self._send_json(200, {"ok": True, "updatedAt": data["updatedAt"]})
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
+        if path in (
+            "/api/shared/child",
+            "/api/shared/meals",
+            "/api/shared/sync",
+            "/api/shared/conflicts",
+        ):
+            user = self._require_access(hh, all_profiles, is_api=True)
+            if not user:
+                return
+            target_map = {
+                "/api/shared/child": (get_child_file(hh), "child", "/child.html"),
+                "/api/shared/meals": (MEALS_FILE, "meals", "/meals.html"),
+                "/api/shared/sync": (SYNC_FILE, "sync", "/sync.html"),
+                "/api/shared/conflicts": (CONFLICTS_FILE, "conflicts", "/conflicts.html"),
+            }
+            target_file, area, page = target_map[path]
+            try:
+                data = json.loads(self._read_body().decode("utf-8"))
+                if not isinstance(data, dict):
+                    self._send_json(400, {"error": "Invalid JSON object"})
+                    return
+                old_data = load_json(target_file, {})
+                data["updatedAt"] = now_iso()
+                atomic_write_json(target_file, data)
+                summary, details = summarize_shared_change(hh, area, old_data, data)
+                if summary:
+                    append_activity(hh, user, "web", area, page, summary, details)
+                if area == "child":
+                    child_hist = build_child_audit_entries(hh, user, old_data, data)
+                    if child_hist:
+                        append_history_entries(SHARED_HISTORY_FILE, child_hist)
+                elif summary:
+                    append_history_entries(
+                        SHARED_HISTORY_FILE,
+                        [{
+                            "scope": "shared",
+                            "area": area,
+                            "category": area.title(),
+                            "subjectId": f"shared-{area}",
+                            "subjectTitle": f"Shared — {area.title()}",
+                            "actor": user,
+                            "source": "web",
+                            "summary": summary,
+                            "details": details,
+                        }],
+                    )
+                self._send_json(200, {"ok": True, "updatedAt": data["updatedAt"]})
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/health-sync":
+            try:
+                cfg = load_config(hh)
+                candidates = []
+                auth = (self.headers.get("Authorization") or "").strip()
+                if auth:
+                    candidates.append(auth[7:].strip() if auth.lower().startswith("bearer ") else auth)
+                for hdr in ("X-API-Key", "X-Token"):
+                    hv = (self.headers.get(hdr) or "").strip()
+                    if hv:
+                        candidates.append(hv)
+                if "token" in qs and qs["token"]:
+                    candidates.append(qs["token"][0].strip())
+                user_id = None
+                for cand in candidates:
+                    user_id = resolve_user_from_token(cand, cfg)
+                    if user_id:
+                        break
+                if not user_id:
+                    print(
+                        f"[health-sync 401] from={self.client_address[0]} has_auth={bool(auth)} has_qs_token={'token' in qs} qs_keys={list(qs.keys())}",
+                        flush=True,
+                    )
+                    self._send_json(401, {"error": "Invalid or missing Bearer token"})
+                    return
+
+                payload = json.loads(self._read_body().decode("utf-8"))
+                try:
+                    atomic_write_json(LAST_WEBHOOK_FILE, {"receivedAt": now_iso(), "user": user_id, "payload": payload})
+                except Exception:
+                    pass
+                health = load_health(hh)
+                stats = merge_health_payload(health, user_id, payload)
+                atomic_write_json(HEALTH_FILE, health)
+                sync_member_weight_to_state(hh, user_id, health)
+                self._send_json(200, {"ok": True, "user": user_id, "stats": stats, "updatedAt": health["updatedAt"]})
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/health-import":
+            user = self._require_access(hh, member_ids, is_api=True)
+            if not user:
+                return
+            try:
+                body = json.loads(self._read_body().decode("utf-8"))
+                user_id = body.get("user", user)
+                if user_id != user:
+                    self._send_json(403, {"error": "You can only import health data into your own account"})
+                    return
+                fmt = body.get("format", "json")
+                content = body.get("content", "")
+                cfg = load_config(hh)
+                if user_id not in cfg.get("users", {}):
+                    self._send_json(400, {"error": "Unknown user"})
+                    return
+
+                if fmt == "csv":
+                    payload = parse_csv_import(content, hh.get("timezone", "America/Los_Angeles"))
+                else:
+                    payload = json.loads(content) if isinstance(content, str) else content
+
+                health = load_health(hh)
+                stats = merge_health_payload(health, user_id, payload)
+                atomic_write_json(HEALTH_FILE, health)
+                sync_member_weight_to_state(hh, user_id, health)
+                self._send_json(200, {"ok": True, "user": user_id, "stats": stats})
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/health-prefs":
+            user = self._require_access(hh, member_ids, is_api=True)
+            if not user:
+                return
+            try:
+                body = json.loads(self._read_body().decode("utf-8"))
+                user_id = body.get("user")
+                sharing = body.get("sharing")
+                if user_id != user:
+                    self._send_json(403, {"error": "You can only edit your own health sharing preferences"})
+                    return
+                cfg = load_config(hh)
+                if user_id not in cfg.get("users", {}) or not isinstance(sharing, dict):
+                    self._send_json(400, {"error": "Invalid user or sharing prefs"})
+                    return
+                for k in ("steps", "workouts", "sleep", "weight", "cycle"):
+                    if k in sharing:
+                        cfg["users"][user_id]["sharing"][k] = bool(sharing[k])
+                atomic_write_json(CONFIG_FILE, cfg)
+                self._send_json(200, {"ok": True, "sharing": cfg["users"][user_id]["sharing"]})
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
+        self._send_json(404, {"error": "Not found"})
+
+    def log_message(self, format, *args):
+        pass
+
+
+if __name__ == "__main__":
+    server = ThreadingHTTPServer((HOST, PORT), DashboardHandler)
+    print(
+        f"Family Life OS serving on http://{HOST}:{PORT}/ (web: {WEB_DIR}, data: {DATA_DIR})",
+        flush=True,
+    )
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass

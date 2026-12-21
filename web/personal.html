@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Personal — Life OS Dashboard</title>
+  <link rel="icon" type="image/png" href="reminder.png" />
+  <style>
+    :root {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface-2: #1f2630;
+      --border: #2d3540;
+      --border-hover: #445060;
+      --text: #e6edf3;
+      --text-muted: #8b949e;
+      --accent: #a371f7;
+      --accent-soft: rgba(163, 113, 247, 0.15);
+      --blue: #58a6ff;
+      --blue-soft: rgba(88, 166, 255, 0.14);
+      --green: #3fb950;
+      --green-soft: rgba(63, 185, 80, 0.14);
+      --yellow: #d29922;
+      --yellow-soft: rgba(210, 153, 34, 0.15);
+      --red: #f85149;
+      --red-soft: rgba(248, 81, 73, 0.14);
+      --gray-soft: rgba(139, 148, 158, 0.16);
+      --radius: 10px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body.light {
+      --bg: #f6f8fa;
+      --surface: #ffffff;
+      --surface-2: #f0f3f6;
+      --border: #d0d7de;
+      --border-hover: #afb8c1;
+      --text: #1f2328;
+      --text-muted: #57606a;
+      --accent: #8250df;
+      --accent-soft: rgba(130, 80, 223, 0.12);
+      --blue: #0969da;
+      --blue-soft: rgba(9, 105, 218, 0.1);
+      --green: #1a7f37;
+      --green-soft: rgba(26, 127, 55, 0.1);
+      --yellow: #9a6700;
+      --yellow-soft: rgba(154, 103, 0, 0.12);
+      --red: #cf222e;
+      --red-soft: rgba(207, 34, 46, 0.1);
+      --gray-soft: rgba(87, 96, 106, 0.12);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 14px;
+      line-height: 1.45;
+      min-height: 100vh;
+      padding: 20px;
+    }
+    .container { max-width: 1260px; margin: 0 auto; }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 18px;
+    }
+    .title-group h1 { font-size: 20px; font-weight: 650; letter-spacing: -0.02em; }
+    .subtitle-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 3px; font-size: 12px; color: var(--text-muted); }
+    .sync-pill {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 2px 8px; border-radius: 99px; font-size: 11px; font-weight: 600; font-family: var(--mono);
+    }
+    .sync-pill.synced { background: var(--green-soft); color: var(--green); }
+    .sync-pill.local { background: var(--yellow-soft); color: var(--yellow); }
+
+    .header-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .reminder-thumb {
+      width: 56px; height: 56px; border-radius: 10px;
+      object-fit: cover; object-position: center 35%;
+      border: 2px solid var(--accent); flex-shrink: 0; transition: transform 0.15s;
+    }
+    .reminder-thumb:hover { transform: scale(1.06); }
+
+    button, select, input, textarea, a.nav-btn {
+      font-family: inherit; font-size: 13px; color: var(--text);
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 6px; padding: 6px 10px; outline: none; text-decoration: none;
+    }
+    button, a.nav-btn { cursor: pointer; font-weight: 500; display: inline-flex; align-items: center; gap: 5px; }
+    button:hover, a.nav-btn:hover, input:focus, textarea:focus { border-color: var(--border-hover); }
+    button.primary { background: var(--accent); color: #fff; border-color: transparent; }
+    button.small { padding: 3px 8px; font-size: 12px; }
+    button.danger { color: var(--red); }
+
+    .panel {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 16px; margin-bottom: 16px;
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .panel.accent-top { border-top: 3px solid var(--accent); }
+    .panel h2 { font-size: 15px; font-weight: 650; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+
+    .progress-bar { width: 100%; height: 6px; background: var(--surface-2); border-radius: 99px; overflow: hidden; }
+    .progress-fill { height: 100%; background: var(--accent); border-radius: 99px; transition: width 0.2s; }
+    .progress-fill.green { background: var(--green); }
+
+    .habit-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+    .habit-pill {
+      display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; font-size: 12.5px;
+      border-radius: 6px; background: var(--surface-2); border: 1px solid var(--border); cursor: pointer; user-select: none;
+    }
+    .habit-pill.checked { background: var(--green-soft); border-color: var(--green); color: var(--green); font-weight: 600; }
+
+    .badge { font-size: 11px; padding: 2px 7px; border-radius: 99px; font-weight: 600; background: var(--gray-soft); color: var(--text-muted); }
+    .badge.accent { background: var(--accent-soft); color: var(--accent); }
+    .badge.due { background: var(--yellow-soft); color: var(--yellow); font-family: var(--mono); }
+    .badge.green { background: var(--green-soft); color: var(--green); font-family: var(--mono); }
+
+    .upcoming-list { list-style: none; display: flex; flex-direction: column; gap: 6px; }
+    .upcoming-item {
+      display: flex; align-items: flex-start; gap: 10px; padding: 8px 10px;
+      background: var(--bg); border: 1px solid var(--border); border-radius: 7px;
+    }
+    .upcoming-item.done { opacity: 0.6; }
+    .upcoming-item input[type="checkbox"] { margin-top: 3px; width: 16px; height: 16px; cursor: pointer; accent-color: var(--green); }
+    .upcoming-item.done .u-text { text-decoration: line-through; color: var(--text-muted); }
+
+    .goals-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(370px, 1fr)); gap: 14px; }
+    @media (max-width: 480px) { .goals-grid { grid-template-columns: 1fr; } }
+
+    .goal-card {
+      background: var(--surface); border: 1px solid var(--border); border-left: 3px solid var(--accent);
+      border-radius: var(--radius); padding: 15px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .goal-card[data-status="On Track"], .goal-card[data-status="Done"] { border-left-color: var(--green); }
+    .goal-card[data-status="Blocked"] { border-left-color: var(--red); }
+    .goal-card[data-status="Not Started"] { border-left-color: var(--yellow); }
+
+    .goal-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+    .goal-title { font-size: 15px; font-weight: 650; }
+    .task-list { list-style: none; display: flex; flex-direction: column; gap: 5px; }
+    .task-item { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; }
+    .task-item input[type="checkbox"] { margin-top: 3px; width: 14px; height: 14px; cursor: pointer; accent-color: var(--green); }
+    .task-item.done span { text-decoration: line-through; color: var(--text-muted); }
+    .task-del { margin-left: auto; background: transparent; border: none; color: var(--text-muted); padding: 0 4px; opacity: 0.5; }
+    .task-del:hover { opacity: 1; color: var(--red); }
+
+    .notes-box { width: 100%; min-height: 46px; resize: vertical; font-size: 12px; color: var(--text-muted); background: var(--bg); padding: 6px 8px; }
+    .notes-box:focus { color: var(--text); }
+
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.65);
+      display: none; align-items: center; justify-content: center; padding: 16px; z-index: 100;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 18px; width: 100%; max-width: 540px; display: flex; flex-direction: column; gap: 12px;
+    }
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    .field label { font-size: 12px; color: var(--text-muted); font-weight: 600; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+    .toast {
+      position: fixed; bottom: 18px; right: 18px; background: var(--surface-2); border: 1px solid var(--accent);
+      color: var(--text); padding: 8px 14px; border-radius: 8px; font-size: 12px; font-weight: 600;
+      opacity: 0; pointer-events: none; transition: opacity 0.2s; z-index: 200;
+    }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="title-group">
+        <h1><span data-lifeos-user>Personal</span> — Life OS Dashboard</h1>
+        <div class="subtitle-row">
+          <span class="sync-pill local" id="syncPill">○ Connecting...</span>
+          <span id="lastSavedText">Private file: state.json</span>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button class="primary" id="btnAddGoal">+ Add Goal</button>
+        <button id="btnCopyPrompt" title="Copies your current dashboard + instructions for your Gemini chat">Copy Gemini Sync Prompt</button>
+        <button id="btnPasteGemini" title="Paste JSON output from your Gemini chat to add/update goals">Paste From Gemini</button>
+        <a href="family.html" class="nav-btn">Family Today</a>
+        <a href="child.html" class="nav-btn" data-lifeos-child>Child</a>
+        <a href="meals.html" class="nav-btn">Meals</a>
+        <a href="sync.html" class="nav-btn">Weekly Sync</a>
+        <a href="conflicts.html" class="nav-btn">Conflicts</a>
+        <a href="history.html" class="nav-btn">History</a>
+        <a href="health.html" class="nav-btn">Shared Health</a>
+        <button id="btnTheme">Light / Dark</button>
+        <a href="reminder.png" target="_blank" title="Reminder">
+          <img src="reminder.png" alt="Reminder" class="reminder-thumb" />
+        </a>
+      </div>
+    </header>
+
+    <!-- Weekly Anchors -->
+    <section class="panel">
+      <h2>
+        Weekly Anchors
+        <div style="display:flex; gap:6px;">
+          <input type="text" id="newHabitInput" placeholder="Add weekly anchor..." style="padding:3px 8px; font-size:12px;" />
+          <button class="small" id="btnAddHabit">+ Add</button>
+          <button class="small" id="btnResetWeek">Reset Week</button>
+        </div>
+      </h2>
+      <div class="habit-pills" id="habitsWrap"></div>
+      <div class="progress-bar"><div class="progress-fill green" id="habitBar" style="width:0%"></div></div>
+    </section>
+
+    <!-- Upcoming Milestones -->
+    <section class="panel accent-top">
+      <h2>
+        Upcoming Tasks &amp; Coach Milestones
+        <span class="badge accent" id="upStats">0 open</span>
+      </h2>
+      <ul class="upcoming-list" id="upcomingList"></ul>
+      <div style="display:flex; flex-wrap:wrap; gap:6px; padding-top:6px; border-top:1px solid var(--border);">
+        <input type="text" id="newUpText" placeholder="Add upcoming task or milestone..." style="flex:2; min-width:200px;" />
+        <input type="text" id="newUpDue" placeholder="Due (e.g., Tue)" style="width:120px;" />
+        <input type="text" id="newUpCat" placeholder="Category" style="width:120px;" />
+        <button class="primary small" id="btnAddUp">+ Add</button>
+      </div>
+    </section>
+
+    <!-- Goals -->
+    <section class="goals-grid" id="goalsGrid"></section>
+  </div>
+
+  <!-- Add Goal Modal -->
+  <div class="modal-backdrop" id="addGoalModal">
+    <div class="modal">
+      <h2 style="font-size:16px;">Add New Goal</h2>
+      <div class="field"><label>Title</label><input type="text" id="ngTitle" placeholder="Goal title..." /></div>
+      <div style="display:flex; gap:8px;">
+        <div class="field" style="flex:1;"><label>Tier</label><select id="ngTier"><option>Tier 1</option><option selected>Tier 2</option><option>Tier 3</option></select></div>
+        <div class="field" style="flex:1;"><label>Lane</label><input type="text" id="ngLane" placeholder="e.g., Health, Reading" /></div>
+      </div>
+      <div class="field"><label>Schedule Slot (optional)</label><input type="text" id="ngSlot" placeholder="e.g., Tue 4pm" /></div>
+      <div class="field"><label>Notes</label><textarea id="ngNotes" rows="3"></textarea></div>
+      <div class="modal-actions">
+        <button id="btnCancelGoal">Cancel</button>
+        <button class="primary" id="btnSaveGoal">Create Goal</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Paste From Gemini Modal -->
+  <div class="modal-backdrop" id="geminiModal">
+    <div class="modal">
+      <h2 style="font-size:16px;">Paste Update From Gemini</h2>
+      <p style="font-size:12.5px; color:var(--text-muted);">
+        Click <strong>Copy Gemini Sync Prompt</strong> first, paste it into your Gemini chat, then paste Gemini’s JSON response below. Accepts either a patch (<code>{"addGoals": [...], "addUpcoming": [...]}</code>) or a full state JSON.
+      </p>
+      <textarea id="geminiJsonInput" rows="10" style="font-family:var(--mono); font-size:12px;" placeholder='{"addGoals": [...], "addUpcoming": [...]}'></textarea>
+      <div class="modal-actions">
+        <button id="btnCancelGemini">Cancel</button>
+        <button class="primary" id="btnApplyGemini">Apply &amp; Save</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast">Saved</div>
+
+  <script>
+    const API_URL = "/api/member/state";
+    const STORAGE_KEY = "lifeos_personal_state_v1";
+    const STATUSES = ["On Track", "In Progress", "Not Started", "Blocked", "Parked", "Done"];
+    let state = null;
+    let currentMemberName = "Member";
+    fetch("/api/auth/me", { cache: "no-store" })
+      .then(r => r.ok ? r.json() : null)
+      .then(me => {
+        if (me && me.displayName) {
+          currentMemberName = me.displayName;
+          document.title = `${me.displayName} — Life OS Dashboard`;
+        }
+      })
+      .catch(() => {});
+
+    function localDateISO(d = new Date()) {
+      return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.remove("show"), 2000);
+    }
+
+    function escapeHtml(s) {
+      return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+
+    async function loadState() {
+      try {
+        const res = await fetch(API_URL, { cache: "no-store" });
+        if (res.ok) {
+          state = await res.json();
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+          document.getElementById("syncPill").className = "sync-pill synced";
+          document.getElementById("syncPill").textContent = "● Synced to state.json";
+          document.getElementById("lastSavedText").textContent = `Updated: ${state.updatedAt || "now"}`;
+          renderAll();
+          return;
+        }
+      } catch (e) {}
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) state = JSON.parse(raw);
+      document.getElementById("syncPill").className = "sync-pill local";
+      document.getElementById("syncPill").textContent = "○ Offline / localStorage";
+      if (state) renderAll();
+    }
+
+    async function saveState(msg) {
+      state.updatedAt = new Date().toISOString();
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      try {
+        const res = await fetch(API_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(state)
+        });
+        if (res.ok) {
+          document.getElementById("syncPill").className = "sync-pill synced";
+          document.getElementById("syncPill").textContent = "● Synced to state.json";
+          document.getElementById("lastSavedText").textContent = `Saved ${new Date().toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})}`;
+        }
+      } catch (e) {}
+      if (msg) showToast(msg);
+    }
+
+    function renderAll() {
+      document.body.classList.toggle("light", state.theme === "light");
+      renderHabits();
+      renderUpcoming();
+      renderGoals();
+    }
+
+    function renderHabits() {
+      const wrap = document.getElementById("habitsWrap");
+      wrap.innerHTML = "";
+      let done = 0;
+      (state.weeklyHabits || []).forEach(h => {
+        if (h.done) done++;
+        const pill = document.createElement("div");
+        pill.className = "habit-pill" + (h.done ? " checked" : "");
+        pill.textContent = (h.done ? "✓ " : "○ ") + h.label;
+        pill.onclick = () => { h.done = !h.done; saveState(); renderHabits(); };
+        wrap.appendChild(pill);
+      });
+      const pct = state.weeklyHabits.length ? (done / state.weeklyHabits.length) * 100 : 0;
+      document.getElementById("habitBar").style.width = `${pct}%`;
+    }
+
+    function renderUpcoming() {
+      const list = state.upcomingTasks || [];
+      const open = list.filter(x => !x.done).length;
+      document.getElementById("upStats").textContent = `${open} open · ${list.length - open} done`;
+      const ul = document.getElementById("upcomingList");
+      ul.innerHTML = "";
+      list.forEach(item => {
+        const li = document.createElement("li");
+        li.className = "upcoming-item" + (item.done ? " done" : "");
+        li.innerHTML = `
+          <input type="checkbox" ${item.done ? "checked" : ""} />
+          <div style="flex:1;">
+            <div class="u-text">${escapeHtml(item.text)}</div>
+            <div style="display:flex; gap:6px; margin-top:4px; flex-wrap:wrap;">
+              ${item.due ? `<span class="badge due">${escapeHtml(item.due)}</span>` : ""}
+              ${item.category ? `<span class="badge">${escapeHtml(item.category)}</span>` : ""}
+              ${item.done && item.completedAt ? `<span class="badge green">Done ${escapeHtml(item.completedAt)}</span>` : ""}
+            </div>
+          </div>
+          <button class="task-del">×</button>
+        `;
+        li.querySelector("input").onchange = e => {
+          item.done = e.target.checked;
+          item.completedAt = item.done ? localDateISO() : null;
+          saveState(item.done ? "Marked done" : "Reopened");
+          renderUpcoming();
+        };
+        li.querySelector(".task-del").onclick = () => {
+          state.upcomingTasks = state.upcomingTasks.filter(x => x.id !== item.id);
+          saveState("Removed");
+          renderUpcoming();
+        };
+        ul.appendChild(li);
+      });
+    }
+
+    function renderGoals() {
+      const grid = document.getElementById("goalsGrid");
+      grid.innerHTML = "";
+      (state.goals || []).forEach(goal => {
+        const card = document.createElement("div");
+        card.className = "goal-card";
+        card.dataset.status = goal.status;
+        const done = (goal.tasks || []).filter(t => t.done).length;
+        const total = (goal.tasks || []).length;
+        const pct = total ? Math.round((done / total) * 100) : 0;
+
+        card.innerHTML = `
+          <div class="goal-top">
+            <div>
+              <div class="goal-title">${escapeHtml(goal.title)}</div>
+              <div style="display:flex; gap:6px; margin-top:5px; flex-wrap:wrap;">
+                <span class="badge accent">${escapeHtml(goal.tier || "Tier 2")}</span>
+                <span class="badge">${escapeHtml(goal.lane || "General")}</span>
+                ${goal.slot ? `<span class="badge">${escapeHtml(goal.slot)}</span>` : ""}
+              </div>
+            </div>
+            <select class="status-sel">
+              ${STATUSES.map(s => `<option ${s === goal.status ? "selected" : ""}>${s}</option>`).join("")}
+            </select>
+          </div>
+          <div class="progress-bar"><div class="progress-fill ${pct === 100 ? "green" : ""}" style="width:${pct}%"></div></div>
+          <ul class="task-list"></ul>
+          <div style="display:flex; gap:6px;"><input type="text" placeholder="Add action item..." style="flex:1; padding:4px 8px; font-size:12px;" /><button class="small">Add</button></div>
+          <textarea class="notes-box" placeholder="Notes...">${escapeHtml(goal.notes || "")}</textarea>
+          <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--text-muted); padding-top:4px; border-top:1px solid var(--border);">
+            <span>${done}/${total} tasks (${pct}%)</span>
+            <button class="small danger" data-del="1">Delete</button>
+          </div>
+        `;
+
+        card.querySelector(".status-sel").onchange = e => { goal.status = e.target.value; saveState(); renderGoals(); };
+        const ul = card.querySelector(".task-list");
+        (goal.tasks || []).forEach(t => {
+          const li = document.createElement("li");
+          li.className = "task-item" + (t.done ? " done" : "");
+          li.innerHTML = `<input type="checkbox" ${t.done ? "checked" : ""} /><span>${escapeHtml(t.text)}</span><button class="task-del">×</button>`;
+          li.querySelector("input").onchange = e => { t.done = e.target.checked; saveState(); renderGoals(); };
+          li.querySelector(".task-del").onclick = () => { goal.tasks = goal.tasks.filter(x => x.id !== t.id); saveState(); renderGoals(); };
+          ul.appendChild(li);
+        });
+        const inp = card.querySelector('input[type="text"]');
+        const addTask = () => {
+          const txt = inp.value.trim();
+          if (!txt) return;
+          goal.tasks.push({ id: "ct-" + Date.now(), text: txt, done: false });
+          inp.value = "";
+          saveState("Task added");
+          renderGoals();
+        };
+        card.querySelector("button.small").onclick = addTask;
+        inp.onkeydown = e => { if (e.key === "Enter") addTask(); };
+        card.querySelector(".notes-box").onchange = e => { goal.notes = e.target.value; saveState("Notes saved"); };
+        card.querySelector('[data-del="1"]').onclick = () => {
+          if (confirm(`Delete goal "${goal.title}"?`)) {
+            state.goals = state.goals.filter(g => g.id !== goal.id);
+            saveState("Goal deleted");
+            renderGoals();
+          }
+        };
+        grid.appendChild(card);
+      });
+    }
+
+    document.getElementById("btnAddHabit").onclick = () => {
+      const inp = document.getElementById("newHabitInput");
+      const label = inp.value.trim();
+      if (!label) return;
+      state.weeklyHabits.push({ id: "ch-" + Date.now(), label, done: false });
+      inp.value = "";
+      saveState("Anchor added");
+      renderHabits();
+    };
+    document.getElementById("btnResetWeek").onclick = () => {
+      state.weeklyHabits.forEach(h => (h.done = false));
+      saveState("Week reset");
+      renderHabits();
+    };
+
+    document.getElementById("btnAddUp").onclick = () => {
+      const txt = document.getElementById("newUpText").value.trim();
+      if (!txt) return;
+      state.upcomingTasks.unshift({
+        id: "cu-" + Date.now(),
+        text: txt,
+        due: document.getElementById("newUpDue").value.trim() || "Upcoming",
+        category: document.getElementById("newUpCat").value.trim() || "General",
+        source: currentMemberName,
+        done: false,
+        completedAt: null
+      });
+      document.getElementById("newUpText").value = "";
+      document.getElementById("newUpDue").value = "";
+      document.getElementById("newUpCat").value = "";
+      saveState("Milestone added");
+      renderUpcoming();
+    };
+
+    // Add Goal Modal
+    const gModal = document.getElementById("addGoalModal");
+    document.getElementById("btnAddGoal").onclick = () => { gModal.classList.add("open"); document.getElementById("ngTitle").focus(); };
+    document.getElementById("btnCancelGoal").onclick = () => gModal.classList.remove("open");
+    document.getElementById("btnSaveGoal").onclick = () => {
+      const title = document.getElementById("ngTitle").value.trim();
+      if (!title) return;
+      state.goals.unshift({
+        id: "cg-" + Date.now(),
+        title,
+        tier: document.getElementById("ngTier").value,
+        lane: document.getElementById("ngLane").value.trim() || "General",
+        status: "Not Started",
+        slot: document.getElementById("ngSlot").value.trim(),
+        notes: document.getElementById("ngNotes").value.trim(),
+        tasks: []
+      });
+      document.getElementById("ngTitle").value = "";
+      document.getElementById("ngNotes").value = "";
+      gModal.classList.remove("open");
+      saveState("Goal created");
+      renderGoals();
+    };
+
+    // Gemini Sync Prompt + Paste Patch
+    document.getElementById("btnCopyPrompt").onclick = () => {
+      const prompt = `Here is my current Life OS Dashboard JSON state. Based on our conversation, output ONLY a valid JSON object (inside a json code block) containing any new goals or upcoming tasks to add using this exact format:
+{
+  "addUpcoming": [
+    { "text": "Short concrete next step", "due": "Tue", "category": "Health" }
+  ],
+  "addGoals": [
+    {
+      "title": "Goal Name",
+      "tier": "Tier 1",
+      "lane": "Category",
+      "status": "In Progress",
+      "slot": "Optional time slot",
+      "notes": "Brief context",
+      "tasks": ["Step 1", "Step 2"]
+    }
+  ]
+}
+(Omit either array if nothing needs adding.)
+
+My current dashboard state:
+${JSON.stringify(state, null, 2)}`;
+      navigator.clipboard.writeText(prompt).then(() => showToast("Gemini sync prompt copied — paste into Gemini chat"));
+    };
+
+    const jModal = document.getElementById("geminiModal");
+    document.getElementById("btnPasteGemini").onclick = () => {
+      document.getElementById("geminiJsonInput").value = "";
+      jModal.classList.add("open");
+      document.getElementById("geminiJsonInput").focus();
+    };
+    document.getElementById("btnCancelGemini").onclick = () => jModal.classList.remove("open");
+    document.getElementById("btnApplyGemini").onclick = () => {
+      let raw = document.getElementById("geminiJsonInput").value.trim();
+      // Strip optional markdown ```json fences
+      raw = raw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+      try {
+        const parsed = JSON.parse(raw);
+        let added = 0;
+        if (Array.isArray(parsed.goals) && !parsed.addGoals && !parsed.addUpcoming) {
+          state = parsed;
+          added = parsed.goals.length;
+        } else {
+          if (Array.isArray(parsed.addUpcoming)) {
+            parsed.addUpcoming.forEach((u, i) => {
+              state.upcomingTasks.unshift({
+                id: "cu-" + Date.now() + "-" + i,
+                text: u.text || String(u),
+                due: u.due || "Upcoming",
+                category: u.category || "Coach",
+                source: "Gemini",
+                done: false,
+                completedAt: null
+              });
+              added++;
+            });
+          }
+          if (Array.isArray(parsed.addGoals)) {
+            parsed.addGoals.forEach((g, i) => {
+              state.goals.unshift({
+                id: "cg-" + Date.now() + "-" + i,
+                title: g.title || "New Goal",
+                tier: g.tier || "Tier 2",
+                lane: g.lane || "General",
+                status: g.status || "Not Started",
+                slot: g.slot || "",
+                notes: g.notes || "",
+                tasks: (g.tasks || []).map((t, j) =>
+                  typeof t === "string" ? { id: `ct-${Date.now()}-${i}-${j}`, text: t, done: false } : t
+                )
+              });
+              added++;
+            });
+          }
+        }
+        jModal.classList.remove("open");
+        saveState(`Applied ${added} item(s) from Gemini`);
+        renderAll();
+      } catch (e) {
+        alert("Could not parse JSON. Make sure you copied the JSON block from Gemini.");
+      }
+    };
+
+    document.getElementById("btnTheme").onclick = () => {
+      state.theme = state.theme === "dark" ? "light" : "dark";
+      saveState();
+      renderAll();
+    };
+
+    loadState();
+  </script>
+  <script src="lifeos-session.js"></script>
+</body>
+</html>

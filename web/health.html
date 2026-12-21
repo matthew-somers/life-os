@@ -1,0 +1,728 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Health &amp; Family Sync — Life OS</title>
+  <link rel="icon" type="image/png" href="reminder.png" />
+  <style>
+    :root {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface-2: #1f2630;
+      --border: #2d3540;
+      --border-hover: #445060;
+      --text: #e6edf3;
+      --text-muted: #8b949e;
+      --accent: #58a6ff;
+      --accent-soft: rgba(88, 166, 255, 0.14);
+      --green: #3fb950;
+      --green-soft: rgba(63, 185, 80, 0.14);
+      --yellow: #d29922;
+      --yellow-soft: rgba(210, 153, 34, 0.15);
+      --purple: #a371f7;
+      --purple-soft: rgba(163, 113, 247, 0.15);
+      --gray-soft: rgba(139, 148, 158, 0.16);
+      --radius: 10px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body.light {
+      --bg: #f6f8fa;
+      --surface: #ffffff;
+      --surface-2: #f0f3f6;
+      --border: #d0d7de;
+      --border-hover: #afb8c1;
+      --text: #1f2328;
+      --text-muted: #57606a;
+      --accent: #0969da;
+      --accent-soft: rgba(9, 105, 218, 0.1);
+      --green: #1a7f37;
+      --green-soft: rgba(26, 127, 55, 0.1);
+      --yellow: #9a6700;
+      --yellow-soft: rgba(154, 103, 0, 0.12);
+      --purple: #8250df;
+      --purple-soft: rgba(130, 80, 223, 0.12);
+      --gray-soft: rgba(87, 96, 106, 0.12);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 14px;
+      line-height: 1.45;
+      min-height: 100vh;
+      padding: 20px;
+    }
+    .container { max-width: 1360px; margin: 0 auto; }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 18px;
+    }
+    .title-group h1 { font-size: 20px; font-weight: 650; letter-spacing: -0.02em; }
+    .subtitle-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      margin-top: 3px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+    .sync-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: 99px;
+      font-size: 11px;
+      font-weight: 600;
+      font-family: var(--mono);
+    }
+    .sync-pill.synced { background: var(--green-soft); color: var(--green); }
+    .sync-pill.local { background: var(--yellow-soft); color: var(--yellow); }
+
+    .header-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .reminder-thumb {
+      width: 56px;
+      height: 56px;
+      border-radius: 10px;
+      object-fit: cover;
+      object-position: center 35%;
+      border: 2px solid var(--accent);
+      flex-shrink: 0;
+      transition: transform 0.15s;
+    }
+    .reminder-thumb:hover { transform: scale(1.06); }
+
+    button, select, input, a.nav-btn {
+      font-family: inherit;
+      font-size: 13px;
+      color: var(--text);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 10px;
+      outline: none;
+      text-decoration: none;
+    }
+    button, a.nav-btn { cursor: pointer; font-weight: 500; display: inline-flex; align-items: center; gap: 6px; }
+    button:hover, a.nav-btn:hover { border-color: var(--border-hover); }
+    button.primary { background: var(--accent); color: #fff; border-color: transparent; }
+    button.small { padding: 3px 8px; font-size: 12px; }
+
+    .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 18px; }
+    .tab-btn {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--text-muted);
+      padding: 7px 14px;
+      border-radius: 7px;
+      font-weight: 600;
+      text-decoration: none;
+    }
+    .tab-btn.active { background: var(--surface); border-color: var(--border); color: var(--text); }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+      gap: 14px;
+      margin-bottom: 16px;
+    }
+    @media (max-width: 520px) { .grid-2 { grid-template-columns: 1fr; } }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .panel h2 {
+      font-size: 15px;
+      font-weight: 650;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .kpi-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+    }
+    .kpi-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+    .kpi-box .k { font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .kpi-box .v { font-family: var(--mono); font-size: 20px; font-weight: 700; margin-top: 3px; }
+    .kpi-box .s { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+
+    .badge {
+      font-size: 11px;
+      padding: 2px 7px;
+      border-radius: 99px;
+      font-weight: 600;
+      background: var(--gray-soft);
+      color: var(--text-muted);
+      font-family: var(--mono);
+    }
+    .badge.green { background: var(--green-soft); color: var(--green); }
+    .badge.accent { background: var(--accent-soft); color: var(--accent); }
+    .badge.purple { background: var(--purple-soft); color: var(--purple); }
+
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+    th { font-size: 11px; text-transform: uppercase; color: var(--text-muted); background: var(--surface-2); }
+    tr:last-child td { border-bottom: none; }
+
+    .privacy-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      padding: 10px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 13px;
+    }
+    .privacy-row label {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+    }
+
+    pre.code-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-family: var(--mono);
+      font-size: 12px;
+      overflow-x: auto;
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    .import-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 18px;
+      right: 18px;
+      background: var(--surface-2);
+      border: 1px solid var(--accent);
+      color: var(--text);
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s;
+      z-index: 200;
+    }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="title-group">
+        <h1>Health &amp; Family Sync</h1>
+        <div class="subtitle-row">
+          <span class="sync-pill local" id="syncPill">○ Connecting...</span>
+          <span id="lastUpdated">Loading health_data.json...</span>
+        </div>
+      </div>
+      <div class="header-actions">
+        <a href="family.html" class="nav-btn">Family Today</a>
+        <a href="index.html" class="nav-btn">Dashboard</a>
+        <a href="personal.html" class="nav-btn">Dashboard</a>
+        <a href="stats.html" class="nav-btn">Achievements &amp; Stats</a>
+        <button id="btnReload">Reload</button>
+        <a href="reminder.png" target="_blank" title="Reminder (click to enlarge)">
+          <img src="reminder.png" alt="Reminder" class="reminder-thumb" />
+        </a>
+      </div>
+    </header>
+
+    <nav class="tabs" data-lifeos-nav="shared">
+      <a href="family.html" class="tab-btn">Family Today</a>
+      <a href="child.html" class="tab-btn">Child Schedule</a>
+      <a href="meals.html" class="tab-btn">Weekly Meals</a>
+      <a href="sync.html" class="tab-btn">Weekly Sync</a>
+      <a href="conflicts.html" class="tab-btn">Conflicts</a>
+      <a href="health.html" class="tab-btn active">Shared Health</a>
+    </nav>
+
+    <!-- Shared Household Activity Row (rendered dynamically from household.json) -->
+    <section class="grid-2" id="memberCardsGrid"></section>
+
+    <!-- Body Composition (Smart Scale) -->
+    <section id="bodyCompSection" style="margin-bottom:16px;">
+      <div class="panel">
+        <h2>
+          Body Composition (Smart Scale)
+          <span class="badge green" id="scaleUpdatedBadge">Waiting for sync</span>
+        </h2>
+        <div class="kpi-row" id="bodyCompKpis"></div>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Weight</th>
+                <th>Body Fat</th>
+                <th>Lean Mass</th>
+                <th>Body Water</th>
+                <th>Bone Mass</th>
+                <th>BMR</th>
+              </tr>
+            </thead>
+            <tbody id="weighInsBody"></tbody>
+          </table>
+        </div>
+        <p style="font-size:12px; color:var(--text-muted);">
+          Synced via <strong>openScale → openScale Sync → Health Connect → HC Webhook</strong>. Enable <code>Weight</code>, <code>Body fat</code>, <code>Lean body mass</code>, <code>Body water mass</code>, <code>Bone mass</code>, and <code>Basal metabolic rate</code> in Health Connect &amp; HC Webhook to populate all columns.
+        </p>
+      </div>
+    </section>
+
+    <!-- Recent Workouts + Historical Import -->
+    <section class="grid-2">
+      <div class="panel">
+        <h2>Recent Synced Workouts <span class="badge" id="workoutCount">0</span></h2>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>Who</th>
+                <th>Date</th>
+                <th>Type</th>
+                <th>Duration</th>
+                <th>Dist / HR</th>
+                <th>Source</th>
+              </tr>
+            </thead>
+            <tbody id="workoutsBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel" id="personalToolsPanel">
+        <h2>Historical Data Import (CSV / JSON)</h2>
+        <p style="font-size:13px; color:var(--text-muted);">
+          In your Samsung Health download folder, skip the <code>jsons/</code> subfolder and pick the main summary CSV files (you can select multiple at once):<br/>
+          • <code>com.samsung.shealth.tracker.pedometer_day_summary.*.csv</code> (all daily steps)<br/>
+          • <code>com.samsung.shealth.exercise.*.csv</code> (all workouts)<br/>
+          • <code>com.samsung.health.weight.*.csv</code> (all weigh-ins)
+        </p>
+        <div class="import-row">
+          <select id="importUser"></select>
+          <input type="file" id="historyFile" accept=".csv,.json" multiple />
+          <button class="primary" id="btnUploadHistory">Import File(s)</button>
+        </div>
+        <div id="importResult" style="font-size:12px; font-family:var(--mono); color:var(--green);"></div>
+
+        <h2 style="margin-top:8px;">Phone Auto-Sync Setup (HC Webhook / Health Connect)</h2>
+        <p style="font-size:12.5px; color:var(--text-muted);">
+          Install open-source <strong>HC Webhook</strong> (<code>mcnaveen/health-connect-webhook</code>) on Android and grant Health Connect permissions (steps, exercise, weight, body fat, lean/bone/water mass, BMR, menstruation). Point it to your PC's LAN IP when online:
+        </p>
+        <pre class="code-box" id="setupBox">Loading token...</pre>
+        <div class="import-row">
+          <button class="small" id="btnTestSync">Send Test Sync</button>
+          <button class="small" id="btnCopyMyToken">Copy My Webhook Token</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div class="toast" id="toast">Saved</div>
+
+  <script>
+    let healthResp = null;
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.remove("show"), 2000);
+    }
+
+    function escapeHtml(s) {
+      return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
+    async function loadHealth() {
+      try {
+        const savedTheme = localStorage.getItem("lifeos_theme") || "dark";
+        document.body.classList.toggle("light", savedTheme === "light");
+        const hRes = await fetch("/api/health", { cache: "no-store" });
+        if (!hRes.ok) throw new Error("API error");
+        healthResp = await hRes.json();
+        document.getElementById("syncPill").className = "sync-pill synced";
+        document.getElementById("syncPill").textContent = "● Live Server Connected";
+        document.getElementById("lastUpdated").textContent = `Updated: ${healthResp.updatedAt || "—"}`;
+        render();
+      } catch (e) {
+        document.getElementById("syncPill").className = "sync-pill local";
+        document.getElementById("syncPill").textContent = "○ Server Offline";
+        document.getElementById("lastUpdated").textContent = "Open via http://127.0.0.1:8765/health.html";
+      }
+    }
+
+    function findLatestMetric(daily, dates, key) {
+      for (let i = dates.length - 1; i >= 0; i--) {
+        const d = dates[i];
+        const val = daily[d]?.[key];
+        if (val !== null && val !== undefined) return { date: d, value: val };
+      }
+      return null;
+    }
+
+    function summarizeUser(uData, sharing, isSharedView, trackCycle) {
+      const daily = uData?.daily || {};
+      const dates = Object.keys(daily).sort();
+      const latestStep = findLatestMetric(daily, dates, "steps");
+      const latestWeight = findLatestMetric(daily, dates, "weightLbs");
+
+      const stepVals = dates.slice(-7).map(d => daily[d]?.steps).filter(v => typeof v === "number");
+      const avgSteps = stepVals.length ? Math.round(stepVals.reduce((a, b) => a + b, 0) / stepVals.length) : null;
+
+      const workouts = uData?.workouts || [];
+      const weekAgo = new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10);
+      const recentWorkouts = workouts.filter(w => (w.date || "") >= weekAgo);
+      const weekMiles = recentWorkouts.reduce((acc, w) => acc + (w.distanceMiles || 0), 0);
+
+      const showSteps = !isSharedView || sharing.steps;
+      const showWorkouts = !isSharedView || sharing.workouts;
+      const showWeight = !isSharedView || sharing.weight;
+
+      const cards = [
+        {
+          k: "Latest Steps",
+          v: showSteps ? (latestStep ? latestStep.value.toLocaleString() : "—") : "Private",
+          s: showSteps ? (latestStep ? `Date: ${latestStep.date}` : "No sync yet") : "Hidden by preference"
+        },
+        {
+          k: "7-Day Avg Steps",
+          v: showSteps ? (avgSteps ? avgSteps.toLocaleString() : "—") : "Private",
+          s: showSteps ? "Target: 10,000 / day" : "Hidden by preference"
+        },
+        {
+          k: "Workouts (7d)",
+          v: showWorkouts ? String(recentWorkouts.length) : "Private",
+          s: showWorkouts ? (weekMiles > 0 ? `${weekMiles.toFixed(1)} mi logged` : `${workouts.length} total stored`) : "Hidden by preference"
+        },
+        {
+          k: "Latest Weight",
+          v: showWeight ? (latestWeight ? `${latestWeight.value} lbs` : "—") : "Private",
+          s: showWeight ? (latestWeight ? latestWeight.date : "Not synced") : "Private by default"
+        }
+      ];
+
+      if (trackCycle) {
+        const cyc = uData?.cycle;
+        const showCycle = !isSharedView || Boolean(sharing.cycle);
+        let cVal = "Private";
+        let cSub = "Hidden by preference";
+        if (showCycle) {
+          if (cyc && cyc.hasData) {
+            cVal = cyc.cycleDay ? `Day ${cyc.cycleDay}` : "Synced";
+            const avgTxt = cyc.avgCycleLength ? `${cyc.avgCycleLength}d avg` : "28d est";
+            cSub = `Start: ${cyc.lastPeriodStart}${cyc.nextExpectedStart ? ` · Next: ~${cyc.nextExpectedStart} (${avgTxt})` : ""}`;
+          } else {
+            cVal = "—";
+            cSub = "Enable Menstruation in Samsung Health → Health Connect → HC Webhook";
+          }
+        }
+        cards.push({ k: "Cycle", v: cVal, s: cSub });
+      }
+
+      return cards;
+    }
+
+    function renderBodyComp(mData) {
+      const daily = mData?.daily || {};
+      const dates = Object.keys(daily).sort();
+      const latestW = findLatestMetric(daily, dates, "weightLbs");
+      const latestBf = findLatestMetric(daily, dates, "bodyFatPct");
+      const latestLm = findLatestMetric(daily, dates, "leanMassLbs");
+      const latestWm = findLatestMetric(daily, dates, "waterMassLbs");
+      const latestWp = findLatestMetric(daily, dates, "waterPct");
+      const latestBm = findLatestMetric(daily, dates, "boneMassLbs");
+      const latestBmr = findLatestMetric(daily, dates, "bmrKcal");
+
+      const badgeDate = latestW?.date || latestBmr?.date || latestBf?.date || null;
+      document.getElementById("scaleUpdatedBadge").textContent = badgeDate ? `Latest: ${badgeDate}` : "No scale sync yet";
+
+      let waterVal = "—";
+      let waterSub = "Not synced yet";
+      if (latestWm) {
+        const wOnDay = daily[latestWm.date]?.weightLbs;
+        const pct = wOnDay ? ` (${((latestWm.value / wOnDay) * 100).toFixed(1)}%)` : "";
+        waterVal = `${latestWm.value} lbs${pct}`;
+        waterSub = latestWm.date;
+      } else if (latestWp) {
+        waterVal = `${latestWp.value}%`;
+        waterSub = latestWp.date;
+      }
+
+      const boxes = [
+        { k: "Weight", v: latestW ? `${latestW.value} lbs` : "—", s: latestW ? latestW.date : "Not synced yet" },
+        { k: "Body Fat", v: latestBf ? `${latestBf.value}%` : "—", s: latestBf ? latestBf.date : "Enable Body Fat in HC" },
+        { k: "Lean Mass", v: latestLm ? `${latestLm.value} lbs` : "—", s: latestLm ? latestLm.date : "Enable Lean Mass in HC" },
+        { k: "Body Water", v: waterVal, s: waterSub },
+        { k: "Bone Mass", v: latestBm ? `${latestBm.value} lbs` : "—", s: latestBm ? latestBm.date : "Enable Bone Mass in HC" },
+        { k: "BMR", v: latestBmr ? `${latestBmr.value.toLocaleString()} kcal` : "—", s: latestBmr ? `${latestBmr.date} · kcal/day` : "Enable BMR in HC" }
+      ];
+      document.getElementById("bodyCompKpis").innerHTML = boxes
+        .map(b => `<div class="kpi-box"><div class="k">${b.k}</div><div class="v">${b.v}</div><div class="s">${b.s}</div></div>`).join("");
+
+      const scaleRows = dates
+        .filter(d => {
+          const r = daily[d] || {};
+          return r.weightLbs != null || r.bodyFatPct != null || r.leanMassLbs != null || r.waterMassLbs != null || r.waterPct != null || r.boneMassLbs != null || r.bmrKcal != null;
+        })
+        .reverse()
+        .slice(0, 14);
+
+      document.getElementById("weighInsBody").innerHTML = scaleRows.length
+        ? scaleRows.map(d => {
+          const r = daily[d] || {};
+          let wStr = "—";
+          if (r.waterMassLbs != null) {
+            const pct = r.weightLbs ? ` (${((r.waterMassLbs / r.weightLbs) * 100).toFixed(1)}%)` : "";
+            wStr = `${r.waterMassLbs} lbs${pct}`;
+          } else if (r.waterPct != null) {
+            wStr = `${r.waterPct}%`;
+          }
+          return `
+          <tr>
+            <td style="font-family:var(--mono);">${escapeHtml(d)}</td>
+            <td style="font-family:var(--mono); font-weight:600;">${r.weightLbs != null ? `${r.weightLbs} lbs` : "—"}</td>
+            <td style="font-family:var(--mono);">${r.bodyFatPct != null ? `${r.bodyFatPct}%` : "—"}</td>
+            <td style="font-family:var(--mono);">${r.leanMassLbs != null ? `${r.leanMassLbs} lbs` : "—"}</td>
+            <td style="font-family:var(--mono);">${wStr}</td>
+            <td style="font-family:var(--mono);">${r.boneMassLbs != null ? `${r.boneMassLbs} lbs` : "—"}</td>
+            <td style="font-family:var(--mono);">${r.bmrKcal != null ? `${r.bmrKcal.toLocaleString()} kcal` : "—"}</td>
+          </tr>
+        `;
+        }).join("")
+        : `<tr><td colspan="7" style="color:var(--text-muted);">No weigh-ins synced yet.</td></tr>`;
+    }
+
+    function renderPrivacyRow(el, member, sharing, editable) {
+      const userId = member.id;
+      const fields = [
+        ["steps", "Share Steps"],
+        ["workouts", "Share Workouts"],
+        ["sleep", "Share Sleep"],
+        ["weight", "Share Weight"],
+        ...(member.trackCycle ? [["cycle", "Share Cycle"]] : [])
+      ];
+      if (!editable) {
+        const activeLabels = fields.filter(([k]) => sharing[k]).map(([, lbl]) => lbl.replace("Share ", ""));
+        el.innerHTML = `<span style="font-size:11px; color:var(--text-muted); font-weight:600; text-transform:uppercase;">Shared by ${escapeHtml(member.displayName)}:</span>` +
+          `<span style="font-size:12px; color:var(--text-muted);">${activeLabels.length ? activeLabels.join(", ") : "Nothing shared"}</span>`;
+        return;
+      }
+      el.innerHTML = `<span style="font-size:11px; color:var(--text-muted); font-weight:600; text-transform:uppercase;">Your Sharing:</span>` +
+        fields.map(([k, lbl]) => `
+          <label>
+            <input type="checkbox" data-user="${escapeHtml(userId)}" data-key="${k}" ${sharing[k] ? "checked" : ""} />
+            ${lbl}
+          </label>
+        `).join("");
+
+      el.querySelectorAll("input").forEach(cb => {
+        cb.onchange = async () => {
+          const newSharing = { ...healthResp.config[userId].sharing, [cb.dataset.key]: cb.checked };
+          const res = await fetch("/api/health-prefs", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ user: userId, sharing: newSharing })
+          });
+          if (res.ok) {
+            showToast(`${member.displayName} sharing updated`);
+            loadHealth();
+          }
+        };
+      });
+    }
+
+    function render() {
+      const me = healthResp.currentUser || "";
+      const members = Array.isArray(healthResp.members) ? healthResp.members : [];
+      const myMember = members.find(m => m.id === me) || null;
+      const myOwnData = myMember ? (healthResp.users?.[me] || null) : null;
+
+      const grid = document.getElementById("memberCardsGrid");
+      grid.innerHTML = "";
+      const combinedWorkouts = [];
+
+      members.forEach(m => {
+        const isMe = m.id === me;
+        const own = isMe ? healthResp.users?.[m.id] : null;
+        const sharedObj = healthResp.shared?.[m.id] || { daily: {}, workouts: [], sharing: {} };
+        const sharePrefs = healthResp.config?.[m.id]?.sharing || {};
+        const viewData = isMe && own ? { ...own, cycle: sharedObj.cycle || own.cycle } : sharedObj;
+
+        const panel = document.createElement("div");
+        panel.className = "panel";
+        const accent = m.accent || "accent";
+        panel.innerHTML = `
+          <h2>${escapeHtml(m.displayName)} <span class="badge ${escapeHtml(accent)}">${isMe ? "Your Full Profile" : "Opt-In Shared View"}</span></h2>
+          <div class="kpi-row"></div>
+          <div class="privacy-row"></div>
+        `;
+        panel.querySelector(".kpi-row").innerHTML = summarizeUser(viewData, sharePrefs, !isMe, Boolean(m.trackCycle))
+          .map(b => `<div class="kpi-box"><div class="k">${b.k}</div><div class="v">${b.v}</div><div class="s">${b.s}</div></div>`).join("");
+        renderPrivacyRow(panel.querySelector(".privacy-row"), m, sharePrefs, isMe);
+        grid.appendChild(panel);
+
+        const wList = isMe ? (viewData.workouts || []) : ((sharePrefs.workouts ? sharedObj.workouts : []) || []);
+        wList.forEach(w => combinedWorkouts.push({ ...w, who: m.displayName, accent }));
+      });
+
+      const bodyCompSec = document.getElementById("bodyCompSection");
+      if (myOwnData) {
+        bodyCompSec.style.display = "";
+        renderBodyComp(myOwnData);
+      } else {
+        bodyCompSec.style.display = "none";
+      }
+
+      const combined = combinedWorkouts
+        .sort((a, b) => (b.startTime || b.date || "").localeCompare(a.startTime || a.date || ""))
+        .slice(0, 25);
+
+      document.getElementById("workoutCount").textContent = `${combined.length} shown`;
+      document.getElementById("workoutsBody").innerHTML = combined.length
+        ? combined.map(w => {
+          let paceStr = "";
+          if (w.durationMin && w.distanceMiles && w.distanceMiles >= 0.5 && (w.type === "RUNNING" || w.type === "WALKING")) {
+            const p = w.durationMin / w.distanceMiles;
+            const pm = Math.floor(p);
+            const ps = String(Math.round((p - pm) * 60)).padStart(2, "0");
+            paceStr = ` (${pm}:${ps}/mi)`;
+          }
+          return `
+          <tr>
+            <td><span class="badge ${escapeHtml(w.accent || "accent")}">${escapeHtml(w.who)}</span></td>
+            <td style="font-family:var(--mono);">${escapeHtml(w.date)}</td>
+            <td><strong>${escapeHtml(w.type)}</strong>${w.notes ? `<div style="font-size:11px; color:var(--text-muted);">${escapeHtml(w.notes)}</div>` : ""}</td>
+            <td style="font-family:var(--mono);">${w.durationMin ? `${w.durationMin}m` : "—"}</td>
+            <td style="font-family:var(--mono);">${w.distanceMiles ? `${w.distanceMiles} mi${paceStr}` : "—"}${w.avgHr ? ` · ${w.avgHr} bpm` : ""}</td>
+            <td style="font-size:12px; color:var(--text-muted);">${escapeHtml(w.source)}</td>
+          </tr>
+        `;
+        }).join("")
+        : `<tr><td colspan="6" style="color:var(--text-muted);">No workouts synced yet.</td></tr>`;
+
+      const toolsPanel = document.getElementById("personalToolsPanel");
+      if (!myMember) {
+        toolsPanel.style.display = "none";
+        return;
+      }
+      toolsPanel.style.display = "";
+      const sel = document.getElementById("importUser");
+      sel.innerHTML = `<option value="${escapeHtml(myMember.id)}">Import to: ${escapeHtml(myMember.displayName)}</option>`;
+      sel.value = myMember.id;
+
+      const myTok = healthResp.config?.[myMember.id]?.token || "";
+      const myName = myMember.displayName;
+      const host = window.location.origin;
+      document.getElementById("setupBox").textContent =
+`HC Webhook URL for ${myName} (paste into HC Webhook → Webhook URLs tab):
+
+  ${host}/api/health-sync?token=${myTok}
+
+(From your Android phone, replace 127.0.0.1 with your Windows PC LAN IP or Tailscale IP.)
+Open the URL in a browser first to verify 200 OK {"ok": true, "tokenValid": true}.`;
+      document.getElementById("btnTestSync").textContent = `Send Test Sync (${myName})`;
+    }
+
+    document.getElementById("btnReload").onclick = loadHealth;
+
+    document.getElementById("btnUploadHistory").onclick = async () => {
+      const files = Array.from(document.getElementById("historyFile").files || []);
+      if (!files.length) { showToast("Select one or more CSV/JSON files first"); return; }
+      const user = document.getElementById("importUser").value;
+      let totalDaily = 0, totalWAdd = 0, totalWUpd = 0;
+      for (const file of files) {
+        const text = await file.text();
+        const fmt = file.name.toLowerCase().endsWith(".csv") ? "csv" : "json";
+        const res = await fetch("/api/health-import", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ user, format: fmt, content: text })
+        });
+        const out = await res.json();
+        if (!res.ok) {
+          alert(`Import failed on ${file.name}: ` + (out.error || "Unknown error"));
+          return;
+        }
+        totalDaily += out.stats.dailyUpserted || 0;
+        totalWAdd += out.stats.workoutsAdded || 0;
+        totalWUpd += out.stats.workoutsUpdated || 0;
+      }
+      document.getElementById("importResult").textContent =
+        `Imported ${files.length} file(s) for ${user}: ${totalDaily} daily records, ${totalWAdd} new workouts (${totalWUpd} updated).`;
+      showToast("Historical data imported");
+      loadHealth();
+    };
+
+    document.getElementById("btnTestSync").onclick = async () => {
+      const me = healthResp?.currentUser;
+      const myTok = healthResp?.config?.[me]?.token;
+      if (!myTok) return;
+      const today = new Date();
+      const d = `${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,"0")}-${String(today.getDate()).padStart(2,"0")}`;
+      const res = await fetch("/api/health-sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Authorization": `Bearer ${myTok}` },
+        body: JSON.stringify({ date: d, steps: 14250 })
+      });
+      if (res.ok) {
+        showToast("Test sync succeeded");
+        loadHealth();
+      }
+    };
+
+    document.getElementById("btnCopyMyToken").onclick = () => {
+      const me = healthResp?.currentUser;
+      navigator.clipboard?.writeText(healthResp?.config?.[me]?.token || "");
+      showToast("Webhook token copied");
+    };
+
+    loadHealth();
+  </script>
+  <script src="lifeos-session.js"></script>
+</body>
+</html>

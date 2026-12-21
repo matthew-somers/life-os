@@ -1,0 +1,742 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Life OS — History &amp; Audit Log</title>
+  <link rel="icon" type="image/png" href="reminder.png" />
+  <style>
+    :root {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface-2: #1f2630;
+      --border: #2d3540;
+      --border-hover: #445060;
+      --text: #e6edf3;
+      --text-muted: #8b949e;
+      --accent: #58a6ff;
+      --accent-soft: rgba(88, 166, 255, 0.14);
+      --green: #3fb950;
+      --green-soft: rgba(63, 185, 80, 0.14);
+      --yellow: #d29922;
+      --yellow-soft: rgba(210, 153, 34, 0.15);
+      --red: #f85149;
+      --red-soft: rgba(248, 81, 73, 0.14);
+      --purple: #a371f7;
+      --purple-soft: rgba(163, 113, 247, 0.15);
+      --gray-soft: rgba(139, 148, 158, 0.16);
+      --radius: 10px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body.light {
+      --bg: #f6f8fa;
+      --surface: #ffffff;
+      --surface-2: #f0f3f6;
+      --border: #d0d7de;
+      --border-hover: #afb8c1;
+      --text: #1f2328;
+      --text-muted: #57606a;
+      --accent: #0969da;
+      --accent-soft: rgba(9, 105, 218, 0.1);
+      --green: #1a7f37;
+      --green-soft: rgba(26, 127, 55, 0.1);
+      --yellow: #9a6700;
+      --yellow-soft: rgba(154, 103, 0, 0.12);
+      --red: #cf222e;
+      --red-soft: rgba(207, 34, 46, 0.1);
+      --purple: #8250df;
+      --purple-soft: rgba(130, 80, 223, 0.12);
+      --gray-soft: rgba(87, 96, 106, 0.12);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 14px;
+      line-height: 1.45;
+      min-height: 100vh;
+      padding: 20px;
+    }
+    .container { max-width: 1240px; margin: 0 auto; }
+
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--border); margin-bottom: 16px;
+    }
+    .title-group h1 { font-size: 20px; font-weight: 650; letter-spacing: -0.02em; }
+    .subtitle-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 3px; font-size: 12px; color: var(--text-muted); }
+    .sync-pill { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 99px; font-size: 11px; font-weight: 600; font-family: var(--mono); }
+    .sync-pill.synced { background: var(--green-soft); color: var(--green); }
+    .sync-pill.local { background: var(--yellow-soft); color: var(--yellow); }
+
+    .header-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .reminder-thumb {
+      width: 50px; height: 50px; border-radius: 10px; object-fit: cover; object-position: center 35%;
+      border: 2px solid var(--accent); flex-shrink: 0;
+    }
+
+    button, select, input, textarea, a.nav-btn {
+      font-family: inherit; font-size: 13px; color: var(--text);
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 6px; padding: 6px 10px; outline: none; text-decoration: none;
+    }
+    button, a.nav-btn { cursor: pointer; font-weight: 500; display: inline-flex; align-items: center; gap: 5px; }
+    button:hover, a.nav-btn:hover { border-color: var(--border-hover); }
+    button.primary { background: var(--accent); color: #fff; border-color: transparent; }
+    button.small { padding: 4px 9px; font-size: 12px; }
+
+    .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+    .tab-btn {
+      background: transparent; border: 1px solid transparent; color: var(--text-muted);
+      padding: 7px 14px; border-radius: 7px; font-weight: 600; text-decoration: none;
+      display: inline-flex; align-items: center; gap: 5px; font-size: 13px; cursor: pointer;
+    }
+    .tab-btn:hover { color: var(--text); border-color: var(--border); }
+    .tab-btn.active { background: var(--surface); border-color: var(--border); color: var(--text); }
+
+    .filter-panel {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 14px 16px; margin-bottom: 16px;
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .pill-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: space-between; }
+    .pill-group { display: flex; flex-wrap: wrap; gap: 6px; }
+    .view-pill {
+      padding: 5px 12px; border-radius: 99px; font-size: 12.5px; font-weight: 600;
+      background: var(--surface-2); border: 1px solid var(--border); color: var(--text-muted); cursor: pointer;
+    }
+    .view-pill.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .filter-grid {
+      display: grid;
+      grid-template-columns: 1.5fr 1.2fr 1.1fr 0.85fr 0.85fr auto;
+      gap: 8px;
+      align-items: center;
+    }
+    @media (max-width: 960px) {
+      .filter-grid { grid-template-columns: 1fr 1fr; }
+    }
+    @media (max-width: 560px) {
+      .filter-grid { grid-template-columns: 1fr; }
+    }
+
+    .badge {
+      display: inline-flex; align-items: center; font-size: 11px; padding: 2px 8px;
+      border-radius: 99px; font-weight: 600; background: var(--gray-soft); color: var(--text-muted); white-space: nowrap;
+    }
+    .badge.accent { background: var(--accent-soft); color: var(--accent); }
+    .badge.green { background: var(--green-soft); color: var(--green); }
+    .badge.purple { background: var(--purple-soft); color: var(--purple); }
+    .badge.yellow { background: var(--yellow-soft); color: var(--yellow); }
+    .badge.mono { font-family: var(--mono); }
+
+    .date-group { margin-bottom: 18px; }
+    .date-heading {
+      font-size: 12.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
+      color: var(--text-muted); margin-bottom: 8px; padding-left: 4px;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .timeline-list { display: flex; flex-direction: column; gap: 9px; }
+
+    .entry-card {
+      background: var(--surface); border: 1px solid var(--border); border-left: 3px solid var(--accent);
+      border-radius: var(--radius); padding: 12px 14px;
+      display: flex; flex-direction: column; gap: 7px;
+    }
+    .entry-card.area-child { border-left-color: var(--green); }
+    .entry-card.area-goals { border-left-color: var(--accent); }
+    .entry-card.area-sync, .entry-card.area-conflicts { border-left-color: var(--purple); }
+    .entry-card.area-meals, .entry-card.area-metrics { border-left-color: var(--yellow); }
+    .entry-card.is-snapshot { border-left-width: 4px; background: var(--surface); }
+
+    .entry-top {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px;
+    }
+    .entry-badges { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .entry-time {
+      font-family: var(--mono); font-size: 11.5px; color: var(--text-muted);
+      display: inline-flex; align-items: center; gap: 8px;
+    }
+    .entry-summary { font-size: 14px; font-weight: 600; color: var(--text); }
+    .entry-subject { font-size: 12px; color: var(--text-muted); }
+    .entry-details {
+      list-style: disc; padding-left: 18px; font-size: 12.5px; color: var(--text-muted);
+      display: flex; flex-direction: column; gap: 3px;
+    }
+
+    details.snap-box {
+      margin-top: 4px; background: var(--bg); border: 1px solid var(--border);
+      border-radius: 8px; padding: 8px 11px; font-size: 12.5px;
+    }
+    details.snap-box summary {
+      cursor: pointer; font-weight: 600; color: var(--accent); user-select: none;
+    }
+    .snap-body { margin-top: 10px; display: flex; flex-direction: column; gap: 10px; }
+    .snap-sec h4 {
+      font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.04em;
+      color: var(--text-muted); margin-bottom: 4px;
+    }
+    .snap-sec ul { padding-left: 18px; display: flex; flex-direction: column; gap: 3px; color: var(--text); }
+
+    .empty-state {
+      background: var(--surface); border: 1px dashed var(--border); border-radius: var(--radius);
+      padding: 32px; text-align: center; color: var(--text-muted);
+    }
+
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.55);
+      display: none; align-items: center; justify-content: center; z-index: 500; padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+      padding: 20px; width: 100%; max-width: 480px; display: flex; flex-direction: column; gap: 12px;
+    }
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    .field label { font-size: 12px; font-weight: 600; color: var(--text-muted); }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+
+    .toast {
+      position: fixed; bottom: 18px; right: 18px; background: var(--surface-2); border: 1px solid var(--accent);
+      color: var(--text); padding: 8px 14px; border-radius: 8px; font-size: 12px; font-weight: 600;
+      opacity: 0; pointer-events: none; transition: opacity 0.2s; z-index: 600;
+    }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="title-group">
+        <h1>History &amp; Readable Audit Log</h1>
+        <div class="subtitle-row">
+          <span class="sync-pill local" id="syncPill">○ Connecting...</span>
+          <span id="countLabel">Loading timestamped history...</span>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button class="primary" id="btnOpenSnapshot">+ Save Snapshot</button>
+        <button id="btnOpenNote">+ Add Note</button>
+        <button id="btnExportMd" title="Copy filtered timeline as readable Markdown">Export Markdown</button>
+        <button id="btnReload">Reload</button>
+        <button id="btnTheme">Light / Dark</button>
+        <a href="reminder.png" target="_blank" title="Reminder">
+          <img src="reminder.png" alt="Reminder" class="reminder-thumb" onerror="this.style.display='none'" />
+        </a>
+      </div>
+    </header>
+
+    <nav class="tabs" data-lifeos-nav="shared">
+      <a href="family.html" class="tab-btn">Family Today</a>
+      <a href="child.html" class="tab-btn">Child Schedule</a>
+      <a href="meals.html" class="tab-btn">Weekly Meals</a>
+      <a href="sync.html" class="tab-btn">Weekly Sync</a>
+      <a href="conflicts.html" class="tab-btn">Conflicts</a>
+      <a href="history.html" class="tab-btn active">History &amp; Audit</a>
+    </nav>
+
+    <section class="filter-panel">
+      <div class="pill-row">
+        <div class="pill-group" id="quickPills">
+          <button type="button" class="view-pill active" data-view="all">All Visible</button>
+          <button type="button" class="view-pill" data-view="child"><span data-lifeos-child>Child</span> Development</button>
+          <button type="button" class="view-pill" data-view="goals" id="pillMyGoals">My Goals (Private)</button>
+          <button type="button" class="view-pill" data-view="shared">Shared Family</button>
+          <button type="button" class="view-pill" data-view="snapshots">Snapshots Only</button>
+        </div>
+        <span class="badge mono" id="privacyHint">Strictly scoped to your profile + shared</span>
+      </div>
+
+      <div class="filter-grid">
+        <input type="search" id="searchInput" placeholder="Search goals, words, milestones, changes..." />
+        <select id="goalSelect" title="Filter by a specific personal goal">
+          <option value="">All Goals / Subjects</option>
+        </select>
+        <select id="catSelect" title="Filter by child development type or category">
+          <option value="">All Categories / Dev Types</option>
+        </select>
+        <input type="date" id="fromDate" title="From date" />
+        <input type="date" id="toDate" title="To date" />
+        <button type="button" class="small" id="btnClearFilters">Clear</button>
+      </div>
+    </section>
+
+    <main id="timelineRoot"></main>
+  </div>
+
+  <!-- Save Snapshot Modal -->
+  <div class="modal-backdrop" id="snapshotModal">
+    <div class="modal">
+      <h2 style="font-size:16px;">Save Point-in-Time Snapshot</h2>
+      <p style="font-size:12.5px; color:var(--text-muted);">
+        Freeze a readable reference snapshot with today’s exact date &amp; time—ideal at the end of a 30-day child development window or when completing/archiving a goal.
+      </p>
+      <div class="field">
+        <label>Snapshot Type</label>
+        <select id="snapKind">
+          <option value="child">Child Development Window Snapshot (Shared)</option>
+          <option value="goal">Personal Goal Snapshot (Private)</option>
+        </select>
+      </div>
+      <div class="field" id="snapGoalField" style="display:none;">
+        <label>Select Goal</label>
+        <select id="snapGoalId"></select>
+      </div>
+      <div class="field">
+        <label>Label (optional — defaults to current window or goal title)</label>
+        <input type="text" id="snapLabel" placeholder="e.g., 15–16 Months End-of-Window Review" />
+      </div>
+      <div class="field">
+        <label>Reflection / Context Note (optional)</label>
+        <textarea id="snapNote" rows="3" placeholder="What worked well? What shifted?"></textarea>
+      </div>
+      <div class="modal-actions">
+        <button type="button" id="btnCancelSnap">Cancel</button>
+        <button type="button" class="primary" id="btnSaveSnap">Save Snapshot</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add Manual Note Modal -->
+  <div class="modal-backdrop" id="noteModal">
+    <div class="modal">
+      <h2 style="font-size:16px;">Add Timestamped Historical Note</h2>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+        <div class="field">
+          <label>Visibility</label>
+          <select id="noteScope">
+            <option value="shared">Shared (Family / Child)</option>
+            <option value="personal">Private (My Goals)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Area</label>
+          <select id="noteArea">
+            <option value="child">Child Development</option>
+            <option value="goals">Goals</option>
+            <option value="sync">Family Sync</option>
+            <option value="meals">Meals</option>
+            <option value="conflicts">Conflicts</option>
+          </select>
+        </div>
+      </div>
+      <div class="field">
+        <label>Development Type / Category</label>
+        <input type="text" id="noteCategory" placeholder="e.g., Sleep Transition, Speech, Motor, Career" />
+      </div>
+      <div class="field">
+        <label>Headline / Summary</label>
+        <input type="text" id="noteSummary" placeholder="What happened or what did you decide?" />
+      </div>
+      <div class="field">
+        <label>Details (optional)</label>
+        <textarea id="noteDetails" rows="3" placeholder="Extra context for future look-back..."></textarea>
+      </div>
+      <div class="modal-actions">
+        <button type="button" id="btnCancelNote">Cancel</button>
+        <button type="button" class="primary" id="btnSaveNote">Save Entry</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast">Saved</div>
+
+  <script>
+    let activeView = "all";
+    let lastResponse = { entries: [], facets: { goals: [], childCategories: [], categories: [] }, isMember: false };
+    let household = null;
+    let memberMap = {};
+
+    function esc(s) {
+      return String(s ?? "").replace(/[&<>"']/g, c => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[c]));
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.remove("show"), 2200);
+    }
+
+    function applyTheme() {
+      const saved = localStorage.getItem("lifeos_theme") || "dark";
+      document.body.classList.toggle("light", saved === "light");
+    }
+    applyTheme();
+    document.getElementById("btnTheme").onclick = () => {
+      const next = document.body.classList.contains("light") ? "dark" : "light";
+      localStorage.setItem("lifeos_theme", next);
+      applyTheme();
+    };
+
+    function formatDateHeading(dateStr) {
+      if (!dateStr) return "Undated";
+      try {
+        const d = new Date(dateStr + "T12:00:00");
+        return d.toLocaleDateString(undefined, { weekday: "long", year: "numeric", month: "short", day: "numeric" });
+      } catch {
+        return dateStr;
+      }
+    }
+
+    function formatTime(iso) {
+      if (!iso) return "";
+      try {
+        const d = new Date(iso);
+        return d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+      } catch {
+        return iso.slice(11, 16);
+      }
+    }
+
+    function formatExactIso(iso) {
+      if (!iso) return "";
+      return iso.replace("T", " ").slice(0, 19);
+    }
+
+    function actorBadge(actor) {
+      const m = memberMap[actor];
+      if (m) return `<span class="badge ${esc(m.accent || "accent")}">${esc(m.displayName)}</span>`;
+      const label = actor === "family" ? "Family" : (actor || "System");
+      return `<span class="badge green">${esc(label)}</span>`;
+    }
+
+    function renderSnapshotBox(entry) {
+      const snap = entry.snapshot;
+      if (!snap || typeof snap !== "object") return "";
+      if (entry.area === "child") {
+        const rhythmHtml = (snap.dailyRhythm || []).map(r => `<li><strong>${esc(r.time)}</strong> — ${esc(r.block)} (${esc(r.owner || "—")})</li>`).join("");
+        const expHtml = (snap.monthlyExpectations || []).map(e => `<li><strong>${esc(e.area)}:</strong> ${esc(e.expectation)} <em>[${esc(e.status || "Active")}]</em></li>`).join("");
+        const wordsHtml = (snap.recentWordsAndMilestones || []).map(w => `<li><code>${esc(w.date || "")}</code> [${esc(w.type || "Log")}] ${esc(w.entry)}</li>`).join("");
+        return `
+          <details class="snap-box">
+            <summary>View Saved Snapshot (${esc(snap.windowLabel || "Child")} · ${snap.currentAgeMonths ?? "—"} mo · ${snap.wordAndMilestoneCount ?? 0} logged milestones)</summary>
+            <div class="snap-body">
+              ${rhythmHtml ? `<div class="snap-sec"><h4>Daily Rhythm</h4><ul>${rhythmHtml}</ul></div>` : ""}
+              ${expHtml ? `<div class="snap-sec"><h4>Expectations</h4><ul>${expHtml}</ul></div>` : ""}
+              ${wordsHtml ? `<div class="snap-sec"><h4>Words &amp; Milestones</h4><ul>${wordsHtml}</ul></div>` : ""}
+            </div>
+          </details>
+        `;
+      }
+      if (entry.area === "goals") {
+        const tasksHtml = (snap.tasks || []).map(t => `<li>${t.done ? "✓" : "○"} ${esc(t.text)}</li>`).join("");
+        return `
+          <details class="snap-box">
+            <summary>View Saved Goal Snapshot (${esc(snap.status || "—")} · ${esc(snap.tier || "—")})</summary>
+            <div class="snap-body">
+              ${snap.notes ? `<div class="snap-sec"><h4>Notes</h4><div>${esc(snap.notes)}</div></div>` : ""}
+              ${tasksHtml ? `<div class="snap-sec"><h4>Tasks</h4><ul>${tasksHtml}</ul></div>` : ""}
+            </div>
+          </details>
+        `;
+      }
+      return `
+        <details class="snap-box">
+          <summary>View Saved Snapshot</summary>
+          <pre style="margin-top:8px; font-family:var(--mono); font-size:11.5px; overflow-x:auto;">${esc(JSON.stringify(snap, null, 2))}</pre>
+        </details>
+      `;
+    }
+
+    async function loadHistory(notify = false) {
+      const pill = document.getElementById("syncPill");
+      const params = new URLSearchParams();
+      if (activeView === "child") {
+        params.set("area", "child");
+      } else if (activeView === "goals") {
+        params.set("scope", "personal");
+        params.set("area", "goals");
+      } else if (activeView === "shared") {
+        params.set("scope", "shared");
+      } else if (activeView === "snapshots") {
+        params.set("category", "Snapshot");
+      }
+
+      const goalVal = document.getElementById("goalSelect").value;
+      const catVal = document.getElementById("catSelect").value;
+      const qVal = document.getElementById("searchInput").value.trim();
+      const fromVal = document.getElementById("fromDate").value;
+      const toVal = document.getElementById("toDate").value;
+
+      if (goalVal) params.set("subject", goalVal);
+      if (catVal && activeView !== "snapshots") params.set("category", catVal);
+      if (qVal) params.set("q", qVal);
+      if (fromVal) params.set("from", fromVal);
+      if (toVal) params.set("to", toVal);
+
+      try {
+        if (!household) {
+          const hhRes = await fetch("/api/household", { cache: "no-store" });
+          if (hhRes.ok) {
+            household = await hhRes.json();
+            (household.members || []).forEach(m => { memberMap[m.id] = m; });
+          }
+        }
+        const res = await fetch("/api/history?" + params.toString(), { cache: "no-store" });
+        if (!res.ok) throw new Error("Failed");
+        lastResponse = await res.json();
+        pill.className = "sync-pill synced";
+        pill.textContent = "● Live Audit Trail";
+        document.getElementById("countLabel").textContent = `${lastResponse.totalCount} matching entries (exact local date & time)`;
+
+        // Scope UI controls for Wallboard vs Adult Member
+        const isMember = Boolean(lastResponse.isMember);
+        document.getElementById("pillMyGoals").style.display = isMember ? "" : "none";
+        document.getElementById("privacyHint").textContent = isMember
+          ? "Showing your private goal log + shared family history"
+          : "Wallboard mode — shared family history only";
+
+        populateFacets(lastResponse.facets || {}, isMember);
+        renderTimeline(lastResponse.entries || []);
+        if (notify) showToast("History reloaded");
+      } catch {
+        pill.className = "sync-pill local";
+        pill.textContent = "○ Server Offline";
+      }
+    }
+
+    function populateFacets(facets, isMember) {
+      const gSel = document.getElementById("goalSelect");
+      const prevG = gSel.value;
+      const goals = isMember ? (facets.goals || []) : [];
+      gSel.innerHTML = `<option value="">All Goals / Subjects</option>` +
+        goals.map(g => `<option value="${esc(g.id)}">${esc(g.title)}${g.status ? ` (${esc(g.status)})` : ""}</option>`).join("");
+      gSel.value = prevG;
+      gSel.style.display = isMember ? "" : "none";
+
+      const snapGoalSel = document.getElementById("snapGoalId");
+      snapGoalSel.innerHTML = goals.length
+        ? goals.map(g => `<option value="${esc(g.id)}">${esc(g.title)} (${esc(g.status || "Active")})</option>`).join("")
+        : `<option value="">No personal goals found</option>`;
+
+      const cSel = document.getElementById("catSelect");
+      const prevC = cSel.value;
+      const cats = activeView === "child" ? (facets.childCategories || []) : (facets.categories || []);
+      cSel.innerHTML = `<option value="">${activeView === "child" ? "All Development Types" : "All Categories / Dev Types"}</option>` +
+        cats.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
+      cSel.value = prevC;
+    }
+
+    function renderTimeline(entries) {
+      const root = document.getElementById("timelineRoot");
+      if (!entries.length) {
+        root.innerHTML = `
+          <div class="empty-state">
+            <div style="font-size:15px; font-weight:600; margin-bottom:6px; color:var(--text);">No matching history entries yet</div>
+            <div>Changes to your goals, child schedule/milestones, meals, sync, and conflicts are logged automatically with exact timestamps—or click <strong>+ Save Snapshot</strong> to capture a reference point right now.</div>
+          </div>
+        `;
+        return;
+      }
+
+      const groups = new Map();
+      entries.forEach(e => {
+        const dKey = String(e.timestamp || "").slice(0, 10) || "Undated";
+        if (!groups.has(dKey)) groups.set(dKey, []);
+        groups.get(dKey).push(e);
+      });
+
+      const depName = household?.dependents?.[0]?.displayName || "Child";
+      const areaLabelMap = {
+        child: depName,
+        goals: "Goals",
+        meals: "Meals",
+        sync: "Weekly Sync",
+        conflicts: "Conflicts",
+        metrics: "Metrics",
+        family: "Family"
+      };
+
+      let html = "";
+      groups.forEach((items, dKey) => {
+        html += `<section class="date-group">`;
+        html += `<div class="date-heading"><span>${esc(formatDateHeading(dKey))}</span><span class="badge mono">${esc(dKey)} · ${items.length}</span></div>`;
+        html += `<div class="timeline-list">`;
+        items.forEach(e => {
+          const isSnap = Boolean(e.snapshot) || e.source === "snapshot";
+          const scopeBadge = e.scope === "personal"
+            ? `<span class="badge yellow">Private</span>`
+            : `<span class="badge green">Shared</span>`;
+          const areaLbl = areaLabelMap[e.area] || e.area || "Family";
+          const detailsHtml = Array.isArray(e.details) && e.details.length
+            ? `<ul class="entry-details">${e.details.map(d => `<li>${esc(d)}</li>`).join("")}</ul>`
+            : "";
+
+          html += `
+            <article class="entry-card area-${esc(e.area || "family")} ${isSnap ? "is-snapshot" : ""}">
+              <div class="entry-top">
+                <div class="entry-badges">
+                  ${actorBadge(e.actor)}
+                  ${scopeBadge}
+                  <span class="badge accent">${esc(areaLbl)}</span>
+                  ${e.category ? `<span class="badge">${esc(e.category)}</span>` : ""}
+                  ${isSnap ? `<span class="badge purple">Snapshot</span>` : ""}
+                </div>
+                <div class="entry-time" title="${esc(e.timestamp || "")}">
+                  <strong>${esc(formatTime(e.timestamp))}</strong>
+                  <span>${esc(formatExactIso(e.timestamp))}</span>
+                </div>
+              </div>
+              <div class="entry-summary">${esc(e.summary)}</div>
+              ${e.subjectTitle && !String(e.summary || "").includes(e.subjectTitle) ? `<div class="entry-subject">Subject: ${esc(e.subjectTitle)}</div>` : ""}
+              ${detailsHtml}
+              ${renderSnapshotBox(e)}
+            </article>
+          `;
+        });
+        html += `</div></section>`;
+      });
+      root.innerHTML = html;
+    }
+
+    function buildMarkdownExport() {
+      const entries = lastResponse.entries || [];
+      const lines = [
+        `# Life OS — Historical Audit Log`,
+        `Exported: ${new Date().toLocaleString()}`,
+        `Entries: ${entries.length}`,
+        ``
+      ];
+      entries.forEach(e => {
+        const actor = memberMap[e.actor]?.displayName || e.actor || "Family";
+        lines.push(`- **${formatExactIso(e.timestamp)}** [${e.scope === "personal" ? "Private" : "Shared"} · ${e.area} · ${e.category || "General"} · ${actor}] — ${e.summary}`);
+        (e.details || []).forEach(d => lines.push(`  - ${d}`));
+      });
+      return lines.join("\n") + "\n";
+    }
+
+    // Quick view pills
+    document.querySelectorAll("#quickPills .view-pill").forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll("#quickPills .view-pill").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        activeView = btn.dataset.view;
+        document.getElementById("catSelect").value = "";
+        loadHistory();
+      };
+    });
+
+    let searchTimer = null;
+    document.getElementById("searchInput").oninput = () => {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => loadHistory(), 220);
+    };
+    ["goalSelect", "catSelect", "fromDate", "toDate"].forEach(id => {
+      document.getElementById(id).onchange = () => loadHistory();
+    });
+    document.getElementById("btnClearFilters").onclick = () => {
+      document.getElementById("searchInput").value = "";
+      document.getElementById("goalSelect").value = "";
+      document.getElementById("catSelect").value = "";
+      document.getElementById("fromDate").value = "";
+      document.getElementById("toDate").value = "";
+      loadHistory();
+    };
+
+    document.getElementById("btnReload").onclick = () => loadHistory(true);
+
+    document.getElementById("btnExportMd").onclick = async () => {
+      const md = buildMarkdownExport();
+      try {
+        await navigator.clipboard.writeText(md);
+        showToast("Readable Markdown audit log copied");
+      } catch {
+        const blob = new Blob([md], { type: "text/markdown" });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = `life-os-history-${new Date().toISOString().slice(0, 10)}.md`;
+        a.click();
+        showToast("Downloaded Markdown audit log");
+      }
+    };
+
+    // Snapshot modal
+    const snapModal = document.getElementById("snapshotModal");
+    document.getElementById("btnOpenSnapshot").onclick = () => {
+      const isMember = Boolean(lastResponse.isMember);
+      const kindSel = document.getElementById("snapKind");
+      kindSel.querySelector('option[value="goal"]').disabled = !isMember;
+      if (!isMember) kindSel.value = "child";
+      document.getElementById("snapGoalField").style.display = kindSel.value === "goal" ? "" : "none";
+      document.getElementById("snapLabel").value = "";
+      document.getElementById("snapNote").value = "";
+      snapModal.classList.add("open");
+    };
+    document.getElementById("snapKind").onchange = (e) => {
+      document.getElementById("snapGoalField").style.display = e.target.value === "goal" ? "" : "none";
+    };
+    document.getElementById("btnCancelSnap").onclick = () => snapModal.classList.remove("open");
+    document.getElementById("btnSaveSnap").onclick = async () => {
+      const kind = document.getElementById("snapKind").value;
+      const payload = {
+        kind,
+        goalId: kind === "goal" ? document.getElementById("snapGoalId").value : "",
+        label: document.getElementById("snapLabel").value.trim(),
+        note: document.getElementById("snapNote").value.trim()
+      };
+      const res = await fetch("/api/history/snapshot", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      const out = await res.json();
+      if (!res.ok) {
+        showToast(out.error || "Snapshot failed");
+        return;
+      }
+      snapModal.classList.remove("open");
+      showToast("Snapshot saved to audit log");
+      loadHistory();
+    };
+
+    // Manual note modal
+    const noteModal = document.getElementById("noteModal");
+    document.getElementById("btnOpenNote").onclick = () => {
+      const isMember = Boolean(lastResponse.isMember);
+      const scopeSel = document.getElementById("noteScope");
+      scopeSel.querySelector('option[value="personal"]').disabled = !isMember;
+      if (!isMember) scopeSel.value = "shared";
+      document.getElementById("noteCategory").value = "";
+      document.getElementById("noteSummary").value = "";
+      document.getElementById("noteDetails").value = "";
+      noteModal.classList.add("open");
+      document.getElementById("noteSummary").focus();
+    };
+    document.getElementById("btnCancelNote").onclick = () => noteModal.classList.remove("open");
+    document.getElementById("btnSaveNote").onclick = async () => {
+      const summary = document.getElementById("noteSummary").value.trim();
+      if (!summary) { showToast("Enter a headline/summary"); return; }
+      const payload = {
+        scope: document.getElementById("noteScope").value,
+        area: document.getElementById("noteArea").value,
+        category: document.getElementById("noteCategory").value.trim() || "Note",
+        summary,
+        note: document.getElementById("noteDetails").value.trim()
+      };
+      const res = await fetch("/api/history/note", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      const out = await res.json();
+      if (!res.ok) {
+        showToast(out.error || "Could not save note");
+        return;
+      }
+      noteModal.classList.remove("open");
+      showToast("Historical note saved");
+      loadHistory();
+    };
+
+    loadHistory();
+  </script>
+  <script src="lifeos-session.js"></script>
+</body>
+</html>

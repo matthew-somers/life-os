@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Family Life OS — Weekly Meals &amp; Groceries</title>
+  <link rel="icon" type="image/png" href="reminder.png" />
+  <style>
+    :root {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface-2: #1f2630;
+      --border: #2d3540;
+      --border-hover: #445060;
+      --text: #e6edf3;
+      --text-muted: #8b949e;
+      --accent: #58a6ff;
+      --accent-soft: rgba(88, 166, 255, 0.14);
+      --green: #3fb950;
+      --green-soft: rgba(63, 185, 80, 0.14);
+      --yellow: #d29922;
+      --yellow-soft: rgba(210, 153, 34, 0.15);
+      --red: #f85149;
+      --red-soft: rgba(248, 81, 73, 0.14);
+      --purple: #a371f7;
+      --purple-soft: rgba(163, 113, 247, 0.15);
+      --gray-soft: rgba(139, 148, 158, 0.16);
+      --radius: 10px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body.light {
+      --bg: #f6f8fa;
+      --surface: #ffffff;
+      --surface-2: #f0f3f6;
+      --border: #d0d7de;
+      --border-hover: #afb8c1;
+      --text: #1f2328;
+      --text-muted: #57606a;
+      --accent: #0969da;
+      --accent-soft: rgba(9, 105, 218, 0.1);
+      --green: #1a7f37;
+      --green-soft: rgba(26, 127, 55, 0.1);
+      --yellow: #9a6700;
+      --yellow-soft: rgba(154, 103, 0, 0.12);
+      --red: #cf222e;
+      --red-soft: rgba(207, 34, 46, 0.1);
+      --purple: #8250df;
+      --purple-soft: rgba(130, 80, 223, 0.12);
+      --gray-soft: rgba(87, 96, 106, 0.12);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg); color: var(--text); font-family: var(--sans);
+      font-size: 14px; line-height: 1.45; min-height: 100vh; padding: 20px;
+    }
+    .container { max-width: 1360px; margin: 0 auto; }
+
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--border); margin-bottom: 16px;
+    }
+    .title-group h1 { font-size: 20px; font-weight: 650; letter-spacing: -0.02em; }
+    .subtitle-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 3px; font-size: 12px; color: var(--text-muted); }
+    .sync-pill {
+      display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px;
+      border-radius: 99px; font-size: 11px; font-weight: 600; font-family: var(--mono);
+    }
+    .sync-pill.synced { background: var(--green-soft); color: var(--green); }
+    .sync-pill.local { background: var(--yellow-soft); color: var(--yellow); }
+
+    .header-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .reminder-thumb {
+      width: 52px; height: 52px; border-radius: 10px; object-fit: cover; object-position: center 35%;
+      border: 2px solid var(--accent); flex-shrink: 0;
+    }
+
+    button, select, input, textarea {
+      font-family: inherit; font-size: 13px; color: var(--text);
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 6px; padding: 6px 10px; outline: none;
+    }
+    button { cursor: pointer; font-weight: 500; }
+    button:hover, select:hover, input:focus, textarea:focus { border-color: var(--border-hover); }
+    button.primary { background: var(--accent); color: #fff; border-color: transparent; }
+    button.small { padding: 3px 8px; font-size: 12px; }
+    button.danger { color: var(--red); }
+
+    .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+    .tab-btn {
+      background: transparent; border: 1px solid transparent; color: var(--text-muted);
+      padding: 7px 14px; border-radius: 7px; font-weight: 600; text-decoration: none;
+      display: inline-flex; align-items: center; gap: 5px; font-size: 13px;
+    }
+    .tab-btn:hover { color: var(--text); border-color: var(--border); }
+    .tab-btn.active { background: var(--surface); border-color: var(--border); color: var(--text); }
+
+    .panel {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 16px; margin-bottom: 16px;
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .panel.green-top { border-top: 3px solid var(--green); }
+    .panel.accent-top { border-top: 3px solid var(--accent); }
+    .panel.yellow-top { border-top: 3px solid var(--yellow); }
+    .panel h2 { font-size: 15px; font-weight: 650; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+
+    .rules-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+    .rule-box {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+      padding: 10px 12px; font-size: 12.5px; color: var(--text-muted);
+    }
+    .rule-box strong { display: block; color: var(--text); font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 3px; }
+
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; min-width: 780px; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); background: var(--surface-2); }
+    tr:last-child td { border-bottom: none; }
+    tr.today-row { background: var(--accent-soft); }
+
+    .meal-cell { cursor: pointer; border-radius: 6px; padding: 4px; transition: background 0.12s; }
+    .meal-cell:hover { background: var(--surface-2); }
+    .meal-plan { font-weight: 600; font-size: 13px; }
+    .meal-recipe { font-size: 12px; color: var(--accent); margin-top: 2px; }
+    .meal-meta { font-size: 11.5px; color: var(--text-muted); margin-top: 3px; }
+
+    .badge {
+      font-size: 11px; padding: 2px 8px; border-radius: 99px; font-weight: 600;
+      background: var(--gray-soft); color: var(--text-muted); white-space: nowrap;
+    }
+    .badge.green { background: var(--green-soft); color: var(--green); }
+    .badge.accent { background: var(--accent-soft); color: var(--accent); }
+    .badge.yellow { background: var(--yellow-soft); color: var(--yellow); }
+    .badge.mono { font-family: var(--mono); }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
+    @media (max-width: 900px) { .grid-2 { grid-template-columns: 1fr; } }
+
+    .recipe-card {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+      padding: 12px; display: flex; flex-direction: column; gap: 6px;
+    }
+    .recipe-card.active-batch { border-color: var(--green); }
+    .recipe-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+    .recipe-name { font-weight: 650; font-size: 14px; }
+    .recipe-notes { font-size: 12.5px; color: var(--text-muted); }
+
+    .store-group { margin-bottom: 10px; }
+    .store-title { font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); font-weight: 700; margin-bottom: 6px; }
+    .grocery-list { list-style: none; display: flex; flex-direction: column; gap: 6px; }
+    .grocery-item {
+      display: flex; align-items: center; gap: 9px; padding: 8px 10px;
+      background: var(--bg); border: 1px solid var(--border); border-radius: 7px; font-size: 13px;
+    }
+    .grocery-item.checked { opacity: 0.55; }
+    .grocery-item.checked .g-text { text-decoration: line-through; color: var(--text-muted); }
+    .grocery-item input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--green); cursor: pointer; flex-shrink: 0; }
+
+    .form-row { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+    .form-row input, .form-row select { flex: 1; min-width: 120px; }
+
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.65);
+      display: none; align-items: center; justify-content: center; padding: 16px; z-index: 100;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 18px; width: 100%; max-width: 480px; display: flex; flex-direction: column; gap: 12px;
+    }
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    .field label { font-size: 12px; color: var(--text-muted); font-weight: 600; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+    .toast {
+      position: fixed; bottom: 18px; right: 18px; background: var(--surface-2); border: 1px solid var(--accent);
+      color: var(--text); padding: 8px 14px; border-radius: 8px; font-size: 12px; font-weight: 600;
+      opacity: 0; pointer-events: none; transition: opacity 0.2s; z-index: 200;
+    }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="title-group">
+        <h1>Weekly Meals, Batch Rotation &amp; Groceries</h1>
+        <div class="subtitle-row">
+          <span class="sync-pill local" id="syncPill">○ Connecting...</span>
+          <span id="updatedAtText">Shared file: meals.json</span>
+        </div>
+      </div>
+      <div class="header-actions">
+        <label style="font-size:12px; color:var(--text-muted); display:flex; align-items:center; gap:6px;">
+          Week of <input type="date" id="weekOfInput" style="padding:4px 8px;" />
+        </label>
+        <button id="btnReload">Reload Disk</button>
+        <button id="btnTheme">Light / Dark</button>
+        <a href="reminder.png" target="_blank"><img src="reminder.png" alt="Reminder" class="reminder-thumb" /></a>
+      </div>
+    </header>
+
+    <nav class="tabs" data-lifeos-nav="shared">
+      <a href="family.html" class="tab-btn">Family Today</a>
+      <a href="child.html" class="tab-btn">Child Schedule</a>
+      <a href="meals.html" class="tab-btn active">Weekly Meals</a>
+      <a href="sync.html" class="tab-btn">Weekly Sync</a>
+      <a href="conflicts.html" class="tab-btn">Conflicts</a>
+    </nav>
+
+    <!-- Household Baseline Rules -->
+    <section class="panel">
+      <h2>Weekly Meal Baseline Rules</h2>
+      <div class="rules-grid" id="rulesGrid"></div>
+    </section>
+
+    <!-- 7-Day Meal Matrix -->
+    <section class="panel green-top">
+      <h2>
+        7-Day Meal Plan
+        <span style="font-size:12px; font-weight:400; color:var(--text-muted);">Click any meal cell to edit</span>
+      </h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:120px;">Day</th>
+              <th>Breakfast</th>
+              <th>Lunch</th>
+              <th>Dinner</th>
+            </tr>
+          </thead>
+          <tbody id="mealTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <div class="grid-2">
+      <!-- Batch Recipe Rotation -->
+      <section class="panel accent-top">
+        <h2>Monday Batch Recipe Rotation</h2>
+        <div style="display:flex; flex-direction:column; gap:10px;" id="recipesWrap"></div>
+        <div class="form-row">
+          <input type="text" id="newRecName" placeholder="Recipe name" style="flex:2;" />
+          <input type="number" id="newRecServ" placeholder="Servings" style="max-width:95px;" value="5" />
+          <input type="number" id="newRecProt" placeholder="Protein g" style="max-width:95px;" value="45" />
+        </div>
+        <div class="form-row" style="border-top:none; padding-top:0;">
+          <input type="text" id="newRecNotes" placeholder="Prep notes / toddler adaptation..." style="flex:3;" />
+          <button class="primary small" id="btnAddRecipe">+ Add Recipe</button>
+        </div>
+      </section>
+
+      <!-- Grocery List -->
+      <section class="panel yellow-top" id="groceries">
+        <h2>
+          Grocery List <span class="badge yellow" id="groceryStats">0 / 0</span>
+          <div style="display:flex; gap:6px;">
+            <button class="small" id="btnUncheckAll">Uncheck All</button>
+            <button class="small danger" id="btnClearChecked">Clear Checked</button>
+          </div>
+        </h2>
+        <div id="groceryWrap"></div>
+        <div class="form-row">
+          <select id="newGStore" style="max-width:130px;">
+            <option value="Costco">Costco</option>
+            <option value="Grocery">Grocery</option>
+            <option value="Other">Other</option>
+          </select>
+          <input type="text" id="newGItem" placeholder="Add grocery item..." style="flex:3;" />
+          <button class="primary small" id="btnAddGrocery">+ Add</button>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- Edit Meal Slot Modal -->
+  <div class="modal-backdrop" id="mealModal">
+    <div class="modal">
+      <h3 id="modalTitle">Edit Meal</h3>
+      <div class="field">
+        <label>Plan</label>
+        <input type="text" id="mPlan" />
+      </div>
+      <div class="field">
+        <label>Recipe (optional)</label>
+        <input type="text" id="mRecipe" />
+      </div>
+      <div class="field">
+        <label>Owner</label>
+        <input type="text" id="mOwner" />
+      </div>
+      <div class="field">
+        <label>Child Meal / Adaptation</label>
+        <input type="text" id="mChild" />
+      </div>
+      <div class="modal-actions">
+        <button id="btnCancelModal">Cancel</button>
+        <button class="primary" id="btnSaveModal">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const TODAY_NAME = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][new Date().getDay()];
+    let data = { version: 1, weekOf: "", rules: {}, days: [], mondayBatchRotation: [], groceryList: [] };
+    let editTarget = null;
+
+    function esc(s) {
+      return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.remove("show"), 2000);
+    }
+
+    function applyTheme() {
+      document.body.classList.toggle("light", (localStorage.getItem("lifeos_theme") || "dark") === "light");
+    }
+    document.getElementById("btnTheme").addEventListener("click", () => {
+      const next = document.body.classList.contains("light") ? "dark" : "light";
+      localStorage.setItem("lifeos_theme", next);
+      applyTheme();
+    });
+
+    let childMealsField = "child";
+    let childLabel = "Child";
+    fetch("/api/household", { cache: "no-store" })
+      .then(r => r.ok ? r.json() : null)
+      .then(hh => {
+        const dep = hh?.dependents?.[0];
+        if (dep?.mealsField) childMealsField = dep.mealsField;
+        if (dep?.displayName) childLabel = dep.displayName;
+        if (data && data.days) render();
+      })
+      .catch(() => {});
+
+    async function loadData(notify = false) {
+      const pill = document.getElementById("syncPill");
+      try {
+        const res = await fetch("/api/shared/meals", { cache: "no-store" });
+        if (!res.ok) throw new Error("Failed");
+        data = await res.json();
+        pill.className = "sync-pill synced";
+        pill.textContent = "● Synced to Disk";
+        render();
+        if (notify) showToast("Reloaded from disk");
+      } catch {
+        pill.className = "sync-pill local";
+        pill.textContent = "○ Server Offline";
+      }
+    }
+
+    async function saveData(msg = "Saved to disk") {
+      try {
+        const res = await fetch("/api/shared/meals", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(data)
+        });
+        if (!res.ok) throw new Error("Failed");
+        const out = await res.json();
+        data.updatedAt = out.updatedAt;
+        document.getElementById("updatedAtText").textContent = `Updated: ${out.updatedAt}`;
+        document.getElementById("syncPill").className = "sync-pill synced";
+        document.getElementById("syncPill").textContent = "● Synced to Disk";
+        showToast(msg);
+      } catch {
+        showToast("Save failed");
+      }
+    }
+
+    function render() {
+      document.getElementById("updatedAtText").textContent = data.updatedAt ? `Updated: ${data.updatedAt}` : "Shared file: meals.json";
+      document.getElementById("weekOfInput").value = data.weekOf || "";
+
+      // Rules
+      const rules = data.rules || {};
+      const ruleLabels = { breakfast: "Breakfast", batchCook: "Monday Batch Cook", friday: "Friday", salads: "Salads" };
+      document.getElementById("rulesGrid").innerHTML = Object.entries(rules).map(([k, v]) => `
+        <div class="rule-box">
+          <strong>${esc(ruleLabels[k] || k)}</strong>
+          ${esc(v)}
+        </div>
+      `).join("");
+
+      // 7-Day Table
+      const days = data.days || [];
+      const tbody = document.getElementById("mealTableBody");
+      tbody.innerHTML = days.map((d, dIdx) => {
+        const isToday = d.day === TODAY_NAME;
+        const renderCell = (slot) => {
+          const obj = d[slot] || {};
+          return `
+            <div class="meal-cell" data-d="${dIdx}" data-slot="${slot}">
+              <div class="meal-plan">${esc(obj.plan || "—")}</div>
+              ${obj.recipe ? `<div class="meal-recipe">${esc(obj.recipe)}</div>` : ""}
+              <div class="meal-meta">${esc(obj.owner || "")}${(obj[childMealsField] || obj.child) ? ` · ${esc(childLabel)}: ${esc(obj[childMealsField] || obj.child)}` : ""}</div>
+            </div>
+          `;
+        };
+        return `
+          <tr class="${isToday ? "today-row" : ""}">
+            <td>
+              <strong>${esc(d.day)}</strong>
+              ${isToday ? `<div><span class="badge green">Today</span></div>` : ""}
+            </td>
+            <td>${renderCell("breakfast")}</td>
+            <td>${renderCell("lunch")}</td>
+            <td>${renderCell("dinner")}</td>
+          </tr>
+        `;
+      }).join("");
+
+      tbody.querySelectorAll(".meal-cell").forEach(cell => {
+        cell.addEventListener("click", () => openEditModal(Number(cell.dataset.d), cell.dataset.slot));
+      });
+
+      // Batch Rotation
+      const monDay = days.find(d => d.day === "Monday");
+      const activeMonRecipe = monDay && monDay.dinner ? monDay.dinner.recipe : "";
+      const recipes = data.mondayBatchRotation || [];
+      const recWrap = document.getElementById("recipesWrap");
+      recWrap.innerHTML = recipes.map((r, i) => {
+        const isActive = r.name === activeMonRecipe;
+        return `
+          <div class="recipe-card ${isActive ? "active-batch" : ""}">
+            <div class="recipe-head">
+              <div>
+                <div class="recipe-name">${esc(r.name)}</div>
+                <div style="display:flex; gap:6px; margin-top:4px; flex-wrap:wrap;">
+                  <span class="badge mono">${esc(r.servings || 4)} servings</span>
+                  ${r.proteinPerServingG ? `<span class="badge green mono">${esc(r.proteinPerServingG)}g protein</span>` : ""}
+                  ${isActive ? `<span class="badge accent">Active Monday Dinner</span>` : ""}
+                </div>
+              </div>
+              <div style="display:flex; gap:6px;">
+                ${!isActive ? `<button class="small primary" data-set-mon="${i}">Set Mon</button>` : ""}
+                <button class="small danger" data-rec-del="${i}">✕</button>
+              </div>
+            </div>
+            ${r.notes ? `<div class="recipe-notes">${esc(r.notes)}</div>` : ""}
+          </div>
+        `;
+      }).join("");
+
+      recWrap.querySelectorAll("[data-set-mon]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const rec = data.mondayBatchRotation[Number(btn.dataset.setMon)];
+          const mon = (data.days || []).find(d => d.day === "Monday");
+          if (mon && mon.dinner && rec) {
+            mon.dinner.recipe = rec.name;
+            render();
+            saveData("Monday batch recipe updated");
+          }
+        });
+      });
+      recWrap.querySelectorAll("[data-rec-del]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          data.mondayBatchRotation.splice(Number(btn.dataset.recDel), 1);
+          render();
+          saveData("Recipe removed");
+        });
+      });
+
+      // Grocery List grouped by store
+      const groceries = data.groceryList || [];
+      const checkedCount = groceries.filter(g => g.checked).length;
+      document.getElementById("groceryStats").textContent = `${checkedCount} / ${groceries.length} done`;
+
+      const groups = {};
+      groceries.forEach((g, idx) => {
+        const st = g.store || "Other";
+        (groups[st] = groups[st] || []).push({ ...g, _idx: idx });
+      });
+
+      const gWrap = document.getElementById("groceryWrap");
+      const storeKeys = Object.keys(groups);
+      if (!storeKeys.length) {
+        gWrap.innerHTML = `<div style="color:var(--text-muted); font-style:italic; font-size:12.5px;">Grocery list is empty.</div>`;
+      } else {
+        gWrap.innerHTML = storeKeys.map(store => `
+          <div class="store-group">
+            <div class="store-title">${esc(store)}</div>
+            <ul class="grocery-list">
+              ${groups[store].map(g => `
+                <li class="grocery-item ${g.checked ? "checked" : ""}">
+                  <input type="checkbox" ${g.checked ? "checked" : ""} data-g-chk="${g._idx}" />
+                  <span class="g-text" style="flex:1;">${esc(g.item)}</span>
+                  <button class="small danger" data-g-del="${g._idx}">✕</button>
+                </li>
+              `).join("")}
+            </ul>
+          </div>
+        `).join("");
+
+        gWrap.querySelectorAll("[data-g-chk]").forEach(cb => {
+          cb.addEventListener("change", () => {
+            data.groceryList[Number(cb.dataset.gChk)].checked = cb.checked;
+            render();
+            saveData();
+          });
+        });
+        gWrap.querySelectorAll("[data-g-del]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            data.groceryList.splice(Number(btn.dataset.gDel), 1);
+            render();
+            saveData("Item removed");
+          });
+        });
+      }
+    }
+
+    function openEditModal(dIdx, slot) {
+      editTarget = { dIdx, slot };
+      const dayObj = data.days[dIdx];
+      const meal = dayObj[slot] || {};
+      document.getElementById("modalTitle").textContent = `Edit ${dayObj.day} — ${slot.charAt(0).toUpperCase() + slot.slice(1)}`;
+      document.getElementById("mPlan").value = meal.plan || "";
+      document.getElementById("mRecipe").value = meal.recipe || "";
+      document.getElementById("mOwner").value = meal.owner || "";
+      document.getElementById("mChild").value = meal[childMealsField] || meal.child || "";
+      document.getElementById("mealModal").classList.add("open");
+    }
+
+    document.getElementById("btnCancelModal").addEventListener("click", () => {
+      document.getElementById("mealModal").classList.remove("open");
+    });
+
+    document.getElementById("btnSaveModal").addEventListener("click", () => {
+      if (!editTarget) return;
+      const { dIdx, slot } = editTarget;
+      const updated = {
+        plan: document.getElementById("mPlan").value.trim(),
+        owner: document.getElementById("mOwner").value.trim()
+      };
+      updated[childMealsField] = document.getElementById("mChild").value.trim();
+      const recipe = document.getElementById("mRecipe").value.trim();
+      if (recipe) updated.recipe = recipe;
+      data.days[dIdx][slot] = updated;
+      document.getElementById("mealModal").classList.remove("open");
+      render();
+      saveData("Meal updated");
+    });
+
+    document.getElementById("weekOfInput").addEventListener("change", e => {
+      data.weekOf = e.target.value;
+      saveData("Week updated");
+    });
+
+    document.getElementById("btnAddRecipe").addEventListener("click", () => {
+      const name = document.getElementById("newRecName").value.trim();
+      if (!name) return;
+      data.mondayBatchRotation = data.mondayBatchRotation || [];
+      data.mondayBatchRotation.push({
+        id: `rec-${Date.now()}`,
+        name,
+        servings: Number(document.getElementById("newRecServ").value) || 4,
+        proteinPerServingG: Number(document.getElementById("newRecProt").value) || null,
+        notes: document.getElementById("newRecNotes").value.trim()
+      });
+      document.getElementById("newRecName").value = "";
+      document.getElementById("newRecNotes").value = "";
+      render();
+      saveData("Recipe added");
+    });
+
+    document.getElementById("btnAddGrocery").addEventListener("click", () => {
+      const item = document.getElementById("newGItem").value.trim();
+      if (!item) return;
+      data.groceryList = data.groceryList || [];
+      data.groceryList.push({
+        id: `gr-${Date.now()}`,
+        store: document.getElementById("newGStore").value,
+        item,
+        checked: false
+      });
+      document.getElementById("newGItem").value = "";
+      render();
+      saveData("Grocery item added");
+    });
+
+    document.getElementById("newGItem").addEventListener("keydown", e => {
+      if (e.key === "Enter") document.getElementById("btnAddGrocery").click();
+    });
+
+    document.getElementById("btnUncheckAll").addEventListener("click", () => {
+      (data.groceryList || []).forEach(g => (g.checked = false));
+      render();
+      saveData("All items unchecked");
+    });
+
+    document.getElementById("btnClearChecked").addEventListener("click", () => {
+      data.groceryList = (data.groceryList || []).filter(g => !g.checked);
+      render();
+      saveData("Cleared checked items");
+    });
+
+    document.getElementById("btnReload").addEventListener("click", () => loadData(true));
+
+    applyTheme();
+    loadData();
+  </script>
+  <script src="lifeos-session.js"></script>
+</body>
+</html>

@@ -1,0 +1,1352 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Life OS — Personal Dashboard</title>
+  <link rel="icon" type="image/png" href="reminder.png" />
+  <style>
+    :root {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface-2: #1f2630;
+      --border: #2d3540;
+      --border-hover: #445060;
+      --text: #e6edf3;
+      --text-muted: #8b949e;
+      --accent: #58a6ff;
+      --accent-soft: rgba(88, 166, 255, 0.14);
+      --green: #3fb950;
+      --green-soft: rgba(63, 185, 80, 0.14);
+      --yellow: #d29922;
+      --yellow-soft: rgba(210, 153, 34, 0.15);
+      --red: #f85149;
+      --red-soft: rgba(248, 81, 73, 0.14);
+      --purple: #a371f7;
+      --purple-soft: rgba(163, 113, 247, 0.15);
+      --gray-soft: rgba(139, 148, 158, 0.16);
+      --radius: 10px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body.light {
+      --bg: #f6f8fa;
+      --surface: #ffffff;
+      --surface-2: #f0f3f6;
+      --border: #d0d7de;
+      --border-hover: #afb8c1;
+      --text: #1f2328;
+      --text-muted: #57606a;
+      --accent: #0969da;
+      --accent-soft: rgba(9, 105, 218, 0.1);
+      --green: #1a7f37;
+      --green-soft: rgba(26, 127, 55, 0.1);
+      --yellow: #9a6700;
+      --yellow-soft: rgba(154, 103, 0, 0.12);
+      --red: #cf222e;
+      --red-soft: rgba(207, 34, 46, 0.1);
+      --purple: #8250df;
+      --purple-soft: rgba(130, 80, 223, 0.12);
+      --gray-soft: rgba(87, 96, 106, 0.12);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      max-width: 100vw;
+      overflow-x: hidden;
+    }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 14px;
+      line-height: 1.45;
+      min-height: 100vh;
+      padding: 20px;
+    }
+
+    .container { max-width: 1360px; margin: 0 auto; }
+
+    /* Header */
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 18px;
+    }
+    .title-group h1 { font-size: 20px; font-weight: 650; letter-spacing: -0.02em; }
+    .subtitle-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      margin-top: 3px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+    .sync-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: 99px;
+      font-size: 11px;
+      font-weight: 600;
+      font-family: var(--mono);
+    }
+    .sync-pill.synced { background: var(--green-soft); color: var(--green); }
+    .sync-pill.local { background: var(--yellow-soft); color: var(--yellow); }
+
+    .header-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .reminder-thumb {
+      width: 56px;
+      height: 56px;
+      border-radius: 10px;
+      object-fit: cover;
+      object-position: center 35%;
+      border: 2px solid var(--accent);
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: transform 0.15s;
+    }
+    .reminder-thumb:hover { transform: scale(1.06); }
+
+    button, select, input, textarea {
+      font-family: inherit;
+      font-size: 13px;
+      color: var(--text);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 10px;
+      outline: none;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    button { cursor: pointer; font-weight: 500; }
+    button:hover, select:hover, input:focus, textarea:focus { border-color: var(--border-hover); }
+    button.primary { background: var(--accent); color: #ffffff; border-color: transparent; }
+    button.primary:hover { opacity: 0.9; }
+    button.danger { color: var(--red); }
+    button.small { padding: 3px 8px; font-size: 12px; }
+
+    /* Tabs */
+    .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 18px; }
+    .tab-btn {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--text-muted);
+      padding: 7px 14px;
+      border-radius: 7px;
+      font-weight: 600;
+    }
+    .tab-btn.active { background: var(--surface); border-color: var(--border); color: var(--text); }
+
+    /* KPI Strip */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    @media (min-width: 760px) {
+      .kpi-card.wide { grid-column: span 2; }
+    }
+    .kpi-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .kpi-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      font-weight: 600;
+    }
+    .kpi-value {
+      font-family: var(--mono);
+      font-size: 22px;
+      font-weight: 700;
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+    }
+    .kpi-sub { font-size: 12px; color: var(--text-muted); font-family: var(--sans); font-weight: 400; }
+    .kpi-controls { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+
+    .progress-bar {
+      width: 100%;
+      height: 6px;
+      background: var(--surface-2);
+      border-radius: 99px;
+      overflow: hidden;
+    }
+    .progress-fill { height: 100%; background: var(--accent); border-radius: 99px; transition: width 0.2s ease; }
+    .progress-fill.green { background: var(--green); }
+    .progress-fill.yellow { background: var(--yellow); }
+    .progress-fill.red { background: var(--red); }
+
+    .habit-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+    .habit-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 8px;
+      font-size: 12px;
+      border-radius: 6px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      cursor: pointer;
+      user-select: none;
+    }
+    .habit-pill.checked {
+      background: var(--green-soft);
+      border-color: var(--green);
+      color: var(--green);
+      font-weight: 600;
+    }
+
+    /* Upcoming Coach Milestones Panel */
+    .upcoming-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-top: 3px solid var(--accent);
+      border-radius: var(--radius);
+      padding: 16px;
+      margin-bottom: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .upcoming-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+    .upcoming-title-wrap h2 {
+      font-size: 16px;
+      font-weight: 650;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .upcoming-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+    .seg-btn {
+      font-size: 12px;
+      padding: 4px 10px;
+      background: var(--surface-2);
+      color: var(--text-muted);
+    }
+    .seg-btn.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .upcoming-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .upcoming-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 8px 10px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      transition: border-color 0.15s, opacity 0.15s;
+    }
+    .upcoming-item:hover { border-color: var(--border-hover); }
+    .upcoming-item.done { opacity: 0.62; }
+    .upcoming-item input[type="checkbox"] {
+      margin-top: 3px;
+      width: 16px;
+      height: 16px;
+      cursor: pointer;
+      accent-color: var(--green);
+      flex-shrink: 0;
+    }
+    .upcoming-body {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .upcoming-text { font-size: 13.5px; }
+    .upcoming-item.done .upcoming-text { text-decoration: line-through; color: var(--text-muted); }
+    .upcoming-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+    .add-upcoming-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding-top: 4px;
+      border-top: 1px solid var(--border);
+    }
+
+    /* Filter Bar */
+    .filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+      padding: 10px 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+    }
+    .filter-group { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .status-summary { display: flex; flex-wrap: wrap; gap: 8px; font-size: 12px; font-family: var(--mono); }
+
+    /* Goal Cards Grid */
+    .goals-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+      gap: 14px;
+    }
+    @media (max-width: 720px) {
+      body { padding: 12px; }
+      header { gap: 10px; padding-bottom: 12px; }
+      .title-group h1 { font-size: 18px; }
+      .reminder-thumb { width: 44px; height: 44px; }
+      .header-actions { width: 100%; justify-content: flex-start; gap: 6px; }
+      .header-actions button { padding: 5px 8px; font-size: 12px; }
+      .tabs { gap: 4px; }
+      .tab-btn { padding: 6px 10px; font-size: 12.5px; }
+      .kpi-grid, .goals-grid { grid-template-columns: 1fr; }
+      .filter-bar { padding: 10px; }
+      .filter-group { width: 100%; }
+      .filter-group select, .filter-group input { width: 100%; min-width: 0 !important; }
+      .add-upcoming-bar input, .add-upcoming-bar button { width: 100% !important; min-width: 0 !important; flex: none !important; }
+      .goal-top { flex-direction: column; align-items: stretch; }
+      .status-select { align-self: flex-start; }
+      .upcoming-panel, .goal-card, .kpi-card { padding: 12px; }
+    }
+
+    .goal-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 15px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      border-left: 3px solid var(--border);
+    }
+    .goal-card[data-status="On Track"] { border-left-color: var(--green); }
+    .goal-card[data-status="In Progress"] { border-left-color: var(--accent); }
+    .goal-card[data-status="Blocked"] { border-left-color: var(--red); }
+    .goal-card[data-status="Not Started"] { border-left-color: var(--yellow); }
+    .goal-card[data-status="Parked"] { border-left-color: var(--purple); }
+    .goal-card[data-status="Done"] { border-left-color: var(--green); opacity: 0.78; }
+
+    .goal-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+    .goal-title { font-size: 15px; font-weight: 650; line-height: 1.3; }
+    .goal-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 5px; }
+
+    .badge {
+      font-size: 11px;
+      padding: 2px 7px;
+      border-radius: 99px;
+      font-weight: 600;
+      background: var(--gray-soft);
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+    .badge.tier-1, .badge.coach { background: var(--accent-soft); color: var(--accent); }
+    .badge.tier-2, .badge.due { background: var(--yellow-soft); color: var(--yellow); font-family: var(--mono); }
+    .badge.tier-3 { background: var(--purple-soft); color: var(--purple); }
+    .badge.done-date { background: var(--green-soft); color: var(--green); font-family: var(--mono); }
+    .badge.slot { font-family: var(--mono); font-weight: 500; }
+
+    .status-select { font-size: 12px; font-weight: 600; padding: 4px 8px; border-radius: 6px; min-width: 112px; }
+    .status-select[data-val="On Track"] { color: var(--green); border-color: var(--green); background: var(--green-soft); }
+    .status-select[data-val="In Progress"] { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+    .status-select[data-val="Blocked"] { color: var(--red); border-color: var(--red); background: var(--red-soft); }
+    .status-select[data-val="Not Started"] { color: var(--yellow); border-color: var(--yellow); background: var(--yellow-soft); }
+    .status-select[data-val="Parked"] { color: var(--purple); border-color: var(--purple); background: var(--purple-soft); }
+    .status-select[data-val="Done"] { color: var(--green); border-color: var(--green); background: var(--green-soft); }
+
+    .goal-progress-row { display: flex; align-items: center; gap: 8px; font-size: 11px; font-family: var(--mono); color: var(--text-muted); }
+
+    .task-list { list-style: none; display: flex; flex-direction: column; gap: 5px; }
+    .task-item { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; }
+    .task-item input[type="checkbox"] { margin-top: 3px; width: 14px; height: 14px; cursor: pointer; accent-color: var(--green); flex-shrink: 0; }
+    .task-item.done span { text-decoration: line-through; color: var(--text-muted); }
+    .task-del {
+      margin-left: auto;
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      padding: 0 4px;
+      font-size: 13px;
+      opacity: 0.45;
+    }
+    .task-del:hover { opacity: 1; color: var(--red); }
+
+    .add-task-row { display: flex; gap: 6px; margin-top: 2px; }
+    .add-task-row input { flex: 1; padding: 4px 8px; font-size: 12px; }
+
+    .notes-box {
+      width: 100%;
+      min-height: 46px;
+      resize: vertical;
+      font-size: 12px;
+      color: var(--text-muted);
+      background: var(--bg);
+      padding: 6px 8px;
+    }
+    .notes-box:focus { color: var(--text); }
+
+    .card-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      color: var(--text-muted);
+      padding-top: 4px;
+      border-top: 1px solid var(--border);
+    }
+
+    /* Schedule Table */
+    .schedule-table-wrap {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow-x: auto;
+    }
+    table { width: 100%; border-collapse: collapse; min-width: 720px; }
+    th, td { text-align: left; padding: 11px 14px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); background: var(--surface-2); }
+    tr:last-child td { border-bottom: none; }
+    .day-cell { font-weight: 700; width: 130px; white-space: nowrap; }
+    .day-tag { display: block; font-size: 11px; font-weight: 500; color: var(--text-muted); margin-top: 2px; }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.65);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 100;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      width: 100%;
+      max-width: 460px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .modal h2 { font-size: 16px; }
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    .field label { font-size: 12px; color: var(--text-muted); font-weight: 600; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+
+    .hidden { display: none !important; }
+    .toast {
+      position: fixed;
+      bottom: 18px;
+      right: 18px;
+      background: var(--surface-2);
+      border: 1px solid var(--accent);
+      color: var(--text);
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s;
+      z-index: 200;
+    }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="title-group">
+        <h1 id="pageHeading">Life OS Dashboard</h1>
+        <div class="subtitle-row">
+          <span class="sync-pill local" id="syncPill">○ Checking disk sync...</span>
+          <span id="lastSavedText">Initializing...</span>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button class="primary" id="btnAddGoal">+ Add Goal</button>
+        <button id="btnReloadDisk" title="Pull latest coach updates from state.json">Reload Disk</button>
+        <button id="btnExport">Export JSON</button>
+        <button id="btnImport">Import JSON</button>
+        <input type="file" id="importFile" accept=".json" class="hidden" />
+        <button id="btnTheme">Light / Dark</button>
+        <button class="danger" id="btnReset">Reset Defaults</button>
+        <a href="reminder.png" target="_blank" title="Why all of this matters (click to enlarge)">
+          <img src="reminder.png" alt="Reminder" class="reminder-thumb" />
+        </a>
+      </div>
+    </header>
+
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="goals">Upcoming &amp; Goals</button>
+      <button class="tab-btn" data-tab="schedule">Weekly Schedule</button>
+      <a href="family.html" class="tab-btn" style="text-decoration:none; display:inline-flex; align-items:center;">Family Today →</a>
+      <a href="child.html" class="tab-btn" style="text-decoration:none; display:inline-flex; align-items:center;"><span data-lifeos-child>Child</span>&nbsp;→</a>
+      <a href="meals.html" class="tab-btn" style="text-decoration:none; display:inline-flex; align-items:center;">Meals →</a>
+      <a href="sync.html" class="tab-btn" style="text-decoration:none; display:inline-flex; align-items:center;">Weekly Sync →</a>
+      <a href="conflicts.html" class="tab-btn" style="text-decoration:none; display:inline-flex; align-items:center;">Conflicts →</a>
+      <a href="history.html" class="tab-btn" style="text-decoration:none; display:inline-flex; align-items:center;">History &amp; Audit →</a>
+      <a href="stats.html" class="tab-btn" style="text-decoration:none; display:inline-flex; align-items:center;">Achievements &amp; Stats →</a>
+      <a href="health.html" class="tab-btn" style="text-decoration:none; display:inline-flex; align-items:center;">Health &amp; Sync →</a>
+      <a href="housing.html" class="tab-btn" style="text-decoration:none; display:inline-flex; align-items:center;">Housing Modeler →</a>
+      <a href="care-log.html" class="tab-btn" style="text-decoration:none; display:inline-flex; align-items:center;">Care &amp; Anecdote Log →</a>
+    </div>
+
+    <!-- KPI Strip -->
+    <section class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-header">
+          <span id="weightCardLabel">Weight Target</span>
+          <span id="weightRangeLabel" style="font-family: var(--mono);">—</span>
+        </div>
+        <div class="kpi-value">
+          <span id="weightDisplay">—</span>
+          <span class="kpi-sub" id="weightDelta">lbs</span>
+        </div>
+        <div class="progress-bar"><div class="progress-fill green" id="weightBar" style="width:0%"></div></div>
+        <div class="kpi-controls">
+          <button class="small" onclick="adjustWeight(-0.5)">-0.5</button>
+          <button class="small" onclick="adjustWeight(0.5)">+0.5</button>
+          <input type="number" id="weightInput" step="0.1" style="width: 78px; padding: 3px 6px;" />
+          <button class="small" onclick="setWeightFromInput()">Set</button>
+        </div>
+      </div>
+
+      <div class="kpi-card">
+        <div class="kpi-header">
+          <span id="capCardLabel">Annual Habit Cap</span>
+          <span id="capMetaLabel" style="font-family: var(--mono);">Budget Tracker</span>
+        </div>
+        <div class="kpi-value">
+          <span id="capCount">0 / 6</span>
+          <span class="kpi-sub" id="capTargetText">Pace target</span>
+        </div>
+        <div class="progress-bar"><div class="progress-fill" id="capBar" style="width:0%"></div></div>
+        <div class="kpi-controls">
+          <button class="small" id="capAddBtn" onclick="incrementCap()">+1</button>
+          <button class="small" onclick="decrementCap()">-1</button>
+          <span class="kpi-sub" id="capLastLogged"></span>
+        </div>
+      </div>
+
+      <div class="kpi-card wide">
+        <div class="kpi-header">
+          <span>This Week’s Core Anchors</span>
+          <button class="small" onclick="resetWeeklyHabits()">Reset Week</button>
+        </div>
+        <div class="habit-pills" id="weeklyHabitsContainer"></div>
+        <div class="progress-bar"><div class="progress-fill green" id="weeklyBar" style="width:0%"></div></div>
+      </div>
+    </section>
+
+    <!-- GOALS & UPCOMING TAB -->
+    <div id="tab-goals">
+      <!-- Upcoming Coach Milestones Section -->
+      <section class="upcoming-panel">
+        <div class="upcoming-header">
+          <div class="upcoming-title-wrap">
+            <h2>
+              Upcoming Tasks &amp; Coach Milestones
+              <span class="badge coach" id="upcomingStats">0 open</span>
+            </h2>
+          </div>
+          <div class="upcoming-controls">
+            <button class="seg-btn active" data-ufilter="open">Open Only</button>
+            <button class="seg-btn" data-ufilter="all">All</button>
+            <button class="seg-btn" data-ufilter="done">Completed</button>
+          </div>
+        </div>
+        <div class="progress-bar"><div class="progress-fill green" id="upcomingBar" style="width:0%"></div></div>
+        <ul class="upcoming-list" id="upcomingList"></ul>
+        <div class="add-upcoming-bar">
+          <input type="text" id="newUpcomingText" placeholder="Add upcoming task or milestone..." style="flex: 2; min-width: 220px;" />
+          <input type="text" id="newUpcomingDue" placeholder="Due (e.g., Fri Dec 11)" style="width: 140px;" />
+          <input type="text" id="newUpcomingCat" placeholder="Category (e.g., Work)" style="width: 140px;" />
+          <button class="primary small" id="btnAddUpcoming">+ Add</button>
+        </div>
+      </section>
+
+      <div class="filter-bar">
+        <div class="filter-group">
+          <select id="filterTier">
+            <option value="ALL">All Tiers</option>
+            <option value="Tier 1">Tier 1 — Core Anchors</option>
+            <option value="Tier 2">Tier 2 — Legal / Medical / Home</option>
+            <option value="Tier 3">Tier 3 — Career / Builder / Play</option>
+          </select>
+          <select id="filterStatus">
+            <option value="ALL">All Statuses</option>
+            <option value="On Track">On Track</option>
+            <option value="In Progress">In Progress</option>
+            <option value="Not Started">Not Started</option>
+            <option value="Blocked">Blocked</option>
+            <option value="Parked">Parked</option>
+            <option value="Done">Done</option>
+          </select>
+          <input type="text" id="searchInput" placeholder="Search goals or tasks..." style="min-width: 210px;" />
+        </div>
+        <div class="status-summary" id="statusSummary"></div>
+      </div>
+
+      <div class="goals-grid" id="goalsGrid"></div>
+    </div>
+
+    <!-- WEEKLY SCHEDULE TAB -->
+    <div id="tab-schedule" class="hidden">
+      <div class="schedule-table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Day</th>
+              <th>Morning (6:00–8:30am)</th>
+              <th>Workday / Midday</th>
+              <th>Afternoon &amp; Evening</th>
+            </tr>
+          </thead>
+          <tbody id="weeklyScheduleBody">
+            <tr><td colspan="4" style="color:var(--text-muted);">Loading weekly schedule from state.json...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add Goal Modal -->
+  <div class="modal-backdrop" id="addGoalModal">
+    <div class="modal">
+      <h2>Add New Goal</h2>
+      <div class="field">
+        <label>Title</label>
+        <input type="text" id="newGoalTitle" placeholder="e.g., Launch personal website v1" />
+      </div>
+      <div style="display:flex; gap:10px;">
+        <div class="field" style="flex:1;">
+          <label>Tier</label>
+          <select id="newGoalTier">
+            <option value="Tier 1">Tier 1</option>
+            <option value="Tier 2" selected>Tier 2</option>
+            <option value="Tier 3">Tier 3</option>
+          </select>
+        </div>
+        <div class="field" style="flex:1;">
+          <label>Lane</label>
+          <input type="text" id="newGoalLane" placeholder="e.g., Home Ops" />
+        </div>
+      </div>
+      <div style="display:flex; gap:10px;">
+        <div class="field" style="flex:1;">
+          <label>Status</label>
+          <select id="newGoalStatus">
+            <option value="Not Started">Not Started</option>
+            <option value="In Progress" selected>In Progress</option>
+            <option value="On Track">On Track</option>
+            <option value="Blocked">Blocked</option>
+            <option value="Parked">Parked</option>
+            <option value="Done">Done</option>
+          </select>
+        </div>
+        <div class="field" style="flex:1;">
+          <label>Calendar Slot</label>
+          <input type="text" id="newGoalSlot" placeholder="e.g., Thu 7:45pm" />
+        </div>
+      </div>
+      <div class="field">
+        <label>Notes</label>
+        <textarea id="newGoalNotes" rows="3" placeholder="Key context or constraints..."></textarea>
+      </div>
+      <div class="modal-actions">
+        <button id="btnCancelModal">Cancel</button>
+        <button class="primary" id="btnSaveModal">Create Goal</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast">Saved</div>
+
+  <script>
+    const STORAGE_KEY = "lifeos_dashboard_state_v2";
+    const STATUSES = ["On Track", "In Progress", "Not Started", "Blocked", "Parked", "Done"];
+    const API_URL = "/api/member/state";
+    let currentMemberName = "Member";
+    fetch("/api/auth/me", { cache: "no-store" })
+      .then(r => r.ok ? r.json() : null)
+      .then(me => {
+        if (me && me.displayName) currentMemberName = me.displayName;
+      })
+      .catch(() => {});
+
+    const DEFAULT_STATE = {
+      version: 2,
+      owner: "Primary",
+      updatedAt: null,
+      theme: "dark",
+      metrics: {
+        weightStart: 180.0,
+        weightCurrent: 180.0,
+        weightGoal: 170.0,
+        capLabel: "Annual Habit Cap",
+        capUnit: "unit",
+        capYear: new Date().getFullYear(),
+        capCount: 0,
+        capMax: 12,
+        capPaceDays: 30,
+        capLastLogged: null,
+        capTargetFinish: null
+      },
+      weeklyHabits: [],
+      weeklySchedule: [],
+      upcomingTasks: [],
+      goals: []
+    };
+
+    let state = structuredClone(DEFAULT_STATE);
+    let diskSyncAvailable = false;
+    let upcomingFilter = "open";
+
+    function setSyncStatus(synced, detail) {
+      diskSyncAvailable = synced;
+      const pill = document.getElementById("syncPill");
+      if (synced) {
+        pill.className = "sync-pill synced";
+        pill.textContent = "● Synced to state.json";
+      } else {
+        pill.className = "sync-pill local";
+        pill.textContent = "○ Browser-only (run server.py to sync w/ coach)";
+      }
+      if (detail) document.getElementById("lastSavedText").textContent = detail;
+    }
+
+    async function loadInitialState() {
+      // 1. Try disk-backed server API first (http://127.0.0.1:8765/api/state)
+      if (window.location.protocol.startsWith("http")) {
+        try {
+          const res = await fetch(API_URL, { cache: "no-store" });
+          if (res.ok) {
+            const diskData = await res.json();
+            if (diskData && Array.isArray(diskData.goals)) {
+              state = normalizeState(diskData);
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+              setSyncStatus(true, `Loaded from state.json (${formatTime(state.updatedAt)})`);
+              renderAll();
+              return;
+            }
+          }
+        } catch (e) {
+          console.warn("API unavailable, falling back to localStorage:", e);
+        }
+      }
+
+      // 2. Fallback to localStorage / defaults when opened via file://
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          state = normalizeState(JSON.parse(raw));
+          setSyncStatus(false, "Loaded from browser localStorage");
+          renderAll();
+          return;
+        }
+      } catch (e) {
+        console.error(e);
+      }
+
+      state = structuredClone(DEFAULT_STATE);
+      setSyncStatus(false, "Loaded defaults (browser localStorage)");
+      renderAll();
+    }
+
+    function normalizeState(s) {
+      if (!Array.isArray(s.upcomingTasks)) {
+        s.upcomingTasks = structuredClone(DEFAULT_STATE.upcomingTasks);
+      }
+      if (!Array.isArray(s.weeklyHabits)) {
+        s.weeklyHabits = structuredClone(DEFAULT_STATE.weeklyHabits);
+      }
+      return s;
+    }
+
+    async function saveState(toastMsg) {
+      state.updatedAt = new Date().toISOString();
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      const nowStr = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+      if (window.location.protocol.startsWith("http")) {
+        try {
+          const res = await fetch(API_URL, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(state)
+          });
+          if (res.ok) {
+            setSyncStatus(true, `Saved to state.json at ${nowStr}`);
+            if (toastMsg) showToast(toastMsg);
+            return;
+          }
+        } catch (e) {
+          console.warn("Disk save failed:", e);
+        }
+      }
+
+      setSyncStatus(false, `Saved to browser at ${nowStr} (export JSON or use server.py for coach sync)`);
+      if (toastMsg) showToast(toastMsg);
+    }
+
+    function formatTime(iso) {
+      if (!iso) return "just now";
+      const d = new Date(iso);
+      if (isNaN(d.getTime())) return iso;
+      return d.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.remove("show"), 1900);
+    }
+
+    function applyTheme() {
+      document.body.classList.toggle("light", state.theme === "light");
+    }
+
+    function renderAll() {
+      applyTheme();
+      if (state.owner) {
+        const h1 = document.getElementById("pageHeading");
+        if (h1) h1.textContent = `${state.owner} — Life OS Dashboard`;
+        document.title = `${state.owner} — Life OS Dashboard`;
+      }
+      renderKPIs();
+      renderUpcoming();
+      renderGoals();
+      renderWeeklySchedule();
+    }
+
+    function renderWeeklySchedule() {
+      const tbody = document.getElementById("weeklyScheduleBody");
+      if (!tbody) return;
+      const rows = Array.isArray(state.weeklySchedule) ? state.weeklySchedule : [];
+      if (!rows.length) {
+        tbody.innerHTML = '<tr><td colspan="4" style="color:var(--text-muted);">No weekly schedule rows configured in state.json yet.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = rows.map(r => `
+        <tr>
+          <td class="day-cell">${escapeHtml(r.day || "")}<span class="day-tag">${escapeHtml(r.tag || "")}</span></td>
+          <td>${escapeHtml(r.morning || "").replace(/\n/g, "<br/>")}</td>
+          <td>${escapeHtml(r.midday || "").replace(/\n/g, "<br/>")}</td>
+          <td>${escapeHtml(r.evening || "").replace(/\n/g, "<br/>")}</td>
+        </tr>
+      `).join("");
+    }
+
+    function getCapFields(m) {
+      // Supports generic cap* fields as well as legacy metric keys in existing state.json files
+      const legacyKey = Object.keys(m).find(k => k.endsWith("Bottles"));
+      const prefix = legacyKey ? legacyKey.slice(0, -7) : null;
+      const count = m.capCount ?? (prefix ? m[prefix + "Bottles"] : 0) ?? 0;
+      const max = m.capMax ?? (prefix ? m[prefix + "Max"] : 12) ?? 12;
+      const year = m.capYear ?? (prefix ? m[prefix + "Year"] : new Date().getFullYear());
+      const paceDays = m.capPaceDays ?? Math.max(1, Math.round(365 / Math.max(1, max)));
+      const last = m.capLastLogged ?? (prefix ? m[prefix + "LastOpened"] : null);
+      const targetFinish = m.capTargetFinish ?? (prefix ? m[prefix + "TargetFinish"] : null);
+      const label = m.capLabel || `${year} Habit Cap`;
+      return { prefix, count, max, year, paceDays, last, targetFinish, label };
+    }
+
+    /* KPIs */
+    function renderKPIs() {
+      const m = state.metrics || {};
+      const wStart = Number(m.weightStart ?? 180);
+      const wCur = Number(m.weightCurrent ?? wStart);
+      const wGoal = Number(m.weightGoal ?? wStart);
+      document.getElementById("weightRangeLabel").textContent = `${wStart} → ${wGoal} lbs`;
+      document.getElementById("weightDisplay").textContent = wCur.toFixed(1);
+      document.getElementById("weightInput").value = wCur.toFixed(1);
+      const toGo = Math.max(0, wCur - wGoal).toFixed(1);
+      document.getElementById("weightDelta").textContent =
+        toGo > 0 ? `lbs (${toGo} lbs to ${wGoal})` : `lbs (Goal reached)`;
+      const span = wStart - wGoal;
+      const pctW = span > 0 ? Math.min(100, Math.max(0, ((wStart - wCur) / span) * 100)) : 100;
+      document.getElementById("weightBar").style.width = `${pctW}%`;
+
+      const cap = getCapFields(m);
+      document.getElementById("capCardLabel").textContent = cap.label;
+      document.getElementById("capMetaLabel").textContent = `${cap.year} · ≤ ${cap.max} / yr`;
+      document.getElementById("capCount").textContent = `${cap.count} / ${cap.max}`;
+      const pctV = cap.max > 0 ? Math.min(100, (cap.count / cap.max) * 100) : 0;
+      const vBar = document.getElementById("capBar");
+      vBar.style.width = `${pctV}%`;
+      vBar.className = "progress-fill " + (cap.count > cap.max ? "red" : pctV >= 80 ? "yellow" : "");
+      document.getElementById("capTargetText").textContent =
+        cap.targetFinish ? `Target pace ≥ ${cap.targetFinish}` : `1 per ${cap.paceDays} days`;
+      document.getElementById("capLastLogged").textContent =
+        cap.last ? `Last: ${cap.last}` : "";
+
+      const hWrap = document.getElementById("weeklyHabitsContainer");
+      hWrap.innerHTML = "";
+      let doneCount = 0;
+      state.weeklyHabits.forEach(h => {
+        if (h.done) doneCount++;
+        const pill = document.createElement("div");
+        pill.className = "habit-pill" + (h.done ? " checked" : "");
+        pill.textContent = (h.done ? "✓ " : "○ ") + h.label;
+        pill.onclick = () => {
+          h.done = !h.done;
+          saveState();
+          renderKPIs();
+        };
+        hWrap.appendChild(pill);
+      });
+      const pctH = state.weeklyHabits.length ? (doneCount / state.weeklyHabits.length) * 100 : 0;
+      document.getElementById("weeklyBar").style.width = `${pctH}%`;
+    }
+
+    function adjustWeight(delta) {
+      state.metrics.weightCurrent = Math.round((state.metrics.weightCurrent + delta) * 10) / 10;
+      saveState("Weight updated");
+      renderKPIs();
+    }
+
+    function setWeightFromInput() {
+      const val = parseFloat(document.getElementById("weightInput").value);
+      if (!isNaN(val) && val > 80 && val < 400) {
+        state.metrics.weightCurrent = Math.round(val * 10) / 10;
+        saveState("Weight updated");
+        renderKPIs();
+      }
+    }
+
+    function localDateISO(d = new Date()) {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, "0");
+      const day = String(d.getDate()).padStart(2, "0");
+      return `${y}-${m}-${day}`;
+    }
+
+    function incrementCap() {
+      const m = state.metrics;
+      const cap = getCapFields(m);
+      const nextCount = cap.count + 1;
+      const today = new Date();
+      const target = new Date(today.getTime() + cap.paceDays * 86400000);
+      if (cap.prefix) {
+        m[cap.prefix + "Bottles"] = nextCount;
+        m[cap.prefix + "LastOpened"] = localDateISO(today);
+        m[cap.prefix + "TargetFinish"] = localDateISO(target);
+      } else {
+        m.capCount = nextCount;
+        m.capLastLogged = localDateISO(today);
+        m.capTargetFinish = localDateISO(target);
+      }
+      saveState(`Logged #${nextCount} — target pace ≥ ${localDateISO(target)}`);
+      renderKPIs();
+    }
+
+    function decrementCap() {
+      const m = state.metrics;
+      const cap = getCapFields(m);
+      if (cap.count > 0) {
+        const nextCount = cap.count - 1;
+        if (cap.prefix) {
+          m[cap.prefix + "Bottles"] = nextCount;
+          if (nextCount === 0) {
+            m[cap.prefix + "LastOpened"] = null;
+            m[cap.prefix + "TargetFinish"] = null;
+          }
+        } else {
+          m.capCount = nextCount;
+          if (nextCount === 0) {
+            m.capLastLogged = null;
+            m.capTargetFinish = null;
+          }
+        }
+        saveState("Cap counter adjusted");
+        renderKPIs();
+      }
+    }
+
+    function resetWeeklyHabits() {
+      state.weeklyHabits.forEach(h => (h.done = false));
+      saveState("Weekly anchors reset");
+      renderKPIs();
+    }
+
+    /* Upcoming Coach Milestones */
+    function renderUpcoming() {
+      const list = state.upcomingTasks || [];
+      const doneCount = list.filter(t => t.done).length;
+      const openCount = list.length - doneCount;
+      const pct = list.length ? Math.round((doneCount / list.length) * 100) : 0;
+
+      document.getElementById("upcomingStats").textContent = `${openCount} open · ${doneCount} done`;
+      document.getElementById("upcomingBar").style.width = `${pct}%`;
+
+      const filtered = list.filter(t => {
+        if (upcomingFilter === "open") return !t.done;
+        if (upcomingFilter === "done") return t.done;
+        return true;
+      });
+
+      const ul = document.getElementById("upcomingList");
+      ul.innerHTML = "";
+
+      if (filtered.length === 0) {
+        ul.innerHTML = `<li style="color:var(--text-muted); font-size:13px; padding:6px 2px;">No tasks in this view.</li>`;
+        return;
+      }
+
+      filtered.forEach(item => {
+        const li = document.createElement("li");
+        li.className = "upcoming-item" + (item.done ? " done" : "");
+        li.innerHTML = `
+          <input type="checkbox" ${item.done ? "checked" : ""} />
+          <div class="upcoming-body">
+            <div class="upcoming-text">${escapeHtml(item.text)}</div>
+            <div class="upcoming-meta">
+              ${item.due ? `<span class="badge due">${escapeHtml(item.due)}</span>` : ""}
+              ${item.category ? `<span class="badge">${escapeHtml(item.category)}</span>` : ""}
+              ${item.source ? `<span class="badge ${item.source === "Coach" ? "coach" : ""}">${escapeHtml(item.source)}</span>` : ""}
+              ${item.done && item.completedAt ? `<span class="badge done-date">Done ${escapeHtml(item.completedAt)}</span>` : ""}
+            </div>
+          </div>
+          <button class="task-del" title="Delete milestone">×</button>
+        `;
+
+        li.querySelector("input").onchange = (e) => {
+          item.done = e.target.checked;
+          item.completedAt = item.done ? localDateISO() : null;
+          saveState(item.done ? "Milestone marked done" : "Milestone reopened");
+          renderUpcoming();
+        };
+
+        li.querySelector(".task-del").onclick = () => {
+          state.upcomingTasks = state.upcomingTasks.filter(x => x.id !== item.id);
+          saveState("Milestone removed");
+          renderUpcoming();
+        };
+
+        ul.appendChild(li);
+      });
+    }
+
+    function addUpcomingMilestone() {
+      const textEl = document.getElementById("newUpcomingText");
+      const dueEl = document.getElementById("newUpcomingDue");
+      const catEl = document.getElementById("newUpcomingCat");
+      const text = textEl.value.trim();
+      if (!text) return;
+      state.upcomingTasks.unshift({
+        id: "u-" + Date.now(),
+        text,
+        due: dueEl.value.trim() || "Upcoming",
+        category: catEl.value.trim() || "General",
+        source: currentMemberName,
+        done: false,
+        completedAt: null
+      });
+      textEl.value = "";
+      dueEl.value = "";
+      catEl.value = "";
+      saveState("Upcoming milestone added");
+      renderUpcoming();
+    }
+
+    /* Goals */
+    function renderGoals() {
+      const tierFilter = document.getElementById("filterTier").value;
+      const statusFilter = document.getElementById("filterStatus").value;
+      const query = document.getElementById("searchInput").value.trim().toLowerCase();
+
+      const counts = {};
+      STATUSES.forEach(s => (counts[s] = 0));
+      state.goals.forEach(g => { counts[g.status] = (counts[g.status] || 0) + 1; });
+      document.getElementById("statusSummary").innerHTML = STATUSES
+        .filter(s => counts[s] > 0)
+        .map(s => `<span class="badge">${s}: ${counts[s]}</span>`)
+        .join("");
+
+      const filtered = state.goals.filter(g => {
+        if (tierFilter !== "ALL" && g.tier !== tierFilter) return false;
+        if (statusFilter !== "ALL" && g.status !== statusFilter) return false;
+        if (query) {
+          const hay = (g.title + " " + g.lane + " " + g.notes + " " + g.tasks.map(t => t.text).join(" ")).toLowerCase();
+          if (!hay.includes(query)) return false;
+        }
+        return true;
+      });
+
+      const grid = document.getElementById("goalsGrid");
+      grid.innerHTML = "";
+
+      if (filtered.length === 0) {
+        grid.innerHTML = `<div style="color:var(--text-muted); padding:24px;">No goals match the current filter.</div>`;
+        return;
+      }
+
+      filtered.forEach(goal => {
+        const card = document.createElement("div");
+        card.className = "goal-card";
+        card.dataset.status = goal.status;
+
+        const doneTasks = goal.tasks.filter(t => t.done).length;
+        const totalTasks = goal.tasks.length;
+        const pct = totalTasks ? Math.round((doneTasks / totalTasks) * 100) : (goal.status === "Done" ? 100 : 0);
+        const tierClass = goal.tier === "Tier 1" ? "tier-1" : goal.tier === "Tier 2" ? "tier-2" : "tier-3";
+
+        card.innerHTML = `
+          <div class="goal-top">
+            <div>
+              <div class="goal-title">${escapeHtml(goal.title)}</div>
+              <div class="goal-meta">
+                <span class="badge ${tierClass}">${escapeHtml(goal.tier)}</span>
+                <span class="badge">${escapeHtml(goal.lane)}</span>
+                ${goal.slot ? `<span class="badge slot">${escapeHtml(goal.slot)}</span>` : ""}
+              </div>
+            </div>
+            <select class="status-select" data-val="${escapeHtml(goal.status)}">
+              ${STATUSES.map(s => `<option value="${s}" ${s === goal.status ? "selected" : ""}>${s}</option>`).join("")}
+            </select>
+          </div>
+
+          <div class="goal-progress-row">
+            <div class="progress-bar"><div class="progress-fill ${pct === 100 ? "green" : ""}" style="width:${pct}%"></div></div>
+            <span>${doneTasks}/${totalTasks}</span>
+          </div>
+
+          <ul class="task-list"></ul>
+
+          <div class="add-task-row">
+            <input type="text" placeholder="Add action item..." />
+            <button class="small">Add</button>
+          </div>
+
+          <textarea class="notes-box" placeholder="Notes...">${escapeHtml(goal.notes || "")}</textarea>
+
+          <div class="card-footer">
+            <span>${pct}% complete</span>
+            <button class="small danger" data-action="delete-goal">Delete</button>
+          </div>
+        `;
+
+        card.querySelector(".status-select").onchange = (e) => {
+          goal.status = e.target.value;
+          saveState(`Status → ${goal.status}`);
+          renderGoals();
+        };
+
+        const ul = card.querySelector(".task-list");
+        goal.tasks.forEach(task => {
+          const li = document.createElement("li");
+          li.className = "task-item" + (task.done ? " done" : "");
+          li.innerHTML = `
+            <input type="checkbox" ${task.done ? "checked" : ""} />
+            <span>${escapeHtml(task.text)}</span>
+            <button class="task-del" title="Remove">×</button>
+          `;
+          li.querySelector("input").onchange = (e) => {
+            task.done = e.target.checked;
+            saveState();
+            renderGoals();
+          };
+          li.querySelector(".task-del").onclick = () => {
+            goal.tasks = goal.tasks.filter(t => t.id !== task.id);
+            saveState("Task removed");
+            renderGoals();
+          };
+          ul.appendChild(li);
+        });
+
+        const addInput = card.querySelector(".add-task-row input");
+        const addBtn = card.querySelector(".add-task-row button");
+        const submitTask = () => {
+          const text = addInput.value.trim();
+          if (!text) return;
+          goal.tasks.push({ id: "t-" + Date.now(), text, done: false });
+          addInput.value = "";
+          saveState("Task added");
+          renderGoals();
+        };
+        addBtn.onclick = submitTask;
+        addInput.onkeydown = (e) => { if (e.key === "Enter") submitTask(); };
+
+        card.querySelector(".notes-box").onchange = (e) => {
+          goal.notes = e.target.value;
+          saveState("Notes saved");
+        };
+
+        card.querySelector('[data-action="delete-goal"]').onclick = () => {
+          if (confirm(`Delete goal "${goal.title}"?`)) {
+            state.goals = state.goals.filter(g => g.id !== goal.id);
+            saveState("Goal deleted");
+            renderGoals();
+          }
+        };
+
+        grid.appendChild(card);
+      });
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    /* Event bindings */
+    document.querySelectorAll(".tab-btn").forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        const tab = btn.dataset.tab;
+        document.getElementById("tab-goals").classList.toggle("hidden", tab !== "goals");
+        document.getElementById("tab-schedule").classList.toggle("hidden", tab !== "schedule");
+      };
+    });
+
+    document.querySelectorAll("[data-ufilter]").forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll("[data-ufilter]").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        upcomingFilter = btn.dataset.ufilter;
+        renderUpcoming();
+      };
+    });
+
+    document.getElementById("btnAddUpcoming").onclick = addUpcomingMilestone;
+    document.getElementById("newUpcomingText").onkeydown = (e) => { if (e.key === "Enter") addUpcomingMilestone(); };
+
+    document.getElementById("filterTier").onchange = renderGoals;
+    document.getElementById("filterStatus").onchange = renderGoals;
+    document.getElementById("searchInput").oninput = renderGoals;
+
+    document.getElementById("btnTheme").onclick = () => {
+      state.theme = state.theme === "dark" ? "light" : "dark";
+      applyTheme();
+      saveState();
+    };
+
+    document.getElementById("btnReloadDisk").onclick = async () => {
+      await loadInitialState();
+      showToast(diskSyncAvailable ? "Reloaded from state.json" : "Disk server not running");
+    };
+
+    document.getElementById("btnExport").onclick = () => {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "state.json";
+      a.click();
+      URL.revokeObjectURL(a.href);
+      showToast("Exported state.json");
+    };
+
+    document.getElementById("btnImport").onclick = () => document.getElementById("importFile").click();
+    document.getElementById("importFile").onchange = (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(reader.result);
+          if (!parsed.goals || !parsed.metrics) throw new Error("Invalid format");
+          state = normalizeState(parsed);
+          saveState("State imported");
+          renderAll();
+        } catch {
+          alert("Invalid JSON file.");
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = "";
+    };
+
+    document.getElementById("btnReset").onclick = () => {
+      if (confirm("Reset all goals, upcoming milestones, and metrics back to default?")) {
+        state = structuredClone(DEFAULT_STATE);
+        saveState("Reset to defaults");
+        renderAll();
+      }
+    };
+
+    const modal = document.getElementById("addGoalModal");
+    document.getElementById("btnAddGoal").onclick = () => {
+      document.getElementById("newGoalTitle").value = "";
+      document.getElementById("newGoalLane").value = "";
+      document.getElementById("newGoalSlot").value = "";
+      document.getElementById("newGoalNotes").value = "";
+      modal.classList.add("open");
+      document.getElementById("newGoalTitle").focus();
+    };
+    document.getElementById("btnCancelModal").onclick = () => modal.classList.remove("open");
+    modal.onclick = (e) => { if (e.target === modal) modal.classList.remove("open"); };
+    document.getElementById("btnSaveModal").onclick = () => {
+      const title = document.getElementById("newGoalTitle").value.trim();
+      if (!title) return;
+      state.goals.unshift({
+        id: "g-" + Date.now(),
+        title,
+        tier: document.getElementById("newGoalTier").value,
+        lane: document.getElementById("newGoalLane").value.trim() || "General",
+        status: document.getElementById("newGoalStatus").value,
+        slot: document.getElementById("newGoalSlot").value.trim(),
+        notes: document.getElementById("newGoalNotes").value.trim(),
+        tasks: []
+      });
+      modal.classList.remove("open");
+      saveState("Goal added");
+      renderGoals();
+    };
+
+    loadInitialState();
+  </script>
+  <script src="lifeos-session.js"></script>
+</body>
+</html>

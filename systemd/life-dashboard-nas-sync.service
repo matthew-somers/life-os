@@ -1,0 +1,7 @@
+[Unit]
+Description=Sync Life OS Private Data to NAS when online
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/git/life-os
+ExecStart=/usr/bin/python3 %h/git/life-os/scripts/sync_to_nas.py

@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Family Life OS — Today Wallboard</title>
+  <link rel="icon" type="image/png" href="reminder.png" />
+  <style>
+    :root {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface-2: #1f2630;
+      --border: #2d3540;
+      --border-hover: #445060;
+      --text: #e6edf3;
+      --text-muted: #8b949e;
+      --accent: #58a6ff;
+      --accent-soft: rgba(88, 166, 255, 0.14);
+      --green: #3fb950;
+      --green-soft: rgba(63, 185, 80, 0.14);
+      --yellow: #d29922;
+      --yellow-soft: rgba(210, 153, 34, 0.15);
+      --red: #f85149;
+      --red-soft: rgba(248, 81, 73, 0.14);
+      --purple: #a371f7;
+      --purple-soft: rgba(163, 113, 247, 0.15);
+      --gray-soft: rgba(139, 148, 158, 0.16);
+      --radius: 10px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body.light {
+      --bg: #f6f8fa;
+      --surface: #ffffff;
+      --surface-2: #f0f3f6;
+      --border: #d0d7de;
+      --border-hover: #afb8c1;
+      --text: #1f2328;
+      --text-muted: #57606a;
+      --accent: #0969da;
+      --accent-soft: rgba(9, 105, 218, 0.1);
+      --green: #1a7f37;
+      --green-soft: rgba(26, 127, 55, 0.1);
+      --yellow: #9a6700;
+      --yellow-soft: rgba(154, 103, 0, 0.12);
+      --red: #cf222e;
+      --red-soft: rgba(207, 34, 46, 0.1);
+      --purple: #8250df;
+      --purple-soft: rgba(130, 80, 223, 0.12);
+      --gray-soft: rgba(87, 96, 106, 0.12);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 14px;
+      line-height: 1.45;
+      min-height: 100vh;
+      padding: 20px;
+    }
+    .container { max-width: 1360px; margin: 0 auto; }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 16px;
+    }
+    .title-group h1 { font-size: 20px; font-weight: 650; letter-spacing: -0.02em; }
+    .subtitle-row {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+      margin-top: 3px; font-size: 12px; color: var(--text-muted);
+    }
+    .sync-pill {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 2px 8px; border-radius: 99px; font-size: 11px; font-weight: 600; font-family: var(--mono);
+    }
+    .sync-pill.synced { background: var(--green-soft); color: var(--green); }
+    .sync-pill.local { background: var(--yellow-soft); color: var(--yellow); }
+
+    .header-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .reminder-thumb {
+      width: 52px; height: 52px; border-radius: 10px;
+      object-fit: cover; object-position: center 35%;
+      border: 2px solid var(--accent); flex-shrink: 0; transition: transform 0.15s;
+    }
+    .reminder-thumb:hover { transform: scale(1.06); }
+
+    button, select, input, a.nav-btn {
+      font-family: inherit; font-size: 13px; color: var(--text);
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 6px; padding: 6px 10px; outline: none; text-decoration: none;
+    }
+    button, a.nav-btn { cursor: pointer; font-weight: 500; display: inline-flex; align-items: center; gap: 5px; }
+    button:hover, a.nav-btn:hover { border-color: var(--border-hover); }
+    button.primary { background: var(--accent); color: #fff; border-color: transparent; }
+    button.small { padding: 3px 8px; font-size: 12px; }
+
+    .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+    .tab-btn {
+      background: transparent; border: 1px solid transparent; color: var(--text-muted);
+      padding: 7px 14px; border-radius: 7px; font-weight: 600; text-decoration: none;
+      display: inline-flex; align-items: center; gap: 5px; font-size: 13px;
+    }
+    .tab-btn:hover { color: var(--text); border-color: var(--border); }
+    .tab-btn.active { background: var(--surface); border-color: var(--border); color: var(--text); }
+
+    .day-strip {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 10px; background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 12px 16px; margin-bottom: 16px;
+    }
+    .day-pills { display: flex; flex-wrap: wrap; gap: 5px; }
+    .day-pill {
+      padding: 5px 11px; border-radius: 6px; font-size: 12.5px; font-weight: 600;
+      background: var(--surface-2); border: 1px solid var(--border); color: var(--text-muted); cursor: pointer;
+    }
+    .day-pill.today { border-color: var(--green); color: var(--green); }
+    .day-pill.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+    .wall-grid {
+      display: grid;
+      grid-template-columns: repeat(12, 1fr);
+      gap: 16px;
+    }
+    .col-7 { grid-column: span 7; }
+    .col-5 { grid-column: span 5; }
+    .col-6 { grid-column: span 6; }
+    .col-12 { grid-column: span 12; }
+    @media (max-width: 920px) {
+      .col-7, .col-5, .col-6 { grid-column: span 12; }
+    }
+
+    .panel {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 16px;
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .panel.accent-top { border-top: 3px solid var(--accent); }
+    .panel.green-top { border-top: 3px solid var(--green); }
+    .panel.purple-top { border-top: 3px solid var(--purple); }
+    .panel.yellow-top { border-top: 3px solid var(--yellow); }
+    .panel-head {
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;
+    }
+    .panel-head h2 { font-size: 15px; font-weight: 650; }
+    .panel-link { font-size: 12px; color: var(--accent); text-decoration: none; font-weight: 600; }
+    .panel-link:hover { text-decoration: underline; }
+
+    .badge {
+      font-size: 11px; padding: 2px 8px; border-radius: 99px; font-weight: 600;
+      background: var(--gray-soft); color: var(--text-muted); white-space: nowrap;
+    }
+    .badge.accent { background: var(--accent-soft); color: var(--accent); }
+    .badge.green { background: var(--green-soft); color: var(--green); }
+    .badge.yellow { background: var(--yellow-soft); color: var(--yellow); }
+    .badge.purple { background: var(--purple-soft); color: var(--purple); }
+    .badge.mono { font-family: var(--mono); }
+
+    .meal-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    @media (max-width: 720px) { .meal-cards { grid-template-columns: 1fr; } }
+    .meal-box {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+      padding: 12px; display: flex; flex-direction: column; gap: 6px;
+    }
+    .meal-label {
+      font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em;
+      color: var(--text-muted); font-weight: 700; display: flex; justify-content: space-between; gap: 6px;
+    }
+    .meal-plan { font-size: 14px; font-weight: 600; }
+    .meal-recipe { font-size: 12.5px; color: var(--accent); font-weight: 500; }
+    .meal-child { font-size: 12px; color: var(--text-muted); border-top: 1px dashed var(--border); padding-top: 6px; margin-top: auto; }
+
+    .rhythm-list { list-style: none; display: flex; flex-direction: column; gap: 7px; }
+    .rhythm-item {
+      display: grid; grid-template-columns: 135px 1fr; gap: 10px;
+      padding: 9px 11px; background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+    }
+    @media (max-width: 560px) { .rhythm-item { grid-template-columns: 1fr; gap: 4px; } }
+    .rhythm-time { font-family: var(--mono); font-size: 12px; font-weight: 600; color: var(--accent); }
+    .rhythm-block { font-weight: 600; font-size: 13.5px; }
+    .rhythm-owner { font-size: 11.5px; color: var(--purple); font-weight: 600; margin-top: 1px; }
+    .rhythm-min { font-size: 12.5px; color: var(--text-muted); margin-top: 3px; }
+
+    .note-banner {
+      background: var(--purple-soft); border: 1px solid var(--purple);
+      border-radius: 8px; padding: 10px 12px; font-size: 13px;
+      display: flex; flex-direction: column; gap: 4px;
+    }
+    .note-banner strong { color: var(--purple); font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+
+    .item-list { list-style: none; display: flex; flex-direction: column; gap: 6px; }
+    .item-row {
+      display: flex; align-items: flex-start; gap: 9px;
+      padding: 8px 10px; background: var(--bg); border: 1px solid var(--border); border-radius: 7px;
+      font-size: 13px;
+    }
+    .item-row.done { opacity: 0.58; }
+    .item-row.done .item-text { text-decoration: line-through; color: var(--text-muted); }
+    .item-row input[type="checkbox"] { margin-top: 3px; width: 15px; height: 15px; accent-color: var(--green); cursor: pointer; flex-shrink: 0; }
+
+    .agreement-card {
+      background: var(--bg); border: 1px solid var(--border); border-left: 3px solid var(--green);
+      border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px;
+    }
+    .agreement-title { font-size: 13.5px; font-weight: 650; display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .agreement-summary { font-size: 12.5px; color: var(--text-muted); }
+
+    .empty-msg { font-size: 12.5px; color: var(--text-muted); font-style: italic; }
+
+    .toast {
+      position: fixed; bottom: 18px; right: 18px; background: var(--surface-2); border: 1px solid var(--accent);
+      color: var(--text); padding: 8px 14px; border-radius: 8px; font-size: 12px; font-weight: 600;
+      opacity: 0; pointer-events: none; transition: opacity 0.2s; z-index: 200;
+    }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="title-group">
+        <h1>Family Life OS — Today Wallboard</h1>
+        <div class="subtitle-row">
+          <span class="sync-pill local" id="syncPill">○ Connecting...</span>
+          <span id="todayDateLabel"></span>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="btnReload">Reload Disk</button>
+        <button id="btnTheme">Light / Dark</button>
+        <a href="reminder.png" target="_blank" title="Family reminder">
+          <img src="reminder.png" alt="Reminder" class="reminder-thumb" />
+        </a>
+      </div>
+    </header>
+
+    <nav class="tabs" data-lifeos-nav="shared">
+      <a href="family.html" class="tab-btn active">Family Today</a>
+      <a href="child.html" class="tab-btn">Child Schedule</a>
+      <a href="meals.html" class="tab-btn">Weekly Meals</a>
+      <a href="sync.html" class="tab-btn">Weekly Sync</a>
+      <a href="conflicts.html" class="tab-btn">Conflicts</a>
+      <a href="health.html" class="tab-btn">Shared Health</a>
+    </nav>
+
+    <section class="day-strip">
+      <div>
+        <strong id="selectedDayTitle">Today</strong>
+        <span style="color:var(--text-muted); font-size:12.5px; margin-left:8px;" id="selectedDaySub">Shared household view (strictly shared data)</span>
+      </div>
+      <div class="day-pills" id="dayPills"></div>
+    </section>
+
+    <div class="wall-grid">
+      <!-- Today's Meals -->
+      <section class="panel green-top col-12">
+        <div class="panel-head">
+          <h2>Meals — <span id="mealsDayLabel">Today</span></h2>
+          <a href="meals.html" class="panel-link">Edit Weekly Meals &amp; Groceries →</a>
+        </div>
+        <div class="meal-cards" id="todayMeals"></div>
+      </section>
+
+      <!-- Child Daily Rhythm -->
+      <section class="panel accent-top col-7">
+        <div class="panel-head">
+          <h2><span id="childNameHeading">Child</span> Daily Rhythm</h2>
+          <div style="display:flex; gap:8px; align-items:center;">
+            <span class="badge accent" id="childWindowBadge"></span>
+            <a href="child.html" class="panel-link">Full Schedule &amp; Log →</a>
+          </div>
+        </div>
+        <div id="caregiverSpotlight"></div>
+        <ul class="rhythm-list" id="rhythmList"></ul>
+      </section>
+
+      <!-- Right Column: Sync Agenda + Grocery Snapshot + Active Agreements -->
+      <div class="col-5" style="display:flex; flex-direction:column; gap:16px;">
+        <section class="panel purple-top">
+          <div class="panel-head">
+            <h2>Next Weekly Sync Agenda</h2>
+            <a href="sync.html" class="panel-link">Open Sync &amp; Timer →</a>
+          </div>
+          <div style="font-size:12px; color:var(--text-muted);" id="syncCadence"></div>
+          <ul class="item-list" id="syncAgendaList"></ul>
+        </section>
+
+        <section class="panel yellow-top">
+          <div class="panel-head">
+            <h2>Open Grocery Items <span class="badge yellow" id="groceryOpenCount">0</span></h2>
+            <a href="meals.html#groceries" class="panel-link">Manage List →</a>
+          </div>
+          <ul class="item-list" id="groceryPreviewList"></ul>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <h2>Active Written Agreements</h2>
+            <a href="sync.html#agreements" class="panel-link">Edit Agreements →</a>
+          </div>
+          <div style="display:flex; flex-direction:column; gap:8px;" id="agreementsList"></div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+    const ORDERED_DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+    const todayIdx = new Date().getDay();
+    const todayName = DAYS[todayIdx];
+    let selectedDay = todayName;
+
+    let childData = { childName: "Child", dailyRhythm: [], caregiverNotes: [], monthlyExpectations: [] };
+    let mealsData = { days: [], groceryList: [] };
+    let syncData = { cadence: "", nextAgenda: [], activeAgreements: [] };
+    let childMealsField = "child";
+
+    function esc(s) {
+      return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.remove("show"), 2000);
+    }
+
+    function applyTheme() {
+      const saved = localStorage.getItem("lifeos_theme") || "dark";
+      document.body.classList.toggle("light", saved === "light");
+    }
+
+    document.getElementById("btnTheme").addEventListener("click", () => {
+      const next = document.body.classList.contains("light") ? "dark" : "light";
+      localStorage.setItem("lifeos_theme", next);
+      applyTheme();
+    });
+
+    async function loadAll(notify = false) {
+      const pill = document.getElementById("syncPill");
+      try {
+        const [cRes, mRes, sRes, hhRes] = await Promise.all([
+          fetch("/api/shared/child", { cache: "no-store" }),
+          fetch("/api/shared/meals", { cache: "no-store" }),
+          fetch("/api/shared/sync", { cache: "no-store" }),
+          fetch("/api/household", { cache: "no-store" }).catch(() => null)
+        ]);
+        if (!cRes.ok || !mRes.ok || !sRes.ok) throw new Error("API error");
+        childData = await cRes.json();
+        mealsData = await mRes.json();
+        syncData = await sRes.json();
+        if (hhRes && hhRes.ok) {
+          const hh = await hhRes.json();
+          childMealsField = hh?.dependents?.[0]?.mealsField || "child";
+        }
+        pill.className = "sync-pill synced";
+        pill.textContent = "● Synced to Disk";
+        render();
+        if (notify) showToast("Reloaded from disk");
+      } catch (err) {
+        pill.className = "sync-pill local";
+        pill.textContent = "○ Server Offline";
+        showToast("Could not reach local server");
+      }
+    }
+
+    async function saveJson(endpoint, payload) {
+      try {
+        const res = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        if (!res.ok) throw new Error("Save failed");
+        const pill = document.getElementById("syncPill");
+        pill.className = "sync-pill synced";
+        pill.textContent = "● Synced to Disk";
+        showToast("Saved");
+      } catch {
+        showToast("Save failed — check server");
+      }
+    }
+
+    function renderDayPills() {
+      const wrap = document.getElementById("dayPills");
+      wrap.innerHTML = ORDERED_DAYS.map(d => {
+        const cls = ["day-pill"];
+        if (d === todayName) cls.push("today");
+        if (d === selectedDay) cls.push("active");
+        const label = d === todayName ? `${d.slice(0, 3)} (Today)` : d.slice(0, 3);
+        return `<button class="${cls.join(" ")}" data-day="${d}">${label}</button>`;
+      }).join("");
+      wrap.querySelectorAll("button").forEach(btn => {
+        btn.addEventListener("click", () => {
+          selectedDay = btn.dataset.day;
+          render();
+        });
+      });
+    }
+
+    function render() {
+      const now = new Date();
+      document.getElementById("todayDateLabel").textContent = now.toLocaleDateString(undefined, {
+        weekday: "long", year: "numeric", month: "short", day: "numeric"
+      });
+      document.getElementById("selectedDayTitle").textContent =
+        selectedDay === todayName ? `${selectedDay} (Today)` : `${selectedDay} (Preview)`;
+      document.getElementById("mealsDayLabel").textContent = selectedDay;
+
+      renderDayPills();
+
+      // Meals for selected day
+      const dayMeal = (mealsData.days || []).find(d => d.day === selectedDay);
+      const mealsWrap = document.getElementById("todayMeals");
+      if (!dayMeal) {
+        mealsWrap.innerHTML = `<div class="empty-msg">No meal plan entry for ${esc(selectedDay)}.</div>`;
+      } else {
+        const childName = childData.childName || "Child";
+        const slots = [
+          { key: "breakfast", label: "Breakfast" },
+          { key: "lunch", label: "Lunch" },
+          { key: "dinner", label: "Dinner" }
+        ];
+        mealsWrap.innerHTML = slots.map(s => {
+          const obj = dayMeal[s.key] || {};
+          const childNote = obj[childMealsField] || obj.child || "";
+          return `
+            <div class="meal-box">
+              <div class="meal-label">
+                <span>${s.label}</span>
+                <span class="badge">${esc(obj.owner || "—")}</span>
+              </div>
+              <div class="meal-plan">${esc(obj.plan || "—")}</div>
+              ${obj.recipe ? `<div class="meal-recipe">${esc(obj.recipe)}</div>` : ""}
+              ${childNote ? `<div class="meal-child"><strong>${esc(childName)}:</strong> ${esc(childNote)}</div>` : ""}
+            </div>
+          `;
+        }).join("");
+      }
+
+      // Child Rhythm + Day-Relevant Caregiver Highlights
+      document.getElementById("childNameHeading").textContent = childData.childName || "Child";
+      document.getElementById("childWindowBadge").textContent = childData.windowLabel || "";
+
+      const matchingNotes = (childData.caregiverNotes || []).filter(n =>
+        n.toLowerCase().includes(selectedDay.toLowerCase()) ||
+        n.toLowerCase().includes(selectedDay.slice(0, 3).toLowerCase())
+      );
+      const spot = document.getElementById("caregiverSpotlight");
+      if (matchingNotes.length) {
+        spot.innerHTML = `
+          <div class="note-banner">
+            <strong>Protected Window / Coverage (${esc(selectedDay)})</strong>
+            ${matchingNotes.map(n => `<div>${esc(n)}</div>`).join("")}
+          </div>
+        `;
+      } else {
+        spot.innerHTML = "";
+      }
+
+      const rhythm = childData.dailyRhythm || [];
+      document.getElementById("rhythmList").innerHTML = rhythm.length
+        ? rhythm.map(r => `
+            <li class="rhythm-item">
+              <div>
+                <div class="rhythm-time">${esc(r.time)}</div>
+                <div class="rhythm-owner">${esc(r.owner || "")}</div>
+              </div>
+              <div>
+                <div class="rhythm-block">${esc(r.block)}</div>
+                <div class="rhythm-min">${esc(r.minutiae || "")}</div>
+              </div>
+            </li>
+          `).join("")
+        : `<li class="empty-msg">No daily rhythm items configured.</li>`;
+
+      // Sync Agenda
+      document.getElementById("syncCadence").textContent = syncData.cadence || "";
+      const agenda = syncData.nextAgenda || [];
+      const agendaWrap = document.getElementById("syncAgendaList");
+      if (!agenda.length) {
+        agendaWrap.innerHTML = `<li class="empty-msg">No agenda bullets queued yet.</li>`;
+      } else {
+        agendaWrap.innerHTML = agenda.map((item, idx) => `
+          <li class="item-row ${item.done ? "done" : ""}">
+            <input type="checkbox" ${item.done ? "checked" : ""} data-agenda-idx="${idx}" />
+            <span class="item-text" style="flex:1;">${esc(item.text)}</span>
+            <span class="badge purple">${esc(item.addedBy || "Shared")}</span>
+          </li>
+        `).join("");
+        agendaWrap.querySelectorAll("input[type='checkbox']").forEach(cb => {
+          cb.addEventListener("change", () => {
+            const i = Number(cb.dataset.agendaIdx);
+            syncData.nextAgenda[i].done = cb.checked;
+            render();
+            saveJson("/api/shared/sync", syncData);
+          });
+        });
+      }
+
+      // Open Groceries
+      const groceries = mealsData.groceryList || [];
+      const openGroceries = groceries
+        .map((g, idx) => ({ ...g, _idx: idx }))
+        .filter(g => !g.checked);
+      document.getElementById("groceryOpenCount").textContent = `${openGroceries.length} open`;
+      const gWrap = document.getElementById("groceryPreviewList");
+      if (!openGroceries.length) {
+        gWrap.innerHTML = `<li class="empty-msg">All grocery items checked off.</li>`;
+      } else {
+        gWrap.innerHTML = openGroceries.slice(0, 8).map(g => `
+          <li class="item-row">
+            <input type="checkbox" data-grocery-idx="${g._idx}" />
+            <span class="item-text" style="flex:1;">${esc(g.item)}</span>
+            <span class="badge">${esc(g.store || "Grocery")}</span>
+          </li>
+        `).join("");
+        gWrap.querySelectorAll("input[type='checkbox']").forEach(cb => {
+          cb.addEventListener("change", () => {
+            const i = Number(cb.dataset.groceryIdx);
+            mealsData.groceryList[i].checked = cb.checked;
+            render();
+            saveJson("/api/shared/meals", mealsData);
+          });
+        });
+      }
+
+      // Active Agreements
+      const agreements = syncData.activeAgreements || [];
+      document.getElementById("agreementsList").innerHTML = agreements.length
+        ? agreements.map(a => `
+            <div class="agreement-card">
+              <div class="agreement-title">
+                <span>${esc(a.title)}</span>
+                <span class="badge mono">${esc(a.date || "")}</span>
+              </div>
+              <div class="agreement-summary">${esc(a.summary || "")}</div>
+            </div>
+          `).join("")
+        : `<div class="empty-msg">No written agreements recorded yet.</div>`;
+    }
+
+    document.getElementById("btnReload").addEventListener("click", () => loadAll(true));
+
+    applyTheme();
+    loadAll();
+  </script>
+  <script src="lifeos-session.js"></script>
+</body>
+</html>

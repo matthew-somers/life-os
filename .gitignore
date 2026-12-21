@@ -1,0 +1,40 @@
+# Python
+__pycache__/
+*.py[cod]
+*.tmp
+.venv/
+venv/
+
+# Environment & local machine overrides
+.env
+.env.*
+.lifeos.local.json
+
+# Generated per-member profile workspaces (keep shared templates tracked)
+profiles/*/
+!profiles/family/
+
+# Never commit personal data, configs, logs, or media if ever placed here
+data/
+*.log
+*.png
+*.jpg
+*.jpeg
+household.json
+auth_config.json
+steam_config.json
+sync_config.json
+state.json
+*_state.json
+health_data.json
+playnite_games.json
+last_webhook_payload.json
+coach_notes.md
+housing.json
+care_log.json
+child.json
+meals.json
+sync.json
+conflicts.json
+activity.json
+history.json

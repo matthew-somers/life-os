@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Life OS — Care &amp; Anecdote Log</title>
+  <link rel="icon" type="image/png" href="reminder.png" />
+  <style>
+    :root {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface-2: #1f2630;
+      --border: #2d3540;
+      --border-hover: #445060;
+      --text: #e6edf3;
+      --text-muted: #8b949e;
+      --accent: #58a6ff;
+      --accent-soft: rgba(88, 166, 255, 0.14);
+      --green: #3fb950;
+      --green-soft: rgba(63, 185, 80, 0.14);
+      --yellow: #d29922;
+      --yellow-soft: rgba(210, 153, 34, 0.15);
+      --red: #f85149;
+      --red-soft: rgba(248, 81, 73, 0.14);
+      --purple: #a371f7;
+      --purple-soft: rgba(163, 113, 247, 0.14);
+      --radius: 10px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body.light {
+      --bg: #f6f8fa;
+      --surface: #ffffff;
+      --surface-2: #f0f3f6;
+      --border: #d0d7de;
+      --border-hover: #afb8c1;
+      --text: #1f2328;
+      --text-muted: #57606a;
+      --accent: #0969da;
+      --accent-soft: rgba(9, 105, 218, 0.1);
+      --green: #1a7f37;
+      --green-soft: rgba(26, 127, 55, 0.1);
+      --yellow: #9a6700;
+      --yellow-soft: rgba(154, 103, 0, 0.12);
+      --red: #cf222e;
+      --red-soft: rgba(207, 34, 46, 0.1);
+      --purple: #8250df;
+      --purple-soft: rgba(130, 80, 223, 0.1);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 14px;
+      line-height: 1.5;
+      min-height: 100vh;
+      padding: 20px;
+    }
+    .container { max-width: 1120px; margin: 0 auto; }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 18px;
+    }
+    .title-group h1 { font-size: 20px; font-weight: 650; letter-spacing: -0.02em; }
+    .subtitle { font-size: 12px; color: var(--text-muted); margin-top: 3px; }
+    .header-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .reminder-thumb {
+      width: 52px; height: 52px; border-radius: 10px; object-fit: cover;
+      object-position: center 35%; border: 2px solid var(--accent); flex-shrink: 0;
+    }
+
+    button, input, select, textarea, a.nav-btn {
+      font-family: inherit; font-size: 13px; color: var(--text);
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 6px; padding: 7px 10px; outline: none; text-decoration: none;
+    }
+    button, a.nav-btn { cursor: pointer; font-weight: 500; display: inline-flex; align-items: center; gap: 6px; }
+    button:hover, a.nav-btn:hover { border-color: var(--border-hover); }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+    button.danger { color: var(--red); border-color: transparent; background: transparent; padding: 4px 8px; font-size: 12px; }
+    button.danger:hover { background: var(--red-soft); }
+
+    .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 18px; }
+    .tab-btn {
+      background: transparent; border: 1px solid transparent; color: var(--text-muted);
+      padding: 7px 14px; border-radius: 7px; font-weight: 600; text-decoration: none;
+    }
+    .tab-btn.active { background: var(--surface); border-color: var(--border); color: var(--text); }
+
+    .panel {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 16px; margin-bottom: 16px;
+    }
+    .panel h2 {
+      font-size: 15px; font-weight: 650; margin-bottom: 12px;
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px;
+    }
+
+    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin-bottom: 10px; }
+    .field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
+    .field label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); font-weight: 600; }
+    textarea { resize: vertical; min-height: 64px; line-height: 1.45; }
+
+    .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 14px; }
+    .badge {
+      font-size: 11px; padding: 2px 8px; border-radius: 99px;
+      font-weight: 600; font-family: var(--mono); white-space: nowrap;
+    }
+    .badge.accent { background: var(--accent-soft); color: var(--accent); }
+    .badge.green { background: var(--green-soft); color: var(--green); }
+    .badge.yellow { background: var(--yellow-soft); color: var(--yellow); }
+    .badge.purple { background: var(--purple-soft); color: var(--purple); }
+    .badge.red { background: var(--red-soft); color: var(--red); }
+
+    .entry-list { display: flex; flex-direction: column; gap: 12px; }
+    .entry-card {
+      background: var(--bg); border: 1px solid var(--border);
+      border-radius: 8px; padding: 14px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .entry-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
+    .entry-meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .entry-date { font-family: var(--mono); font-weight: 700; font-size: 13px; }
+    .lane-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .lane-box {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 6px; padding: 10px 12px;
+    }
+    .lane-box.clinical { border-left: 3px solid var(--accent); }
+    .lane-box.raw { border-left: 3px solid var(--purple); }
+    .lane-label {
+      font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em;
+      color: var(--text-muted); font-weight: 700; margin-bottom: 4px;
+    }
+    .brief-preview {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+      padding: 14px; font-family: var(--mono); font-size: 12.5px;
+      white-space: pre-wrap; line-height: 1.55; max-height: 360px; overflow-y: auto;
+    }
+    .toast {
+      position: fixed; right: 20px; bottom: 20px; background: var(--surface-2);
+      border: 1px solid var(--border-hover); color: var(--text); padding: 9px 14px;
+      border-radius: 8px; font-size: 13px; opacity: 0; pointer-events: none; transition: opacity 0.2s;
+    }
+    .toast.show { opacity: 1; }
+
+    @media (max-width: 720px) {
+      .lane-grid { grid-template-columns: 1fr; }
+    }
+    @media print {
+      body { background: #fff; color: #000; padding: 0; }
+      header, .tabs, #addPanel, #entriesPanel, .no-print { display: none !important; }
+      #briefPanel { border: none; padding: 0; }
+      .brief-preview { border: none; max-height: none; font-family: Georgia, serif; font-size: 12pt; color: #000; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="title-group">
+        <h1>Care Coordination &amp; Anecdote Log</h1>
+        <div class="subtitle" id="pageSubtitle">Private dual-lane record: Objective clinical facts for PCP/Fiduciary brief + unfiltered personal anecdotes</div>
+      </div>
+      <div class="header-actions">
+        <a href="index.html" class="nav-btn">← Dashboard</a>
+        <button id="btnReload">Reload Disk</button>
+        <a href="reminder.png" target="_blank" title="Reminder">
+          <img src="reminder.png" alt="Reminder" class="reminder-thumb" />
+        </a>
+      </div>
+    </header>
+
+    <div class="tabs">
+      <a href="index.html" class="tab-btn">Upcoming &amp; Goals</a>
+      <a href="housing.html" class="tab-btn">Housing Modeler</a>
+      <span class="tab-btn active">Care &amp; Anecdote Log</span>
+    </div>
+
+    <!-- Add Entry -->
+    <section class="panel" id="addPanel">
+      <h2>Log New Incident / Anecdote <span class="badge purple">Private Lane Only</span></h2>
+      <div class="form-grid">
+        <div class="field">
+          <label>Date</label>
+          <input type="date" id="inDate" />
+        </div>
+        <div class="field">
+          <label>Category</label>
+          <select id="inCategory">
+            <option value="Cognitive / Memory">Cognitive / Memory</option>
+            <option value="Medical Avoidance">Medical Avoidance</option>
+            <option value="Executive Function">Executive Function</option>
+            <option value="Erratic Behavior">Erratic Behavior</option>
+            <option value="Daily Living">Daily Living</option>
+            <option value="Fiduciary / Housing">Fiduciary / Housing</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Observer / Source</label>
+          <input type="text" id="inSource" value="" placeholder="Observer / Source" />
+        </div>
+        <div class="field" style="justify-content:flex-end;">
+          <label style="display:flex; align-items:center; gap:6px; cursor:pointer; text-transform:none; font-size:13px; color:var(--text);">
+            <input type="checkbox" id="inIncludeBrief" checked style="width:auto;" />
+            Include clinical fact in PCP/Fiduciary Brief
+          </label>
+        </div>
+      </div>
+      <div class="lane-grid">
+        <div class="field">
+          <label>Objective Clinical Fact (Neutral — Goes to PCP / Fiduciary Brief)</label>
+          <textarea id="inClinical" placeholder="Observable, factual, neutral summary (e.g., missed appointment after losing ID; forgot next treatment step)."></textarea>
+        </div>
+        <div class="field">
+          <label>Unfiltered Anecdote / Vent (Private Only — Never Exported)</label>
+          <textarea id="inAnecdote" placeholder="Say what actually happened in plain English to get it out of your head."></textarea>
+        </div>
+      </div>
+      <div style="display:flex; justify-content:flex-end;">
+        <button class="primary" id="btnAddEntry">+ Save Entry</button>
+      </div>
+    </section>
+
+    <!-- 1-Click Clinical Collateral Brief -->
+    <section class="panel" id="briefPanel">
+      <h2>
+        1-Page PCP / Neurology Collateral Brief (Clinical Facts Only)
+        <span class="no-print" style="display:flex; gap:8px;">
+          <button class="primary" id="btnCopyBrief">Copy Clean Brief</button>
+          <button id="btnPrintBrief">Print / Save PDF</button>
+        </span>
+      </h2>
+      <div class="brief-preview" id="briefPreview">Loading...</div>
+    </section>
+
+    <!-- Entries Timeline -->
+    <section class="panel" id="entriesPanel">
+      <h2>
+        Logged Incidents &amp; Anecdotes
+        <span class="badge accent" id="entryCountBadge">0 entries</span>
+      </h2>
+      <div class="toolbar">
+        <select id="filterCat">
+          <option value="ALL">All Categories</option>
+          <option value="Cognitive / Memory">Cognitive / Memory</option>
+          <option value="Medical Avoidance">Medical Avoidance</option>
+          <option value="Executive Function">Executive Function</option>
+          <option value="Erratic Behavior">Erratic Behavior</option>
+          <option value="Daily Living">Daily Living</option>
+          <option value="Fiduciary / Housing">Fiduciary / Housing</option>
+        </select>
+        <input type="search" id="searchBox" placeholder="Search clinical facts or anecdotes..." style="flex:1; min-width:200px;" />
+      </div>
+      <div class="entry-list" id="entryList"></div>
+    </section>
+  </div>
+
+  <div class="toast" id="toast">Saved</div>
+
+  <script>
+    const API_URL = "/api/member/care-log";
+    let logData = { version: 1, entries: [] };
+    let currentMemberName = "Member";
+    fetch("/api/auth/me", { cache: "no-store" })
+      .then(r => r.ok ? r.json() : null)
+      .then(me => {
+        if (me && me.displayName) {
+          currentMemberName = me.displayName;
+          const inp = document.getElementById("inSource");
+          if (inp && !inp.value) inp.value = me.displayName;
+        }
+      })
+      .catch(() => {});
+
+    function localDateISO() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    }
+
+    function escapeHtml(s) {
+      return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.remove("show"), 1800);
+    }
+
+    async function loadLog() {
+      try {
+        const [lRes, sRes] = await Promise.all([
+          fetch(API_URL, { cache: "no-store" }),
+          fetch("/api/member/state", { cache: "no-store" }).catch(() => null)
+        ]);
+        if (sRes && sRes.ok) {
+          const st = await sRes.json();
+          document.body.classList.toggle("light", st.theme === "light");
+        }
+        if (lRes.ok) {
+          const d = await lRes.json();
+          if (d && Array.isArray(d.entries)) logData = d;
+        }
+      } catch (e) {
+        console.error(e);
+      }
+      render();
+    }
+
+    async function saveLog(msg) {
+      try {
+        const res = await fetch(API_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(logData)
+        });
+        if (res.ok && msg) showToast(msg);
+      } catch (e) {
+        showToast("Save failed");
+      }
+    }
+
+    function buildCleanBriefText() {
+      const items = (logData.entries || [])
+        .filter(e => e.includeInBrief && (e.clinicalFact || "").trim())
+        .sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+      if (!items.length) {
+        return "No clinical entries marked for export yet.";
+      }
+      const header = [
+        "FAMILY COLLATERAL OBSERVATION SUMMARY (FOR PRIMARY CARE / NEUROLOGY EVALUATION)",
+        `Prepared: ${localDateISO()}`,
+        "Purpose: Factual, dated family observations to assist clinician with cognitive and behavioral screening.",
+        ""
+      ];
+      const lines = items.map((e, i) =>
+        `${i + 1}. [${e.date || "Undated"} | ${e.category || "General"} | Observer: ${e.source || "Family"}]\n   ${e.clinicalFact.trim()}`
+      );
+      return [...header, ...lines].join("\n");
+    }
+
+    function render() {
+      if (logData.subtitle) {
+        document.getElementById("pageSubtitle").textContent = logData.subtitle;
+      }
+      document.getElementById("briefPreview").textContent = buildCleanBriefText();
+
+      const catFilter = document.getElementById("filterCat").value;
+      const q = document.getElementById("searchBox").value.trim().toLowerCase();
+      const sorted = [...(logData.entries || [])].sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+      const filtered = sorted.filter(e => {
+        if (catFilter !== "ALL" && e.category !== catFilter) return false;
+        if (q) {
+          const hay = `${e.date} ${e.category} ${e.source} ${e.clinicalFact} ${e.anecdote}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      document.getElementById("entryCountBadge").textContent = `${filtered.length} / ${sorted.length} entries`;
+      const list = document.getElementById("entryList");
+      if (!filtered.length) {
+        list.innerHTML = `<div style="color:var(--text-muted); font-size:13px;">No matching entries yet.</div>`;
+        return;
+      }
+
+      list.innerHTML = filtered.map(e => `
+        <div class="entry-card">
+          <div class="entry-head">
+            <div class="entry-meta">
+              <span class="entry-date">${escapeHtml(e.date || "Undated")}</span>
+              <span class="badge accent">${escapeHtml(e.category || "General")}</span>
+              <span class="badge yellow">Source: ${escapeHtml(e.source || "Family")}</span>
+              <label style="display:inline-flex; align-items:center; gap:5px; font-size:12px; color:var(--text-muted); cursor:pointer;">
+                <input type="checkbox" data-toggle="${escapeHtml(e.id)}" ${e.includeInBrief ? "checked" : ""} style="width:auto;" />
+                In Clinical Brief
+              </label>
+            </div>
+            <button class="danger" data-del="${escapeHtml(e.id)}">Delete</button>
+          </div>
+          <div class="lane-grid">
+            <div class="lane-box clinical">
+              <div class="lane-label">Objective Clinical Fact (Exportable)</div>
+              <div>${escapeHtml(e.clinicalFact || "—")}</div>
+            </div>
+            <div class="lane-box raw">
+              <div class="lane-label">Private Anecdote / Vent (Never Exported)</div>
+              <div>${escapeHtml(e.anecdote || "—")}</div>
+            </div>
+          </div>
+        </div>
+      `).join("");
+
+      list.querySelectorAll("[data-toggle]").forEach(cb => {
+        cb.onchange = () => {
+          const item = logData.entries.find(x => x.id === cb.dataset.toggle);
+          if (item) {
+            item.includeInBrief = cb.checked;
+            saveLog("Updated brief inclusion");
+            document.getElementById("briefPreview").textContent = buildCleanBriefText();
+          }
+        };
+      });
+
+      list.querySelectorAll("[data-del]").forEach(btn => {
+        btn.onclick = () => {
+          if (!confirm("Delete this log entry?")) return;
+          logData.entries = logData.entries.filter(x => x.id !== btn.dataset.del);
+          saveLog("Entry deleted");
+          render();
+        };
+      });
+    }
+
+    document.getElementById("btnAddEntry").onclick = () => {
+      const clinicalFact = document.getElementById("inClinical").value.trim();
+      const anecdote = document.getElementById("inAnecdote").value.trim();
+      if (!clinicalFact && !anecdote) {
+        showToast("Enter at least a clinical fact or anecdote");
+        return;
+      }
+      logData.entries.unshift({
+        id: "ml-" + Date.now(),
+        date: document.getElementById("inDate").value || localDateISO(),
+        category: document.getElementById("inCategory").value,
+        source: document.getElementById("inSource").value.trim() || currentMemberName,
+        includeInBrief: document.getElementById("inIncludeBrief").checked,
+        clinicalFact,
+        anecdote
+      });
+      document.getElementById("inClinical").value = "";
+      document.getElementById("inAnecdote").value = "";
+      saveLog("Entry saved");
+      render();
+    };
+
+    document.getElementById("btnCopyBrief").onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(buildCleanBriefText());
+        showToast("Clean clinical brief copied (private anecdotes excluded)");
+      } catch {
+        showToast("Copy failed — select text manually");
+      }
+    };
+    document.getElementById("btnPrintBrief").onclick = () => window.print();
+    document.getElementById("btnReload").onclick = loadLog;
+    document.getElementById("filterCat").onchange = render;
+    document.getElementById("searchBox").oninput = render;
+
+    document.getElementById("inDate").value = localDateISO();
+    loadLog();
+  </script>
+  <script src="lifeos-session.js"></script>
+</body>
+</html>
