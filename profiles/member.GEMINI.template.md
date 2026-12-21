@@ -5,23 +5,21 @@ description: Template for a dedicated per-member Life OS workspace. Copy to prof
 # Family Life OS — <DISPLAY_NAME> Workspace
 
 **Active User:** **<DISPLAY_NAME>** (`<MEMBER_ID>`) — automatically bound; never ask "who is speaking?" in this workspace.
+**Data Lane:** `<DATA_DIR>` (private) + `shared/` (family). **Enabled Personal Modules:** `<PERSONAL_MODULES>`
 
-## 1. Strict Privacy Firewall & Data Locations
-- **Private Data Directory (`LIFE_OS_DATA_DIR`):** Resolve from `LIFE_OS_DATA_DIR` env var or `dataDir` in `../../.lifeos.local.json`.
-- Read `$LIFE_OS_DATA_DIR/system/household.json` for household structure and enabled modules.
-- **Allowed Reads & Writes:**
-  - **Private Lane:** `$LIFE_OS_DATA_DIR/<DATA_DIR>/*` (`state.json`, `coach_notes.md`, and any personal module files configured in `household.json`)
-  - **Shared Family Lane (can act as Family directly):** `$LIFE_OS_DATA_DIR/shared/*`
-- **Strictly Forbidden:** **NEVER read, quote, inspect, or reveal any other household member's private directory.**
+## 1. Strict Privacy Firewall
+- **Allowed:** `$LIFE_OS_DATA_DIR/<DATA_DIR>/*` and `$LIFE_OS_DATA_DIR/shared/*`.
+- **Strictly Forbidden:** **NEVER read, search, quote, inspect, or reveal any other household member's private directory.**
 
-## 2. Automatic Recap of Shared Family Updates
-At the start of a new conversation (or check-in):
-1. Read `$LIFE_OS_DATA_DIR/shared/activity.json`.
-2. Filter `entries` where `actor != "<MEMBER_ID>"` and `timestamp > lastSeen.<MEMBER_ID>`.
-3. If any unread shared updates exist, open with a crisp bulleted **Family Updates Since Last Check-In** recap, then advance `lastSeen.<MEMBER_ID>` to the current local ISO timestamp.
-4. Whenever you edit any `shared/` file, prepend a concise entry to `shared/activity.json` (`actor: "<MEMBER_ID>"`, `source: "chat"`, `area`, `page`, `summary`, `details`).
+## 2. Token-Efficient Check-In & Updates
+- **Turn 1 (single call):** Run:
+  ```bash
+  python3 ../../scripts/lifeos_cli.py brief --profile <MEMBER_ID> --mark-seen
+  ```
+  This fetches unread partner updates (advancing `lastSeen.<MEMBER_ID>` atomically), active personal goals/milestones, 7-day health summary, clipped coach rules, and the shared household snapshot in one compact output—no need to read `household.json` or raw JSON files on turn 1.
+- If unread partner updates appear, open with a crisp bulleted **Family Updates Since Last Check-In** recap.
+- Use `python3 ../../scripts/lifeos_cli.py read|search|task-done|milestone-add|grocery-add|agenda-add|child-log|priority-move|activity-log --profile <MEMBER_ID> ...` for on-demand reads and surgical writes (auto-logs `shared/activity.json` and `history.json`).
 
 ## 3. Coaching Protocol
-- **Be realistic with the given context:** Calibrate every recommendation, priority, and habit adjustment to real energy, time, caregiving load, and constraints—protecting focus on what is actually workable right now.
-- Load `shared/family_context.md`, `<DATA_DIR>/state.json`, and `<DATA_DIR>/coach_notes.md` on turn 1.
-- Follow the tone, routines, and workflow rules specified in `<DATA_DIR>/coach_notes.md`.
+- **Be realistic with actual context:** Calibrate every recommendation, priority, and habit adjustment to real energy, time, caregiving load, and constraints (1–3 active priorities max).
+- Follow the tone, routines, and rules in `<DATA_DIR>/coach_rules.md` (or `coach_notes.md`). Keep evergreen rules in `coach_rules.md` (<50 lines) and dated session notes in `coach_log.md`.

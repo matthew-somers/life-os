@@ -24,6 +24,39 @@
     return clean.startsWith("/") ? clean : "/" + clean;
   }
 
+  function pagePath() {
+    const p = window.location.pathname || "/";
+    if (p.endsWith("/")) return "/";
+    const last = p.slice(p.lastIndexOf("/"));
+    return last || "/";
+  }
+
+  function relHref(href) {
+    return String(href || "").replace(/^\/+/, "");
+  }
+
+  let deferredInstallPrompt = null;
+  function registerPwaInstall() {
+    if ("serviceWorker" in navigator) {
+      const proto = window.location.protocol;
+      const host = window.location.hostname;
+      if (proto === "https:" || host === "localhost" || host === "127.0.0.1") {
+        navigator.serviceWorker.register("./sw.js").catch(() => {});
+      }
+    }
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      const btn = document.getElementById("lifeosBtnInstall");
+      if (btn) btn.style.display = "inline-flex";
+    });
+    window.addEventListener("appinstalled", () => {
+      deferredInstallPrompt = null;
+      const btn = document.getElementById("lifeosBtnInstall");
+      if (btn) btn.style.display = "none";
+    });
+  }
+
   function injectStyles() {
     if (document.getElementById("lifeos-session-styles")) return;
     const style = document.createElement("style");
@@ -230,6 +263,66 @@
         font-weight: 700;
         padding: 4px 2px 2px;
       }
+      .lifeos-more-wrap {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+      }
+      .lifeos-more-btn {
+        min-width: 34px;
+        padding: 5px 10px;
+        font-size: 15px;
+        font-weight: 700;
+        line-height: 1;
+        letter-spacing: 0.08em;
+      }
+      .lifeos-more-menu {
+        display: none;
+        position: absolute;
+        top: calc(100% + 6px);
+        right: 0;
+        z-index: 950;
+        min-width: 175px;
+        max-width: calc(100vw - 24px);
+        padding: 6px;
+        border-radius: 10px;
+        background: var(--surface, #161b22);
+        border: 1px solid var(--border, #2d3540);
+        box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+        flex-direction: column;
+        gap: 3px;
+      }
+      .lifeos-more-menu.open {
+        display: flex;
+      }
+      .lifeos-more-menu button {
+        width: 100%;
+        text-align: left;
+        justify-content: flex-start;
+        background: transparent !important;
+        border: 1px solid transparent !important;
+        border-radius: 7px;
+        padding: 8px 10px;
+        font-size: 13px;
+        font-weight: 500;
+        color: var(--text, #e6edf3);
+        cursor: pointer;
+      }
+      .lifeos-more-menu button:hover {
+        background: var(--surface-2, #1f2630) !important;
+        border-color: var(--border, #2d3540) !important;
+      }
+      .lifeos-more-menu button.danger {
+        color: var(--red, #f85149);
+        margin-top: 4px;
+        border-top: 1px solid var(--border, #2d3540) !important;
+        border-top-left-radius: 0;
+        border-top-right-radius: 0;
+        padding-top: 9px;
+      }
+      .lifeos-more-menu button.danger:hover {
+        background: var(--red-soft, rgba(248, 81, 73, 0.14)) !important;
+      }
       .lifeos-mobile-bar {
         display: none;
       }
@@ -286,7 +379,7 @@
   }
 
   function syncNavAndLabels(me, household) {
-    const currentPath = window.location.pathname;
+    const currentPath = pagePath();
     const modules = (household?.shared?.modules || []).filter(m => m.enabled !== false && m.status !== "archived");
     const enabledSharedPaths = new Set(modules.map(m => normPath(m.href)).filter(Boolean));
     const allowedPrivate = new Set((me.pages || []).map(normPath).filter(Boolean));
@@ -394,6 +487,12 @@
       link.href = "manifest.json";
       document.head.appendChild(link);
     }
+    if (!document.querySelector('link[rel="apple-touch-icon"]')) {
+      const icon = document.createElement("link");
+      icon.rel = "apple-touch-icon";
+      icon.href = "icon-192.png";
+      document.head.appendChild(icon);
+    }
     if (!document.querySelector('meta[name="theme-color"]')) {
       const meta = document.createElement("meta");
       meta.name = "theme-color";
@@ -411,14 +510,27 @@
   function renderMobileBar(me, household) {
     if (document.getElementById("lifeosMobileBar")) return;
     const depName = (household?.dependents || [])[0]?.displayName || "Child";
-    const cur = window.location.pathname;
+    const activeModIds = new Set(
+      (household?.shared?.modules || [])
+        .filter(m => m.enabled !== false && m.status !== "archived")
+        .map(m => m.id)
+    );
+    const cur = pagePath();
     const navItems = [
       { href: "family.html", label: "Today" },
-      { href: "priorities.html", label: "Focus" },
-      { href: "child.html", label: depName.slice(0, 8) },
-      { href: "meals.html", label: "Meals" },
-      { href: "history.html", label: "History" }
+      { href: "priorities.html", label: "Focus" }
     ];
+    if (activeModIds.has("child")) {
+      navItems.push({ href: "child.html", label: depName.slice(0, 8) });
+    } else if (me && me.role !== "wallboard" && me.home) {
+      navItems.push({ href: relHref(me.home), label: "Mine" });
+    }
+    if (activeModIds.has("meals")) {
+      navItems.push({ href: "meals.html", label: "Meals" });
+    } else if (activeModIds.has("finances")) {
+      navItems.push({ href: "finances.html", label: "Money" });
+    }
+    navItems.push({ href: "history.html", label: "History" });
     const bar = document.createElement("nav");
     bar.id = "lifeosMobileBar";
     bar.className = "lifeos-mobile-bar";
@@ -460,7 +572,7 @@
         <ul class="lifeos-jump-list" id="lifeosJumpList" style="max-height:380px;"></ul>
         <div style="font-size:11px; color:var(--text-muted, #8b949e); display:flex; justify-content:space-between;">
           <span>Pages + live content search (2+ chars) · Enter to open · Esc to close</span>
-          <span>Ctrl+K / ⌘K</span>
+          <span>Ctrl+K</span>
         </div>
       </div>
     `;
@@ -547,26 +659,54 @@
     if (!actions || document.getElementById("lifeosUserPill")) return;
 
     const dotCls = me.accent || (me.role === "wallboard" ? "green" : "accent");
+    const isLocal = Boolean(me.localMode);
     const pill = document.createElement("div");
     pill.id = "lifeosUserPill";
     pill.className = "lifeos-user-pill";
     pill.innerHTML = `
       <span class="lifeos-user-dot ${esc(dotCls)}"></span>
       <span>${esc(me.displayName)}</span>
-      <button type="button" class="lifeos-mini-btn" id="lifeosBtnJump" title="Quick jump to any active or archived page (Ctrl+K / ⌘K)">⌘K</button>
+      <button type="button" class="lifeos-mini-btn" id="lifeosBtnInstall" style="display:${deferredInstallPrompt ? "inline-flex" : "none"}; border-color:var(--green, #3fb950); color:var(--green, #3fb950);" title="Install Life OS as an app on this device">Install</button>
+      ${isLocal ? `<button type="button" class="lifeos-mini-btn" id="lifeosBtnLocal" title="100% on-device storage — Export or Import JSON backup">Local</button>` : ""}
+      <button type="button" class="lifeos-mini-btn" id="lifeosBtnJump" title="Search pages, goals, milestones, and records (Ctrl+K)">Search</button>
       ${me.role !== "wallboard" ? `<button type="button" class="lifeos-mini-btn" id="lifeosBtnPin" title="Set or remove optional login PIN">PIN</button>` : ""}
       <button type="button" class="lifeos-mini-btn" id="lifeosBtnSwitch" title="Switch profile">Switch</button>
     `;
     actions.insertBefore(pill, actions.firstChild);
 
+    const installBtn = pill.querySelector("#lifeosBtnInstall");
+    if (installBtn) {
+      installBtn.onclick = async () => {
+        if (!deferredInstallPrompt) return;
+        deferredInstallPrompt.prompt();
+        try { await deferredInstallPrompt.userChoice; } catch {}
+        deferredInstallPrompt = null;
+        installBtn.style.display = "none";
+      };
+    }
+    const localBtn = pill.querySelector("#lifeosBtnLocal");
+    if (localBtn && window.LIFEOS_LOCAL) {
+      localBtn.onclick = () => window.LIFEOS_LOCAL.openBackupModal();
+    }
     pill.querySelector("#lifeosBtnJump").onclick = () => openQuickJump(me, household);
     const pinBtn = pill.querySelector("#lifeosBtnPin");
     if (pinBtn) pinBtn.onclick = () => openPinDialog(me);
 
     pill.querySelector("#lifeosBtnSwitch").onclick = async () => {
       try { await fetch("/api/auth/logout", { method: "POST" }); } catch {}
-      window.location.href = "/login.html";
+      window.location.href = "login.html";
     };
+
+    if (isLocal && window.LIFEOS_LOCAL) {
+      document.querySelectorAll('a[href="/api/backup"]').forEach(a => {
+        a.textContent = "Backup JSON";
+        a.title = "Download a local JSON backup of all Life OS data on this device";
+        a.onclick = (e) => {
+          e.preventDefault();
+          window.LIFEOS_LOCAL.downloadBackup();
+        };
+      });
+    }
 
     document.addEventListener("keydown", (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
@@ -578,7 +718,7 @@
 
   async function renderRecapBanner(me, household) {
     if (me.role === "wallboard") return;
-    const page = window.location.pathname;
+    const page = pagePath();
     if (page !== me.home && page !== "/family.html" && page !== "/") return;
 
     try {
@@ -619,7 +759,7 @@
             <span class="lifeos-recap-area">${esc(areaLabel)}</span>
             <span class="lifeos-recap-summary">${esc(item.summary)}</span>
             <span class="lifeos-recap-time">${esc(formatStamp(item.timestamp))}</span>
-            ${item.page ? `<a class="lifeos-recap-link" href="${esc(item.page)}">Open →</a>` : ""}
+            ${item.page ? `<a class="lifeos-recap-link" href="${esc(relHref(item.page))}">Open →</a>` : ""}
             ${details}
           </li>
         `;
@@ -652,8 +792,86 @@
     } catch {}
   }
 
+  function collapseHeaderUtilities() {
+    const actions = document.querySelector(".header-actions");
+    if (!actions || document.getElementById("lifeosMoreWrap")) return;
+
+    const overflowIds = ["btnReloadDisk", "btnReload", "btnExport", "btnImport", "btnTheme", "btnReset"];
+    const toMove = overflowIds
+      .map(id => actions.querySelector(`#${id}`))
+      .filter(Boolean);
+    if (!toMove.length) return;
+
+    const wrap = document.createElement("div");
+    wrap.id = "lifeosMoreWrap";
+    wrap.className = "lifeos-more-wrap";
+
+    const trigger = document.createElement("button");
+    trigger.type = "button";
+    trigger.id = "lifeosMoreBtn";
+    trigger.className = "lifeos-more-btn";
+    trigger.textContent = "...";
+    trigger.title = "More options";
+    trigger.setAttribute("aria-label", "More options");
+    trigger.setAttribute("aria-haspopup", "menu");
+    trigger.setAttribute("aria-expanded", "false");
+
+    const menu = document.createElement("div");
+    menu.id = "lifeosMoreMenu";
+    menu.className = "lifeos-more-menu";
+    menu.setAttribute("role", "menu");
+
+    toMove.forEach(btn => {
+      btn.setAttribute("role", "menuitem");
+      menu.appendChild(btn);
+    });
+
+    wrap.appendChild(trigger);
+    wrap.appendChild(menu);
+
+    const reminderLink = actions.querySelector('a[href="reminder.png"]');
+    if (reminderLink) {
+      actions.insertBefore(wrap, reminderLink);
+    } else {
+      actions.appendChild(wrap);
+    }
+
+    function setOpen(open) {
+      if (open) {
+        const rect = trigger.getBoundingClientRect();
+        const flipLeft = rect.right < 200;
+        menu.style.left = flipLeft ? "0" : "auto";
+        menu.style.right = flipLeft ? "auto" : "0";
+      }
+      menu.classList.toggle("open", open);
+      trigger.setAttribute("aria-expanded", open ? "true" : "false");
+    }
+
+    trigger.addEventListener("click", (e) => {
+      e.stopPropagation();
+      setOpen(!menu.classList.contains("open"));
+    });
+
+    menu.addEventListener("click", (e) => {
+      if (e.target.closest("button")) {
+        setTimeout(() => setOpen(false), 0);
+      }
+    });
+
+    document.addEventListener("click", (e) => {
+      if (!wrap.contains(e.target)) setOpen(false);
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") setOpen(false);
+    });
+  }
+
   window.LIFEOS_CONTEXT = (async function initSession() {
     injectStyles();
+    collapseHeaderUtilities();
+    injectPwaTags();
+    registerPwaInstall();
     try {
       const [meRes, hhRes] = await Promise.all([
         fetch("/api/auth/me", { cache: "no-store" }),
@@ -663,17 +881,38 @@
       const me = await meRes.json();
       const household = hhRes.ok ? await hhRes.json() : null;
       if (!me.authenticated) {
-        const next = encodeURIComponent(window.location.pathname + window.location.search);
-        window.location.href = `/login.html?next=${next}`;
+        const next = encodeURIComponent(pagePath() + window.location.search);
+        window.location.href = `login.html?next=${next}`;
         return null;
       }
-      injectPwaTags();
+      const curPage = pagePath();
+      if ((curPage === "/" || curPage === "/index.html") && me.home && me.home !== "/index.html" && !(me.pages || []).includes("/index.html")) {
+        window.location.href = relHref(me.home);
+        return null;
+      }
       syncNavAndLabels(me, household);
       renderProfilePill(me, household);
       renderMobileBar(me, household);
       renderRecapBanner(me, household);
       return { me, household };
     } catch {
+      if (window.LIFEOS_SERVER_OFFLINE && !document.getElementById("lifeosOfflineBanner")) {
+        const b = document.createElement("div");
+        b.id = "lifeosOfflineBanner";
+        b.className = "lifeos-recap-banner";
+        b.style.borderLeftColor = "var(--yellow, #d29922)";
+        b.style.margin = "12px";
+        b.innerHTML = `
+          <div class="lifeos-recap-head">
+            <div class="lifeos-recap-title">Home Life OS Server Offline</div>
+            <button type="button" class="lifeos-mini-btn" onclick="window.location.reload()">Retry</button>
+          </div>
+          <div style="font-size:12.5px; color:var(--text-muted, #8b949e);">
+            Could not reach your home server. Connect to home Wi-Fi or Tailscale and tap Retry.
+          </div>
+        `;
+        document.body.insertBefore(b, document.body.firstChild);
+      }
       return null;
     }
   })();

@@ -4,6 +4,11 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Life OS — Select Profile</title>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#0d1117" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
   <link rel="icon" type="image/png" href="reminder.png" />
   <style>
     :root {
@@ -191,22 +196,125 @@
       padding-top: 14px;
       line-height: 1.5;
     }
+
+    .setup-panel {
+      display: none;
+      flex-direction: column;
+      gap: 14px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+    }
+    .setup-panel.show { display: flex; }
+    .setup-mode-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 10px;
+    }
+    .mode-opt {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding: 12px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      cursor: pointer;
+      text-align: left;
+    }
+    .mode-opt.active {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+    .setup-fields {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 10px;
+    }
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .field label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+    .setup-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+      padding-top: 4px;
+    }
   </style>
 </head>
 <body>
   <div class="shell">
     <div class="top">
       <div class="brand">
-        <img src="reminder.png" alt="Reminder" class="reminder-thumb" onerror="this.style.display='none'" />
+        <img src="reminder.png" alt="Life OS" class="reminder-thumb" onerror="this.onerror=null;this.src='icon.svg';" />
         <div>
           <h1 id="householdTitle">Family Life OS</h1>
-          <div class="sub">Choose your profile for this browser or device.</div>
+          <div class="sub" id="householdSub">Choose your profile for this browser or device.</div>
         </div>
       </div>
-      <button id="btnTheme" type="button">Light / Dark</button>
+      <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+        <button id="btnInstallApp" type="button" style="display:none; border-color:var(--green); color:var(--green);">Install App</button>
+        <button id="btnTheme" type="button">Light / Dark</button>
+      </div>
     </div>
 
     <div class="error" id="errBox"></div>
+
+    <form class="setup-panel" id="localSetupForm">
+      <div>
+        <div style="font-size:16px; font-weight:700;">Set Up Life OS on This Device</div>
+        <div class="sub" style="margin-top:4px;">Runs 100% locally in your phone or browser storage—no server or cloud account needed. Start realistic and customize anytime.</div>
+      </div>
+      <div class="setup-mode-row">
+        <button type="button" class="mode-opt active" id="modeSolo">
+          <strong style="font-size:13.5px;">Just Me (Solo)</strong>
+          <span style="font-size:12px; color:var(--text-muted);">Personal dashboard, focus goals, meals, finances &amp; history.</span>
+        </button>
+        <button type="button" class="mode-opt" id="modeHousehold">
+          <strong style="font-size:13.5px;">Couple / Household</strong>
+          <span style="font-size:12px; color:var(--text-muted);">Adds partner profile, weekly sync, conflict log &amp; wallboard.</span>
+        </button>
+      </div>
+      <div class="setup-fields">
+        <div class="field">
+          <label for="setupPrimaryName">Your Name</label>
+          <input id="setupPrimaryName" type="text" placeholder="e.g. Alex" required />
+        </div>
+        <div class="field" id="setupPartnerWrap" style="display:none;">
+          <label for="setupPartnerName">Partner Name (optional)</label>
+          <input id="setupPartnerName" type="text" placeholder="e.g. Sam" />
+        </div>
+        <div class="field">
+          <label for="setupChildName">Child / Dependent Name (optional)</label>
+          <input id="setupChildName" type="text" placeholder="Leave blank to hide Child tab" />
+        </div>
+        <div class="field">
+          <label for="setupHouseholdName">Space Name (optional)</label>
+          <input id="setupHouseholdName" type="text" placeholder="e.g. My Life OS" />
+        </div>
+      </div>
+      <div class="field">
+        <label for="setupFirstGoal">One Realistic 30-Day Priority (optional)</label>
+        <input id="setupFirstGoal" type="text" placeholder="e.g. Walk 20 min 4x/week, or finish tax prep" />
+      </div>
+      <div class="setup-actions">
+        <label style="font-size:12.5px; color:var(--accent); cursor:pointer; font-weight:600;">
+          Restore from Backup JSON…
+          <input type="file" id="setupImportFile" accept="application/json,.json" style="display:none;" />
+        </label>
+        <button type="submit" class="primary">Start Local Life OS →</button>
+      </div>
+    </form>
 
     <div class="grid" id="profileGrid"></div>
 
@@ -219,14 +327,37 @@
       </div>
     </form>
 
-    <div class="foot">
+    <div class="foot" id="loginFoot">
       <strong>Remembered automatically:</strong> Signing in saves a persistent cookie in this browser profile or phone so you won’t need to choose your user again. Every household member can view and edit shared pages, and each personal dashboard recaps shared updates made by others.
     </div>
   </div>
 
+  <script src="lifeos-local.js"></script>
   <script>
     let household = null;
     let selectedProfile = null;
+    let setupMode = "solo";
+    let deferredInstallPrompt = null;
+
+    if ("serviceWorker" in navigator) {
+      const proto = window.location.protocol;
+      const host = window.location.hostname;
+      if (proto === "https:" || host === "localhost" || host === "127.0.0.1") {
+        navigator.serviceWorker.register("./sw.js").catch(() => {});
+      }
+    }
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      document.getElementById("btnInstallApp").style.display = "inline-block";
+    });
+    document.getElementById("btnInstallApp").onclick = async () => {
+      if (!deferredInstallPrompt) return;
+      deferredInstallPrompt.prompt();
+      try { await deferredInstallPrompt.userChoice; } catch {}
+      deferredInstallPrompt = null;
+      document.getElementById("btnInstallApp").style.display = "none";
+    };
 
     function esc(s) {
       return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -255,20 +386,21 @@
     }
 
     function resolveRedirect(profileId, defaultHome) {
+      const toRel = (p) => String(p || "family.html").replace(/^\/+/, "");
       const params = new URLSearchParams(window.location.search);
       const next = params.get("next") || "";
       if (!next.startsWith("/") || next.startsWith("//") || next.startsWith("/login.html")) {
-        return defaultHome;
+        return toRel(defaultHome);
       }
       const nextPath = next.split("?")[0].split("#")[0];
       const members = household?.members || [];
       const sharedSet = new Set(["/family.html", "/priorities.html", "/child.html", "/meals.html", "/sync.html", "/conflicts.html", "/finances.html", "/health.html", "/history.html", "/goal-page.html"]);
-      if (sharedSet.has(nextPath)) return next;
+      if (sharedSet.has(nextPath)) return toRel(next);
       const member = members.find(m => m.id === profileId);
       if (member && Array.isArray(member.pages) && member.pages.includes(nextPath)) {
-        return next;
+        return toRel(next);
       }
-      return defaultHome;
+      return toRel(defaultHome);
     }
 
     async function doLogin(profileId, pin) {
@@ -301,6 +433,21 @@
         const hhName = data.householdName || household?.householdName || "Family Life OS";
         document.title = `${hhName} — Select Profile`;
         document.getElementById("householdTitle").textContent = hhName;
+
+        if (data.localMode && !data.initialized) {
+          document.getElementById("householdSub").textContent = "100% On-Device Offline Mode — Quick First-Time Setup";
+          document.getElementById("localSetupForm").classList.add("show");
+          document.getElementById("profileGrid").style.display = "none";
+          document.getElementById("loginFoot").innerHTML = `<strong>Phone-Only Local Mode:</strong> All data stays on this device in browser IndexedDB (never uploaded to any server). Tap <strong>Add to Home Screen / Install App</strong> in Chrome for an app-like experience, and export a JSON backup anytime from the <strong>Local</strong> button.`;
+          return;
+        }
+
+        if (data.localMode) {
+          document.getElementById("householdSub").textContent = "100% On-Device Local Mode — Choose your profile.";
+          document.getElementById("loginFoot").innerHTML = `<strong>On-Device Storage:</strong> Your data stays locally on this device in IndexedDB. <button type="button" id="btnOpenLocalBackup" style="margin-left:6px; padding:3px 8px; font-size:11.5px;">Backup / Restore JSON</button>`;
+          const bBtn = document.getElementById("btnOpenLocalBackup");
+          if (bBtn && window.LIFEOS_LOCAL) bBtn.onclick = () => window.LIFEOS_LOCAL.openBackupModal();
+        }
 
         const grid = document.getElementById("profileGrid");
         grid.innerHTML = "";
@@ -352,6 +499,56 @@
       document.getElementById("pinForm").classList.remove("show");
       document.querySelectorAll(".card").forEach(c => c.classList.remove("selected"));
       showError("");
+    };
+
+    document.getElementById("modeSolo").onclick = () => {
+      setupMode = "solo";
+      document.getElementById("modeSolo").classList.add("active");
+      document.getElementById("modeHousehold").classList.remove("active");
+      document.getElementById("setupPartnerWrap").style.display = "none";
+    };
+    document.getElementById("modeHousehold").onclick = () => {
+      setupMode = "household";
+      document.getElementById("modeHousehold").classList.add("active");
+      document.getElementById("modeSolo").classList.remove("active");
+      document.getElementById("setupPartnerWrap").style.display = "flex";
+    };
+    document.getElementById("localSetupForm").onsubmit = async (e) => {
+      e.preventDefault();
+      showError("");
+      try {
+        const res = await fetch("/api/local/setup", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            mode: setupMode,
+            primaryName: document.getElementById("setupPrimaryName").value.trim(),
+            partnerName: document.getElementById("setupPartnerName").value.trim(),
+            childName: document.getElementById("setupChildName").value.trim(),
+            householdName: document.getElementById("setupHouseholdName").value.trim(),
+            firstGoal: document.getElementById("setupFirstGoal").value.trim()
+          })
+        });
+        const out = await res.json();
+        if (!res.ok) {
+          showError(out.error || "Could not finish setup");
+          return;
+        }
+        window.location.href = String(out.home || "index.html").replace(/^\/+/, "");
+      } catch (err) {
+        showError("Setup error: " + (err.message || err));
+      }
+    };
+    document.getElementById("setupImportFile").onchange = async (e) => {
+      const f = e.target.files && e.target.files[0];
+      if (!f || !window.LIFEOS_LOCAL) return;
+      showError("");
+      try {
+        await window.LIFEOS_LOCAL.importBackupFile(f);
+        window.location.href = "index.html";
+      } catch (err) {
+        showError(err.message || "Invalid backup file");
+      }
     };
 
     init();

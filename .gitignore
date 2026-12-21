@@ -18,6 +18,9 @@ profiles/*/
 data/
 *.log
 *.png
+!web/icon-192.png
+!web/icon-512.png
+!web/icon-maskable-512.png
 *.jpg
 *.jpeg
 household.json
@@ -30,6 +33,10 @@ health_data.json
 playnite_games.json
 last_webhook_payload.json
 coach_notes.md
+coach_rules.md
+coach_log.md
+brief.md
+*_brief.md
 housing.json
 care_log.json
 child.json

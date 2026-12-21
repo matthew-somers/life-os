@@ -1,0 +1,1557 @@
+/* Life OS Local-Device Storage Adapter (IndexedDB)
+ * Enables 100% offline, phone-only PWA usage (e.g. GitHub Pages + Android Chrome)
+ * without requiring server.py. When a real server.py backend is present, all /api/*
+ * calls pass straight through untouched.
+ */
+(function () {
+  if (window.__LIFEOS_LOCAL_LOADED__) return;
+  window.__LIFEOS_LOCAL_LOADED__ = true;
+
+  const realFetch = window.fetch.bind(window);
+  const DB_NAME = "lifeos_local_v1";
+  const STORE_NAME = "kv";
+  const LS_FALLBACK_PREFIX = "lifeos_idb_fb::";
+  const SESSION_KEY = "lifeos_local_session_user";
+  const SEEN_SERVER_KEY = "lifeos_seen_server_origin";
+  const MODE_OVERRIDE_KEY = "lifeos_storage_mode";
+
+  const SHARED_PAGES = new Set([
+    "/family.html",
+    "/priorities.html",
+    "/child.html",
+    "/meals.html",
+    "/sync.html",
+    "/conflicts.html",
+    "/finances.html",
+    "/health.html",
+    "/history.html",
+    "/goal-page.html"
+  ]);
+
+  let resolvedMode = "unknown"; // "server" | "local" | "offline-server"
+  let modePromise = null;
+  let dbPromise = null;
+
+  function nowIso() {
+    return new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
+  }
+
+  function nowIsoMs() {
+    return new Date().toISOString();
+  }
+
+  function todayLocal() {
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+  }
+
+  function randHex(len) {
+    const arr = new Uint8Array(len);
+    if (window.crypto && crypto.getRandomValues) {
+      crypto.getRandomValues(arr);
+    } else {
+      for (let i = 0; i < len; i++) arr[i] = Math.floor(Math.random() * 256);
+    }
+    return Array.from(arr, b => b.toString(16).padStart(2, "0")).join("");
+  }
+
+  function safeSlug(text) {
+    const s = String(text || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 48);
+    return s || ("goal-" + randHex(3));
+  }
+
+  function trunc(text, limit) {
+    const s = String(text || "").trim().replace(/\s+/g, " ");
+    if (s.length <= limit) return s;
+    return s.slice(0, Math.max(0, limit - 1)) + "…";
+  }
+
+  function clone(obj) {
+    return obj === undefined ? undefined : JSON.parse(JSON.stringify(obj));
+  }
+
+  /* ---------------- IndexedDB Key-Value Store ---------------- */
+  function openDb() {
+    if (dbPromise) return dbPromise;
+    dbPromise = new Promise((resolve) => {
+      if (!window.indexedDB) {
+        resolve(null);
+        return;
+      }
+      try {
+        const req = indexedDB.open(DB_NAME, 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(STORE_NAME)) {
+            db.createObjectStore(STORE_NAME);
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => resolve(null);
+      } catch {
+        resolve(null);
+      }
+    });
+    return dbPromise;
+  }
+
+  async function dbGet(key, fallback) {
+    const db = await openDb();
+    if (!db) {
+      try {
+        const raw = localStorage.getItem(LS_FALLBACK_PREFIX + key);
+        return raw !== null ? JSON.parse(raw) : clone(fallback);
+      } catch {
+        return clone(fallback);
+      }
+    }
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(STORE_NAME, "readonly");
+        const req = tx.objectStore(STORE_NAME).get(key);
+        req.onsuccess = () => resolve(req.result !== undefined ? clone(req.result) : clone(fallback));
+        req.onerror = () => resolve(clone(fallback));
+      } catch {
+        resolve(clone(fallback));
+      }
+    });
+  }
+
+  async function dbHas(key) {
+    const val = await dbGet(key, "__MISSING__");
+    return val !== "__MISSING__";
+  }
+
+  async function dbSet(key, value) {
+    const copy = clone(value);
+    const db = await openDb();
+    if (!db) {
+      try {
+        localStorage.setItem(LS_FALLBACK_PREFIX + key, JSON.stringify(copy));
+      } catch {}
+      return;
+    }
+    return new Promise((resolve, reject) => {
+      try {
+        const tx = db.transaction(STORE_NAME, "readwrite");
+        tx.objectStore(STORE_NAME).put(copy, key);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      } catch (e) {
+        reject(e);
+      }
+    });
+  }
+
+  async function dbGetAllEntries() {
+    const db = await openDb();
+    if (!db) {
+      const out = {};
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith(LS_FALLBACK_PREFIX)) {
+          try {
+            out[k.slice(LS_FALLBACK_PREFIX.length)] = JSON.parse(localStorage.getItem(k));
+          } catch {}
+        }
+      }
+      return out;
+    }
+    return new Promise((resolve) => {
+      const out = {};
+      try {
+        const tx = db.transaction(STORE_NAME, "readonly");
+        const store = tx.objectStore(STORE_NAME);
+        const req = store.openCursor();
+        req.onsuccess = () => {
+          const cur = req.result;
+          if (cur) {
+            out[String(cur.key)] = clone(cur.value);
+            cur.continue();
+          } else {
+            resolve(out);
+          }
+        };
+        req.onerror = () => resolve(out);
+      } catch {
+        resolve(out);
+      }
+    });
+  }
+
+  async function dbClearAll() {
+    const db = await openDb();
+    if (!db) {
+      const keys = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith(LS_FALLBACK_PREFIX)) keys.push(k);
+      }
+      keys.forEach(k => localStorage.removeItem(k));
+      localStorage.removeItem(SESSION_KEY);
+      return;
+    }
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(STORE_NAME, "readwrite");
+        tx.objectStore(STORE_NAME).clear();
+        tx.oncomplete = () => {
+          localStorage.removeItem(SESSION_KEY);
+          resolve();
+        };
+        tx.onerror = () => resolve();
+      } catch {
+        resolve();
+      }
+    });
+  }
+
+  /* ---------------- Default Data Builders ---------------- */
+  function defaultModules(includeChild) {
+    return [
+      { id: "family", label: "Family Today", href: "/family.html", enabled: true, status: "active" },
+      { id: "priorities", label: "Priority Goals", href: "/priorities.html", enabled: true, status: "active" },
+      { id: "child", label: "Child Schedule", href: "/child.html", enabled: Boolean(includeChild), status: includeChild ? "active" : "archived" },
+      { id: "meals", label: "Weekly Meals", href: "/meals.html", enabled: true, status: "active" },
+      { id: "sync", label: "Weekly Sync", href: "/sync.html", enabled: true, status: "active" },
+      { id: "conflicts", label: "Conflicts", href: "/conflicts.html", enabled: true, status: "active" },
+      { id: "finances", label: "Financial Health", href: "/finances.html", enabled: true, status: "active" },
+      { id: "history", label: "History & Audit", href: "/history.html", enabled: true, status: "active" },
+      { id: "health", label: "Shared Health", href: "/health.html", enabled: true, status: "active" }
+    ];
+  }
+
+  function defaultFinances() {
+    return {
+      version: 1,
+      updatedAt: null,
+      currency: "$",
+      overview: {
+        monthlyNetIncome: 0,
+        monthlyEssentials: 0,
+        monthlyDiscretionary: 0,
+        emergencyFundCash: 0,
+        emergencyFundTargetMonths: 6,
+        investmentsTotal: 0,
+        debtTotal: 0,
+        notes: ""
+      },
+      buckets: [
+        { id: "fb-housing", name: "Housing (Rent / Mortgage / HOA)", kind: "Essential", budget: 0, actual: 0 },
+        { id: "fb-groceries", name: "Groceries & Household", kind: "Essential", budget: 0, actual: 0 },
+        { id: "fb-child", name: "Child / Family Care", kind: "Essential", budget: 0, actual: 0 },
+        { id: "fb-utilities", name: "Utilities, Insurance & Transit", kind: "Essential", budget: 0, actual: 0 },
+        { id: "fb-discretionary", name: "Fun, Dining & Discretionary", kind: "Flexible", budget: 0, actual: 0 },
+        { id: "fb-savings", name: "Savings & Investing", kind: "Savings", budget: 0, actual: 0 }
+      ],
+      goals: [
+        { id: "fg-efund", title: "6-Month Emergency Fund", target: 0, current: 0, due: "", notes: "Keep in high-yield liquid savings" }
+      ],
+      snapshots: []
+    };
+  }
+
+  function defaultMemberState(firstGoalTitle) {
+    const goals = firstGoalTitle
+      ? [{
+          id: "g-" + randHex(3),
+          title: firstGoalTitle,
+          lane: "Focus",
+          tier: "Tier 1",
+          status: "In Progress",
+          notes: "Keep scope realistic for your current energy and week.",
+          tasks: [{ id: "t-" + randHex(3), text: "Define one realistic 15-minute next step", done: false }]
+        }]
+      : [];
+    return {
+      version: 2,
+      updatedAt: nowIso(),
+      theme: localStorage.getItem("lifeos_theme") || "dark",
+      weeklyHabits: [],
+      upcomingTasks: [],
+      goals
+    };
+  }
+
+  function defaultHouseholdFromSetup(opts) {
+    const mode = opts.mode === "household" ? "household" : "solo";
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "America/Los_Angeles";
+    const primaryName = String(opts.primaryName || "Me").trim() || "Me";
+    const primaryId = safeSlug(primaryName).replace(/-/g, "_") || "me";
+    const partnerName = mode === "household" ? String(opts.partnerName || "").trim() : "";
+    const childName = String(opts.childName || "").trim();
+    const householdName = String(opts.householdName || "").trim() || (mode === "solo" ? `${primaryName}'s Life OS` : "Family Life OS");
+
+    const members = [
+      {
+        id: primaryId,
+        displayName: primaryName,
+        role: "adult",
+        accent: "accent",
+        dashboard: "/index.html",
+        dataDir: primaryId,
+        careLogFile: "care_log.json",
+        playnite: false,
+        pages: ["/index.html", "/stats.html", "/housing.html", "/care-log.html"],
+        nav: [
+          { href: "index.html", label: "Dashboard" },
+          { href: "stats.html", label: "Stats" },
+          { href: "housing.html", label: "Housing" },
+          { href: "care-log.html", label: "Care Log" }
+        ],
+        health: { enabled: true, syncWeightToState: true, trackCycle: false }
+      }
+    ];
+
+    if (partnerName) {
+      let partnerId = safeSlug(partnerName).replace(/-/g, "_") || "partner";
+      if (partnerId === primaryId) partnerId = partnerId + "_2";
+      members.push({
+        id: partnerId,
+        displayName: partnerName,
+        role: "adult",
+        accent: "purple",
+        dashboard: "/personal.html",
+        dataDir: partnerId,
+        careLogFile: "care_log.json",
+        playnite: false,
+        pages: ["/personal.html"],
+        nav: [{ href: "personal.html", label: "Dashboard" }],
+        health: { enabled: true, syncWeightToState: false, trackCycle: false }
+      });
+    }
+
+    const dependents = childName
+      ? [{ id: "child", displayName: childName, dataFile: "shared/child.json", mealsField: "child", page: "/child.html" }]
+      : [];
+
+    const modules = defaultModules(Boolean(childName));
+    if (mode === "solo") {
+      // Solo users still have Today, Priority Goals, Meals, Finances, History, Health active; archive couple-only sync/conflicts by default (still accessible anytime via Priorities -> Page Manager).
+      modules.forEach(m => {
+        if (m.id === "family") m.label = "Today";
+        if (m.id === "conflicts" || m.id === "sync") {
+          m.status = "archived";
+          m.enabled = false;
+        }
+      });
+    }
+
+    return {
+      version: 1,
+      householdName,
+      timezone: tz,
+      members,
+      dependents,
+      shared: {
+        wallboard: {
+          enabled: mode === "household",
+          id: "family",
+          displayName: "Family Wallboard",
+          home: "/family.html"
+        },
+        modules
+      },
+      legacyRedirects: {}
+    };
+  }
+
+  /* ---------------- Household & Auth Helpers ---------------- */
+  async function loadHousehold() {
+    return await dbGet("system/household.json", null);
+  }
+
+  function getMember(hh, uid) {
+    if (!hh || !uid) return null;
+    return (hh.members || []).find(m => m && m.id === uid) || null;
+  }
+
+  function getMemberPages(member) {
+    const out = new Set();
+    if (!member) return [];
+    if (member.dashboard) out.add(member.dashboard.startsWith("/") ? member.dashboard : "/" + member.dashboard);
+    (member.pages || []).forEach(p => {
+      if (p) out.add(p.startsWith("/") ? p : "/" + p);
+    });
+    return Array.from(out).sort();
+  }
+
+  function buildPublicHousehold(hh) {
+    if (!hh) return { version: 1, householdName: "Life OS", timezone: "UTC", members: [], dependents: [], shared: { modules: [] } };
+    return {
+      version: hh.version || 1,
+      householdName: hh.householdName || "Family Life OS",
+      timezone: hh.timezone || "UTC",
+      members: (hh.members || []).map(m => ({
+        id: m.id,
+        displayName: m.displayName || m.id,
+        role: m.role || "adult",
+        accent: m.accent || "accent",
+        dashboard: m.dashboard || "/personal.html",
+        pages: getMemberPages(m),
+        nav: m.nav || [],
+        health: m.health || {}
+      })),
+      dependents: (hh.dependents || []).map(d => ({
+        id: d.id || "child",
+        displayName: d.displayName || "Child",
+        mealsField: d.mealsField || "child",
+        page: d.page || "/child.html"
+      })),
+      shared: hh.shared || { modules: [] }
+    };
+  }
+
+  async function loadAuthConfig(hh) {
+    const cfg = await dbGet("system/auth_config.json", { version: 1, profiles: {} });
+    cfg.profiles = cfg.profiles || {};
+    if (hh) {
+      (hh.members || []).forEach(m => {
+        const cur = cfg.profiles[m.id] || {};
+        cfg.profiles[m.id] = {
+          displayName: m.displayName || m.id,
+          home: m.dashboard || "/personal.html",
+          accent: m.accent || "accent",
+          role: m.role || "adult",
+          pin: cur.pin || ""
+        };
+      });
+      const wb = hh.shared && hh.shared.wallboard;
+      if (wb && wb.enabled) {
+        const wid = wb.id || "family";
+        const cur = cfg.profiles[wid] || {};
+        cfg.profiles[wid] = {
+          displayName: wb.displayName || "Family Wallboard",
+          home: wb.home || "/family.html",
+          accent: "green",
+          role: "wallboard",
+          pin: cur.pin || ""
+        };
+      }
+    }
+    return cfg;
+  }
+
+  function getSessionUser(hh) {
+    const u = localStorage.getItem(SESSION_KEY) || "";
+    if (!u || !hh) return null;
+    if (getMember(hh, u)) return u;
+    const wb = hh.shared && hh.shared.wallboard;
+    if (wb && wb.enabled && (wb.id || "family") === u) return u;
+    return null;
+  }
+
+  async function appendActivity(hh, actor, source, area, page, summary, details) {
+    const act = await dbGet("shared/activity.json", { version: 1, updatedAt: null, lastSeen: {}, entries: [] });
+    const entry = {
+      id: "act-" + randHex(4),
+      timestamp: nowIsoMs(),
+      actor,
+      source: source || "web",
+      area: area || "family",
+      page: page || "/family.html",
+      summary: String(summary || ""),
+      details: Array.isArray(details) ? details : []
+    };
+    act.entries = [entry, ...(act.entries || [])].slice(0, 200);
+    act.updatedAt = entry.timestamp;
+    act.lastSeen = act.lastSeen || {};
+    act.lastSeen[actor] = entry.timestamp;
+    await dbSet("shared/activity.json", act);
+    return entry;
+  }
+
+  async function appendHistory(key, newEntries) {
+    const doc = await dbGet(key, { version: 1, updatedAt: null, entries: [] });
+    const stamped = newEntries.map(e => ({
+      id: e.id || ("hist-" + randHex(4)),
+      timestamp: e.timestamp || nowIsoMs(),
+      ...e
+    }));
+    doc.entries = [...stamped, ...(doc.entries || [])].slice(0, 1000);
+    doc.updatedAt = nowIsoMs();
+    await dbSet(key, doc);
+    return stamped;
+  }
+
+  async function runSearch(hh, user, member, query) {
+    const q = String(query || "").trim().toLowerCase();
+    if (q.length < 2) return [];
+    const hits = [];
+    function maybeAdd(title, snippet, href, area, scope) {
+      const hay = `${title} ${snippet} ${area}`.toLowerCase();
+      if (hay.includes(q)) {
+        hits.push({
+          title: trunc(title, 72),
+          snippet: trunc(snippet, 110),
+          href,
+          area,
+          scope: scope || "shared"
+        });
+      }
+    }
+
+    const prios = await dbGet("shared/priorities.json", {});
+    (prios.goals || []).forEach(g => {
+      if (g) maybeAdd(g.title || "", `[${g.bucket || ""}] ${g.why || ""} ${g.nextAction || ""}`, "priorities.html", "Priority Goals");
+    });
+
+    const child = await dbGet("shared/child.json", {});
+    const depName = child.childName || ((hh.dependents || [])[0] && hh.dependents[0].displayName) || "Child";
+    (child.wordAndMilestoneLog || []).forEach(m => {
+      if (m) maybeAdd(`${depName} (${m.type || "Log"})`, `${m.date || ""}: ${m.entry || ""}`, "child.html", depName);
+    });
+    (child.monthlyExpectations || []).forEach(e => {
+      if (e) maybeAdd(`${depName} — ${e.area || ""}`, e.expectation || "", "child.html", depName);
+    });
+    (child.games || []).forEach(g => {
+      if (g) maybeAdd(`Game: ${g.name || ""}`, g.goal || "", "child.html", depName);
+    });
+
+    const meals = await dbGet("shared/meals.json", {});
+    (meals.groceryList || []).forEach(g => {
+      if (g) maybeAdd(`Grocery: ${g.item || ""}`, `${g.store || ""} · ${g.checked ? "Done" : "Open"}`, "meals.html#groceries", "Meals");
+    });
+    (meals.recipes || []).forEach(r => {
+      if (r) maybeAdd(`Recipe: ${r.name || ""}`, `${r.servings || ""} · ${r.notes || ""}`, "meals.html", "Meals");
+    });
+
+    const sync = await dbGet("shared/sync.json", {});
+    (sync.nextAgenda || []).forEach(a => {
+      if (a) maybeAdd("Sync Agenda", a.text || "", "sync.html", "Weekly Sync");
+    });
+    (sync.activeAgreements || []).forEach(ag => {
+      if (ag) maybeAdd(`Agreement: ${ag.title || ""}`, ag.summary || "", "sync.html#agreements", "Weekly Sync");
+    });
+
+    const conflicts = await dbGet("shared/conflicts.json", {});
+    (conflicts.conflicts || []).forEach(c => {
+      if (c) maybeAdd(c.title || "", `${c.category || ""} · ${c.currentPlan || ""} ${c.sharedGround || ""}`, "conflicts.html", "Conflicts");
+    });
+
+    const fin = await dbGet("shared/finances.json", {});
+    (fin.goals || []).forEach(fg => {
+      if (fg) maybeAdd(`Financial Goal: ${fg.title || ""}`, fg.notes || "", "finances.html", "Financial Health");
+    });
+    (fin.buckets || []).forEach(fb => {
+      if (fb) maybeAdd(`Budget: ${fb.name || ""}`, `${fb.kind || ""} · budget ${fb.budget || 0}`, "finances.html", "Financial Health");
+    });
+
+    const allEntries = await dbGetAllEntries();
+    Object.keys(allEntries).forEach(k => {
+      if (k.startsWith("shared/custom_pages/") && k.endsWith(".json")) {
+        const cp = allEntries[k] || {};
+        const slug = cp.slug || k.slice("shared/custom_pages/".length, -5);
+        maybeAdd(cp.title || slug, cp.summary || "", `goal-page.html?slug=${encodeURIComponent(slug)}`, "Custom Goal");
+        (cp.items || []).forEach(it => {
+          if (it) maybeAdd(`${cp.title || slug}: ${it.text || it.label || it.option || ""}`, it.notes || "", `goal-page.html?slug=${encodeURIComponent(slug)}`, "Custom Goal");
+        });
+      }
+    });
+
+    if (member) {
+      const homeHref = String(member.dashboard || "/personal.html").replace(/^\//, "");
+      const st = await dbGet(`${member.dataDir || member.id}/state.json`, {});
+      (st.goals || []).forEach(g => {
+        if (g) maybeAdd(g.title || "", `[${g.status || ""}] ${g.notes || ""}`, homeHref, "My Goals", "personal");
+      });
+      (st.upcomingTasks || []).forEach(u => {
+        if (u) maybeAdd(`Milestone: ${u.text || ""}`, `${u.category || ""} · ${u.due || ""}`, homeHref, "My Goals", "personal");
+      });
+    }
+
+    return hits.slice(0, 30);
+  }
+
+  /* ---------------- Local API Router ---------------- */
+  function jsonResponse(status, payload) {
+    return new Response(JSON.stringify(payload), {
+      status,
+      headers: { "Content-Type": "application/json; charset=utf-8" }
+    });
+  }
+
+  async function readJsonBody(init) {
+    if (!init || init.body === undefined || init.body === null) return {};
+    if (typeof init.body === "string") {
+      try { return JSON.parse(init.body); } catch { return {}; }
+    }
+    return {};
+  }
+
+  async function handleLocalApi(urlObj, method, init) {
+    const path = urlObj.pathname;
+    const qs = urlObj.searchParams;
+    const hh = await loadHousehold();
+    const user = getSessionUser(hh);
+    const member = getMember(hh, user);
+
+    /* --- Local-only setup, backup export/import, reset --- */
+    if (path === "/api/local/setup" && method === "POST") {
+      const body = await readJsonBody(init);
+      const newHh = defaultHouseholdFromSetup(body);
+      await dbSet("system/household.json", newHh);
+      const authCfg = await loadAuthConfig(newHh);
+      await dbSet("system/auth_config.json", authCfg);
+
+      const firstGoal = String(body.firstGoal || "").trim();
+      for (let i = 0; i < newHh.members.length; i++) {
+        const m = newHh.members[i];
+        const stKey = `${m.dataDir || m.id}/state.json`;
+        if (!(await dbHas(stKey))) {
+          await dbSet(stKey, defaultMemberState(i === 0 ? firstGoal : ""));
+        }
+      }
+      if (!(await dbHas("shared/priorities.json"))) {
+        const prioGoals = firstGoal
+          ? [{
+              id: "pg-" + randHex(3),
+              title: firstGoal,
+              bucket: "active",
+              owner: newHh.members[0].displayName,
+              why: "Top realistic priority for this month",
+              nextAction: "Take one small concrete step this week",
+              updatedAt: nowIso()
+            }]
+          : [];
+        await dbSet("shared/priorities.json", {
+          version: 1,
+          updatedAt: nowIso(),
+          maxActive: 3,
+          currentContext: String(body.contextNote || "").trim(),
+          goals: prioGoals
+        });
+      }
+      if (!(await dbHas("shared/finances.json"))) {
+        await dbSet("shared/finances.json", defaultFinances());
+      }
+      if (newHh.dependents.length && !(await dbHas("shared/child.json"))) {
+        await dbSet("shared/child.json", {
+          version: 1,
+          childName: newHh.dependents[0].displayName,
+          dailyRhythm: [],
+          monthlyExpectations: [],
+          games: [],
+          wordAndMilestoneLog: [],
+          growthLog: [],
+          caregiverNotes: []
+        });
+      }
+
+      const primary = newHh.members[0];
+      localStorage.setItem(SESSION_KEY, primary.id);
+      return jsonResponse(200, {
+        ok: true,
+        user: primary.id,
+        displayName: primary.displayName,
+        home: primary.dashboard || "/index.html"
+      });
+    }
+
+    if (path === "/api/local/export" && method === "GET") {
+      const files = await dbGetAllEntries();
+      return jsonResponse(200, {
+        format: "lifeos-local-backup-v1",
+        exportedAt: nowIso(),
+        files
+      });
+    }
+
+    if (path === "/api/local/import" && method === "POST") {
+      const body = await readJsonBody(init);
+      if (!body || body.format !== "lifeos-local-backup-v1" || typeof body.files !== "object" || !body.files) {
+        return jsonResponse(400, { error: "Invalid Life OS backup JSON file" });
+      }
+      await dbClearAll();
+      const entries = Object.entries(body.files);
+      for (const [k, v] of entries) {
+        if (typeof k === "string" && k.length < 160 && !k.includes("..")) {
+          await dbSet(k, v);
+        }
+      }
+      const restoredHh = await loadHousehold();
+      if (restoredHh && restoredHh.members && restoredHh.members[0]) {
+        localStorage.setItem(SESSION_KEY, restoredHh.members[0].id);
+      }
+      return jsonResponse(200, { ok: true, count: entries.length });
+    }
+
+    if (path === "/api/local/reset" && method === "POST") {
+      await dbClearAll();
+      return jsonResponse(200, { ok: true });
+    }
+
+    /* --- Household & Auth --- */
+    if (path === "/api/household" && method === "GET") {
+      return jsonResponse(200, buildPublicHousehold(hh));
+    }
+
+    if (path === "/api/auth/profiles" && method === "GET") {
+      if (!hh) {
+        return jsonResponse(200, { householdName: "Life OS", profiles: [], localMode: true, initialized: false });
+      }
+      const authCfg = await loadAuthConfig(hh);
+      const ordered = (hh.members || []).map(m => m.id);
+      const wb = hh.shared && hh.shared.wallboard;
+      if (wb && wb.enabled && !ordered.includes(wb.id || "family")) {
+        ordered.push(wb.id || "family");
+      }
+      const profiles = ordered.filter(id => authCfg.profiles[id]).map(id => {
+        const info = authCfg.profiles[id];
+        return {
+          id,
+          displayName: info.displayName || id,
+          home: info.home || "/family.html",
+          accent: info.accent || "accent",
+          role: info.role || "adult",
+          hasPin: Boolean(String(info.pin || "").trim())
+        };
+      });
+      return jsonResponse(200, {
+        householdName: hh.householdName || "Family Life OS",
+        profiles,
+        localMode: true,
+        initialized: true
+      });
+    }
+
+    if (path === "/api/auth/me" && method === "GET") {
+      if (!hh || !user) {
+        return jsonResponse(200, { authenticated: false, user: null, localMode: true, initialized: Boolean(hh) });
+      }
+      const authCfg = await loadAuthConfig(hh);
+      const info = authCfg.profiles[user] || {};
+      return jsonResponse(200, {
+        authenticated: true,
+        localMode: true,
+        user,
+        displayName: info.displayName || user,
+        home: info.home || "/family.html",
+        accent: info.accent || "accent",
+        role: info.role || "adult",
+        pages: member ? getMemberPages(member) : [],
+        nav: member ? (member.nav || []) : [],
+        hasPin: Boolean(String(info.pin || "").trim())
+      });
+    }
+
+    if (path === "/api/auth/login" && method === "POST") {
+      if (!hh) return jsonResponse(400, { error: "Run Quick Setup first" });
+      const body = await readJsonBody(init);
+      const pid = String(body.profile || "").trim().toLowerCase();
+      const pinIn = String(body.pin || "").trim();
+      const authCfg = await loadAuthConfig(hh);
+      const info = authCfg.profiles[pid];
+      if (!info) return jsonResponse(400, { error: "Unknown profile" });
+      const expected = String(info.pin || "").trim();
+      if (expected && pinIn !== expected) return jsonResponse(403, { error: "Incorrect PIN" });
+      localStorage.setItem(SESSION_KEY, pid);
+      return jsonResponse(200, {
+        ok: true,
+        user: pid,
+        displayName: info.displayName || pid,
+        home: info.home || "/family.html"
+      });
+    }
+
+    if (path === "/api/auth/logout" && method === "POST") {
+      localStorage.removeItem(SESSION_KEY);
+      return jsonResponse(200, { ok: true });
+    }
+
+    if (path === "/api/auth/pin" && method === "POST") {
+      if (!user) return jsonResponse(401, { error: "Not signed in" });
+      const body = await readJsonBody(init);
+      const curPin = String(body.currentPin || "").trim();
+      const newPin = String(body.newPin || "").trim();
+      const authCfg = await loadAuthConfig(hh);
+      const info = authCfg.profiles[user] || {};
+      const existing = String(info.pin || "").trim();
+      if (existing && curPin !== existing) return jsonResponse(403, { error: "Current PIN does not match" });
+      if (newPin && (newPin.length < 4 || newPin.length > 16)) {
+        return jsonResponse(400, { error: "PIN must be 4–16 characters (or blank to disable)" });
+      }
+      authCfg.profiles[user].pin = newPin;
+      await dbSet("system/auth_config.json", authCfg);
+      return jsonResponse(200, { ok: true, hasPin: Boolean(newPin) });
+    }
+
+    // All remaining endpoints require an active local session
+    if (!hh || !user) {
+      return jsonResponse(401, { error: "Authentication required" });
+    }
+
+    /* --- Activity & Recaps --- */
+    if (path === "/api/activity" && method === "GET") {
+      const act = await dbGet("shared/activity.json", { version: 1, lastSeen: {}, entries: [] });
+      const entries = act.entries || [];
+      const lastSeen = String((act.lastSeen || {})[user] || "");
+      const unread = member
+        ? entries.filter(e => e.actor !== user && (!lastSeen || String(e.timestamp || "") > lastSeen))
+        : [];
+      return jsonResponse(200, {
+        currentUser: user,
+        lastSeen,
+        unreadCount: unread.length,
+        unread: unread.slice(0, 25),
+        recent: entries.slice(0, 30)
+      });
+    }
+
+    if (path === "/api/activity/seen" && method === "POST") {
+      const act = await dbGet("shared/activity.json", { version: 1, lastSeen: {}, entries: [] });
+      const ts = nowIsoMs();
+      act.lastSeen = act.lastSeen || {};
+      act.lastSeen[user] = ts;
+      act.updatedAt = ts;
+      await dbSet("shared/activity.json", act);
+      return jsonResponse(200, { ok: true, lastSeen: ts });
+    }
+
+    if (path === "/api/activity/log" && method === "POST") {
+      const body = await readJsonBody(init);
+      const summary = String(body.summary || "").trim();
+      if (!summary) return jsonResponse(400, { error: "Missing summary" });
+      const entry = await appendActivity(hh, user, body.source || "web", body.area || "family", body.page || "/family.html", summary, body.details || []);
+      return jsonResponse(200, { ok: true, entry });
+    }
+
+    /* --- Member Private Endpoints --- */
+    if (path === "/api/member/state") {
+      if (!member) return jsonResponse(403, { error: "Member profile required" });
+      const key = `${member.dataDir || member.id}/state.json`;
+      if (method === "GET") {
+        const st = await dbGet(key, defaultMemberState(""));
+        return jsonResponse(200, st);
+      }
+      if (method === "POST") {
+        const data = await readJsonBody(init);
+        if (!data || !Array.isArray(data.goals)) return jsonResponse(400, { error: "Invalid state payload" });
+        const old = await dbGet(key, { goals: [] });
+        data.updatedAt = nowIso();
+        await dbSet(key, data);
+
+        // Log concise goal status/count changes into private member history
+        const oldMap = {};
+        (old.goals || []).forEach(g => { if (g && g.id) oldMap[g.id] = g; });
+        const audit = [];
+        (data.goals || []).forEach(g => {
+          if (!g || !g.id) return;
+          const prev = oldMap[g.id];
+          if (!prev) {
+            audit.push({
+              scope: "personal",
+              area: "goals",
+              category: g.lane || "Goals",
+              subjectId: String(g.id),
+              subjectTitle: g.title || "Untitled Goal",
+              actor: user,
+              source: "web",
+              summary: `Added personal goal: ${g.title || "Untitled Goal"}`,
+              details: [`Status: ${g.status || "—"}`]
+            });
+          } else if (prev.status !== g.status) {
+            audit.push({
+              scope: "personal",
+              area: "goals",
+              category: g.lane || "Goals",
+              subjectId: String(g.id),
+              subjectTitle: g.title || "Untitled Goal",
+              actor: user,
+              source: "web",
+              summary: `Updated "${g.title || "Goal"}" status: ${prev.status || "—"} → ${g.status || "—"}`,
+              details: []
+            });
+          }
+        });
+        if (audit.length) {
+          await appendHistory(`${member.dataDir || member.id}/history.json`, audit);
+        }
+        return jsonResponse(200, { ok: true, updatedAt: data.updatedAt });
+      }
+    }
+
+    if (path === "/api/member/housing") {
+      if (!member) return jsonResponse(403, { error: "Member profile required" });
+      const key = `${member.dataDir || member.id}/housing.json`;
+      if (method === "GET") return jsonResponse(200, await dbGet(key, {}));
+      if (method === "POST") {
+        const data = await readJsonBody(init);
+        data.updatedAt = nowIso();
+        await dbSet(key, data);
+        return jsonResponse(200, { ok: true, updatedAt: data.updatedAt });
+      }
+    }
+
+    if (path === "/api/member/care-log") {
+      if (!member) return jsonResponse(403, { error: "Member profile required" });
+      const key = `${member.dataDir || member.id}/${member.careLogFile || "care_log.json"}`;
+      if (method === "GET") return jsonResponse(200, await dbGet(key, { version: 1, entries: [] }));
+      if (method === "POST") {
+        const data = await readJsonBody(init);
+        if (!Array.isArray(data.entries)) return jsonResponse(400, { error: "Invalid care-log payload" });
+        data.updatedAt = nowIso();
+        await dbSet(key, data);
+        return jsonResponse(200, { ok: true, updatedAt: data.updatedAt });
+      }
+    }
+
+    if (path === "/api/member/steam" && method === "GET") {
+      return jsonResponse(200, { configured: false, games: [], message: "Steam sync requires a local Python server." });
+    }
+
+    if (path === "/api/member/playnite" && method === "GET") {
+      if (!member) return jsonResponse(403, { error: "Member profile required" });
+      const key = `${member.dataDir || member.id}/playnite_games.json`;
+      return jsonResponse(200, await dbGet(key, { updatedAt: null, games: [] }));
+    }
+
+    /* --- Shared Household Endpoints --- */
+    const sharedRoutes = {
+      "/api/shared/child": {
+        key: "shared/child.json",
+        area: "child",
+        page: "/child.html",
+        def: () => ({
+          version: 1,
+          childName: ((hh.dependents || [])[0] && hh.dependents[0].displayName) || "Child",
+          dailyRhythm: [],
+          monthlyExpectations: [],
+          games: [],
+          wordAndMilestoneLog: [],
+          growthLog: [],
+          caregiverNotes: []
+        })
+      },
+      "/api/shared/meals": {
+        key: "shared/meals.json",
+        area: "meals",
+        page: "/meals.html",
+        def: () => ({ version: 1, days: [], recipes: [], groceryList: [] })
+      },
+      "/api/shared/sync": {
+        key: "shared/sync.json",
+        area: "sync",
+        page: "/sync.html",
+        def: () => ({ version: 1, cadence: "", nextAgenda: [], activeAgreements: [] })
+      },
+      "/api/shared/conflicts": {
+        key: "shared/conflicts.json",
+        area: "conflicts",
+        page: "/conflicts.html",
+        def: () => ({
+          version: 1,
+          updatedAt: null,
+          partners: (hh.members || []).slice(0, 2).map(m => m.displayName || m.id),
+          guide: "",
+          conflicts: []
+        })
+      },
+      "/api/shared/priorities": {
+        key: "shared/priorities.json",
+        area: "priorities",
+        page: "/priorities.html",
+        def: () => ({ version: 1, updatedAt: null, maxActive: 3, currentContext: "", goals: [] })
+      },
+      "/api/shared/finances": {
+        key: "shared/finances.json",
+        area: "finances",
+        page: "/finances.html",
+        def: defaultFinances
+      }
+    };
+
+    if (sharedRoutes[path]) {
+      const cfg = sharedRoutes[path];
+      if (method === "GET") {
+        return jsonResponse(200, await dbGet(cfg.key, cfg.def()));
+      }
+      if (method === "POST") {
+        const data = await readJsonBody(init);
+        data.updatedAt = nowIso();
+        await dbSet(cfg.key, data);
+        const label = cfg.area.charAt(0).toUpperCase() + cfg.area.slice(1);
+        const summary = `Updated ${label}`;
+        await appendActivity(hh, user, "web", cfg.area, cfg.page, summary, []);
+        await appendHistory("shared/history.json", [{
+          scope: "shared",
+          area: cfg.area,
+          category: label,
+          subjectId: `shared-${cfg.area}`,
+          subjectTitle: `Shared — ${label}`,
+          actor: user,
+          source: "web",
+          summary,
+          details: []
+        }]);
+        return jsonResponse(200, { ok: true, updatedAt: data.updatedAt });
+      }
+    }
+
+    /* --- Sync Digest --- */
+    if (path === "/api/shared/sync-digest" && method === "GET") {
+      const days = Math.max(1, Math.min(30, parseInt(qs.get("days") || "7", 10) || 7));
+      const cutoff = new Date(Date.now() - days * 86400000).toISOString();
+      const hist = ((await dbGet("shared/history.json", { entries: [] })).entries || []).filter(e => String(e.timestamp || "") >= cutoff);
+      const meals = await dbGet("shared/meals.json", {});
+      const openGroceries = (meals.groceryList || []).filter(g => g && !g.checked);
+      const prios = await dbGet("shared/priorities.json", {});
+      const activePrios = (prios.goals || []).filter(g => g && g.bucket === "active");
+      const conflicts = (await dbGet("shared/conflicts.json", {})).conflicts || [];
+      const needsDisc = conflicts.filter(c => c && (c.status === "Needs Discussion" || c.status === "Experimenting"));
+      const childEvents = hist.filter(e => e.area === "child");
+      const suggested = [];
+      if (activePrios.length) {
+        suggested.push(`Check realistic progress on active priorities (${activePrios.length}/${prios.maxActive || 3}): ${activePrios.slice(0, 2).map(g => trunc(g.title, 36)).join(", ")}`);
+      }
+      if (openGroceries.length) {
+        suggested.push(`Confirm next week's meals + ${openGroceries.length} open groceries`);
+      }
+      if (needsDisc.length) {
+        suggested.push(`Review open topic: ${trunc(needsDisc[0].title, 60)}`);
+      }
+      return jsonResponse(200, {
+        generatedAt: nowIso(),
+        windowDays: days,
+        since: cutoff.slice(0, 10),
+        counts: {
+          recentEvents: hist.length,
+          childEvents: childEvents.length,
+          openGroceries: openGroceries.length,
+          activePriorities: activePrios.length,
+          maxActive: prios.maxActive || 3,
+          conflictsNeedsDiscussion: needsDisc.length
+        },
+        activePriorities: activePrios.map(g => ({ title: g.title, nextAction: g.nextAction || "" })),
+        recentHighlights: hist.slice(0, 10).map(e => ({ timestamp: e.timestamp, area: e.area, category: e.category, summary: e.summary })),
+        suggestedBullets: suggested
+      });
+    }
+
+    /* --- Search --- */
+    if (path === "/api/search" && method === "GET") {
+      const q = qs.get("q") || "";
+      const hits = await runSearch(hh, user, member, q);
+      return jsonResponse(200, { query: q, count: hits.length, results: hits });
+    }
+
+    /* --- Household Modules (Pin / Archive) --- */
+    if (path === "/api/household/modules" && method === "POST") {
+      if (!member) return jsonResponse(403, { error: "Member profile required" });
+      const body = await readJsonBody(init);
+      const modId = String(body.id || "").trim();
+      const newStatus = String(body.status || "").trim().toLowerCase();
+      if (!modId || (newStatus !== "active" && newStatus !== "archived")) {
+        return jsonResponse(400, { error: "Provide module id and status ('active' or 'archived')" });
+      }
+      if (["family", "history", "priorities"].includes(modId) && newStatus === "archived") {
+        return jsonResponse(400, { error: "Core navigation pages stay pinned" });
+      }
+      hh.shared = hh.shared || {};
+      hh.shared.modules = hh.shared.modules || [];
+      const target = hh.shared.modules.find(m => m && m.id === modId);
+      if (!target) return jsonResponse(404, { error: "Module not found" });
+      target.status = newStatus;
+      target.enabled = "enabled" in body ? Boolean(body.enabled) : true;
+      if (newStatus === "archived") target.archivedAt = nowIso();
+      else delete target.archivedAt;
+      await dbSet("system/household.json", hh);
+      return jsonResponse(200, { ok: true, module: target, modules: hh.shared.modules });
+    }
+
+    /* --- Custom Goal Pages --- */
+    if (path === "/api/household/custom-page" && method === "POST") {
+      if (!member) return jsonResponse(403, { error: "Member profile required" });
+      const body = await readJsonBody(init);
+      const title = String(body.title || "").trim();
+      if (!title) return jsonResponse(400, { error: "Missing page title" });
+      let template = String(body.template || "checklist-tracker").trim().toLowerCase();
+      if (!["habit-sprint", "checklist-tracker", "decision-matrix"].includes(template)) template = "checklist-tracker";
+      let slug = safeSlug(body.slug || title);
+      if (await dbHas(`shared/custom_pages/${slug}.json`)) {
+        slug = `${slug}-${randHex(2)}`;
+      }
+      const ts = nowIso();
+      const pageDoc = {
+        version: 1,
+        slug,
+        moduleId: `custom-${slug}`,
+        title,
+        template,
+        horizon: String(body.horizon || "Next 30 Days").trim(),
+        summary: String(body.summary || "").trim(),
+        createdAt: ts,
+        updatedAt: ts,
+        items: [],
+        notes: ""
+      };
+      if (template === "habit-sprint") {
+        pageDoc.sprintDays = parseInt(body.sprintDays || "30", 10) || 30;
+        pageDoc.items = [{ id: "hs-" + randHex(2), label: "Daily Core Habit", log: [] }];
+      } else if (template === "decision-matrix") {
+        pageDoc.criteria = ["Realistic Effort", "Family Impact", "Cost / Time"];
+        pageDoc.items = [{ id: "dm-" + randHex(2), option: "Option A", pros: "", cons: "", score: 3, status: "Evaluating" }];
+      } else {
+        pageDoc.items = [{ id: "ck-" + randHex(2), text: "Define clear done criteria", owner: "Shared", done: false }];
+      }
+      await dbSet(`shared/custom_pages/${slug}.json`, pageDoc);
+
+      const mod = {
+        id: `custom-${slug}`,
+        label: title,
+        href: `/goal-page.html?slug=${slug}`,
+        enabled: true,
+        status: "active",
+        custom: true,
+        slug
+      };
+      hh.shared = hh.shared || {};
+      hh.shared.modules = hh.shared.modules || [];
+      hh.shared.modules.push(mod);
+      await dbSet("system/household.json", hh);
+      return jsonResponse(200, { ok: true, slug, module: mod, page: pageDoc });
+    }
+
+    if (path === "/api/shared/custom-page") {
+      const slug = safeSlug(qs.get("slug") || "");
+      const key = `shared/custom_pages/${slug}.json`;
+      if (method === "GET") {
+        if (!(await dbHas(key))) return jsonResponse(404, { error: "Custom goal page not found" });
+        return jsonResponse(200, await dbGet(key, {}));
+      }
+      if (method === "POST") {
+        if (!(await dbHas(key))) return jsonResponse(404, { error: "Custom goal page not found" });
+        const data = await readJsonBody(init);
+        data.slug = slug;
+        data.updatedAt = nowIso();
+        await dbSet(key, data);
+        return jsonResponse(200, { ok: true, updatedAt: data.updatedAt });
+      }
+    }
+
+    /* --- History & Audit --- */
+    if (path === "/api/history" && method === "GET") {
+      const scopeFilter = (qs.get("scope") || "all").toLowerCase();
+      const areaFilter = (qs.get("area") || "").toLowerCase();
+      const catFilter = (qs.get("category") || "").toLowerCase();
+      const subjFilter = (qs.get("subject") || "").toLowerCase();
+      const qFilter = (qs.get("q") || "").toLowerCase();
+      const fromDate = qs.get("from") || "";
+      const toDate = qs.get("to") || "";
+      const limit = Math.min(500, Math.max(10, parseInt(qs.get("limit") || "250", 10) || 250));
+
+      const sharedHist = (await dbGet("shared/history.json", { entries: [] })).entries || [];
+      const personalHist = member
+        ? ((await dbGet(`${member.dataDir || member.id}/history.json`, { entries: [] })).entries || [])
+        : [];
+      const combined = [...sharedHist, ...personalHist].sort((a, b) => String(b.timestamp || "").localeCompare(String(a.timestamp || "")));
+
+      const goalsFacet = [];
+      if (member) {
+        const st = await dbGet(`${member.dataDir || member.id}/state.json`, { goals: [] });
+        (st.goals || []).forEach(g => {
+          if (g && g.id) {
+            goalsFacet.push({ id: String(g.id), title: g.title || "Untitled", lane: g.lane || g.tier || "", status: g.status || "" });
+          }
+        });
+      }
+      const childCats = Array.from(new Set(combined.filter(e => e.area === "child" && e.category).map(e => String(e.category)))).sort();
+      const allCats = Array.from(new Set(combined.filter(e => e.category).map(e => String(e.category)))).sort();
+
+      const filtered = combined.filter(e => {
+        if ((scopeFilter === "personal" || scopeFilter === "shared") && e.scope !== scopeFilter) return false;
+        if (areaFilter && String(e.area || "").toLowerCase() !== areaFilter) return false;
+        if (catFilter && String(e.category || "").toLowerCase() !== catFilter) return false;
+        if (subjFilter) {
+          const sid = String(e.subjectId || "").toLowerCase();
+          const st = String(e.subjectTitle || "").toLowerCase();
+          if (!sid.includes(subjFilter) && !st.includes(subjFilter)) return false;
+        }
+        const dStr = String(e.timestamp || "").slice(0, 10);
+        if (fromDate && dStr && dStr < fromDate) return false;
+        if (toDate && dStr && dStr > toDate) return false;
+        if (qFilter) {
+          const hay = [e.summary, e.subjectTitle, e.category, e.area, ...(e.details || [])].join(" ").toLowerCase();
+          if (!hay.includes(qFilter)) return false;
+        }
+        return true;
+      });
+
+      return jsonResponse(200, {
+        currentUser: user,
+        isMember: Boolean(member),
+        totalCount: filtered.length,
+        entries: filtered.slice(0, limit),
+        facets: { goals: goalsFacet, childCategories: childCats, categories: allCats }
+      });
+    }
+
+    if (path === "/api/history/snapshot" && method === "POST") {
+      const body = await readJsonBody(init);
+      const kind = String(body.kind || "child").toLowerCase();
+      const label = String(body.label || "").trim();
+      const note = String(body.note || "").trim();
+
+      if (kind === "child") {
+        const child = await dbGet("shared/child.json", {});
+        const depName = child.childName || ((hh.dependents || [])[0] && hh.dependents[0].displayName) || "Child";
+        const win = label || child.windowLabel || `${todayLocal()} Snapshot`;
+        const details = [];
+        if (note) details.push(`Note: ${note}`);
+        details.push(`${(child.dailyRhythm || []).length} rhythm blocks · ${(child.wordAndMilestoneLog || []).length} milestones/words`);
+        const [entry] = await appendHistory("shared/history.json", [{
+          scope: "shared",
+          area: "child",
+          category: "Snapshot",
+          subjectId: "child-snapshot",
+          subjectTitle: `${depName} — ${win}`,
+          actor: user,
+          source: "snapshot",
+          summary: `Saved ${depName} development snapshot: ${win}`,
+          details,
+          snapshot: child
+        }]);
+        return jsonResponse(200, { ok: true, entry });
+      }
+
+      if (kind === "goal") {
+        if (!member) return jsonResponse(403, { error: "Member profile required" });
+        const st = await dbGet(`${member.dataDir || member.id}/state.json`, { goals: [] });
+        const goal = (st.goals || []).find(g => g && String(g.id) === String(body.goalId || ""));
+        if (!goal) return jsonResponse(404, { error: "Goal not found" });
+        const title = goal.title || "Untitled Goal";
+        const details = [`Status: ${goal.status || "—"}`];
+        if (note) details.unshift(`Note: ${note}`);
+        const [entry] = await appendHistory(`${member.dataDir || member.id}/history.json`, [{
+          scope: "personal",
+          area: "goals",
+          category: goal.lane || "Snapshot",
+          subjectId: String(goal.id),
+          subjectTitle: title,
+          actor: user,
+          source: "snapshot",
+          summary: `Saved goal snapshot: ${label || title}`,
+          details,
+          snapshot: goal
+        }]);
+        return jsonResponse(200, { ok: true, entry });
+      }
+      return jsonResponse(400, { error: "Unknown snapshot kind" });
+    }
+
+    if (path === "/api/history/note" && method === "POST") {
+      const body = await readJsonBody(init);
+      const scope = String(body.scope || "shared").toLowerCase();
+      const summary = String(body.summary || "").trim();
+      if (!summary) return jsonResponse(400, { error: "Missing summary" });
+      const area = String(body.area || (scope === "personal" ? "goals" : "child")).toLowerCase();
+      const category = String(body.category || "Note").trim();
+      const details = Array.isArray(body.details) ? body.details : (body.note ? [String(body.note)] : []);
+      const targetKey = scope === "personal" && member ? `${member.dataDir || member.id}/history.json` : "shared/history.json";
+      const [entry] = await appendHistory(targetKey, [{
+        scope: scope === "personal" && member ? "personal" : "shared",
+        area,
+        category,
+        subjectId: String(body.subjectId || ""),
+        subjectTitle: String(body.subjectTitle || category),
+        actor: user,
+        source: "manual",
+        summary,
+        details
+      }]);
+      return jsonResponse(200, { ok: true, entry });
+    }
+
+    /* --- Health --- */
+    if (path === "/api/health" && method === "GET") {
+      const health = await dbGet("system/health_data.json", { updatedAt: null, users: {} });
+      const cfg = await dbGet("system/sync_config.json", { users: {} });
+      const healthMembers = [];
+      const shared = {};
+      const scopedConfig = {};
+      (hh.members || []).forEach(m => {
+        const hm = m.health || {};
+        if (hm.enabled === false) return;
+        const uid = m.id;
+        const ucfg = (cfg.users && cfg.users[uid]) || {
+          token: "local-device-only",
+          sharing: { steps: true, workouts: true, sleep: false, weight: false, cycle: false }
+        };
+        const prefs = ucfg.sharing || {};
+        const udata = (health.users && health.users[uid]) || { daily: {}, workouts: [] };
+        shared[uid] = {
+          displayName: m.displayName || uid,
+          sharing: prefs,
+          daily: udata.daily || {},
+          workouts: prefs.workouts ? (udata.workouts || []).slice(0, 30) : [],
+          cycle: null
+        };
+        scopedConfig[uid] = {
+          displayName: m.displayName || uid,
+          sharing: prefs,
+          ...(uid === user ? { token: ucfg.token || "local-device-only" } : {})
+        };
+        healthMembers.push({
+          id: uid,
+          displayName: m.displayName || uid,
+          accent: m.accent || "accent",
+          trackCycle: Boolean(hm.trackCycle)
+        });
+      });
+      const scopedUsers = {};
+      if (member) scopedUsers[user] = (health.users && health.users[user]) || { daily: {}, workouts: [] };
+      return jsonResponse(200, {
+        currentUser: user,
+        updatedAt: health.updatedAt || null,
+        members: healthMembers,
+        users: scopedUsers,
+        shared,
+        config: scopedConfig
+      });
+    }
+
+    if (path === "/api/health-prefs" && method === "POST") {
+      const body = await readJsonBody(init);
+      if (body.user !== user) return jsonResponse(403, { error: "You can only edit your own preferences" });
+      const cfg = await dbGet("system/sync_config.json", { users: {} });
+      cfg.users = cfg.users || {};
+      cfg.users[user] = cfg.users[user] || { token: "local-device-only", sharing: {} };
+      ["steps", "workouts", "sleep", "weight", "cycle"].forEach(k => {
+        if (body.sharing && k in body.sharing) cfg.users[user].sharing[k] = Boolean(body.sharing[k]);
+      });
+      await dbSet("system/sync_config.json", cfg);
+      return jsonResponse(200, { ok: true, sharing: cfg.users[user].sharing });
+    }
+
+    if (path === "/api/health-import" && method === "POST") {
+      const body = await readJsonBody(init);
+      if ((body.user || user) !== user) return jsonResponse(403, { error: "Own account only" });
+      const health = await dbGet("system/health_data.json", { updatedAt: null, users: {} });
+      health.users = health.users || {};
+      health.users[user] = health.users[user] || { daily: {}, workouts: [] };
+      let added = 0;
+      if (body.format === "json") {
+        const parsed = typeof body.content === "string" ? JSON.parse(body.content) : (body.content || {});
+        if (parsed.daily && typeof parsed.daily === "object") {
+          Object.assign(health.users[user].daily, parsed.daily);
+          added = Object.keys(parsed.daily).length;
+        }
+      } else if (body.format === "csv" && typeof body.content === "string") {
+        const lines = body.content.trim().split(/\r?\n/);
+        if (lines.length > 1) {
+          const hdr = lines[0].toLowerCase().split(",").map(s => s.trim());
+          const dIdx = hdr.findIndex(h => h.includes("date") || h.includes("time"));
+          const wIdx = hdr.findIndex(h => h.includes("weight"));
+          const sIdx = hdr.findIndex(h => h.includes("step"));
+          const slIdx = hdr.findIndex(h => h.includes("sleep"));
+          for (let i = 1; i < lines.length; i++) {
+            const cols = lines[i].split(",").map(s => s.trim());
+            const date = dIdx >= 0 ? String(cols[dIdx] || "").slice(0, 10) : "";
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
+            const rec = health.users[user].daily[date] || {};
+            if (wIdx >= 0 && cols[wIdx]) rec.weightLbs = parseFloat(cols[wIdx]);
+            if (sIdx >= 0 && cols[sIdx]) rec.steps = parseInt(cols[sIdx], 10);
+            if (slIdx >= 0 && cols[slIdx]) rec.sleepHours = parseFloat(cols[slIdx]);
+            health.users[user].daily[date] = rec;
+            added++;
+          }
+        }
+      }
+      health.updatedAt = nowIso();
+      await dbSet("system/health_data.json", health);
+      return jsonResponse(200, { ok: true, user, stats: { imported: added } });
+    }
+
+    if (path === "/api/health-sync") {
+      return jsonResponse(200, {
+        ok: true,
+        localMode: true,
+        hint: "Webhook push sync requires server.py on a home PC. Use manual JSON/CSV import in Phone-Only Local Mode."
+      });
+    }
+
+    return jsonResponse(404, { error: "Not found in local mode: " + path });
+  }
+
+  /* ---------------- Backend Detection & Fetch Interception ---------------- */
+  function detectMode() {
+    if (modePromise) return modePromise;
+    modePromise = (async () => {
+      const override = localStorage.getItem(MODE_OVERRIDE_KEY);
+      if (override === "local") {
+        resolvedMode = "local";
+        return "local";
+      }
+      if (window.location.protocol === "file:") {
+        resolvedMode = "local";
+        return "local";
+      }
+      // GitHub Pages and static preview hosts never run server.py unless explicitly overridden.
+      if (override !== "server" && /\.github\.io$/i.test(window.location.hostname)) {
+        resolvedMode = "local";
+        return "local";
+      }
+      try {
+        const res = await realFetch("/api/auth/me", { cache: "no-store" });
+        const ct = (res.headers.get("content-type") || "").toLowerCase();
+        if (res.ok && ct.includes("application/json")) {
+          const data = await res.clone().json();
+          if (data && typeof data.authenticated === "boolean") {
+            try { localStorage.setItem(SEEN_SERVER_KEY, window.location.origin); } catch {}
+            resolvedMode = "server";
+            return "server";
+          }
+        }
+        // 404/405 or HTML response means static host without server.py
+        resolvedMode = "local";
+        return "local";
+      } catch {
+        // Network error: check if this origin previously talked to a live server.py
+        if (localStorage.getItem(SEEN_SERVER_KEY) === window.location.origin) {
+          resolvedMode = "offline-server";
+          window.LIFEOS_SERVER_OFFLINE = true;
+          return "offline-server";
+        }
+        resolvedMode = "local";
+        return "local";
+      }
+    })();
+    return modePromise;
+  }
+
+  function extractUrl(input) {
+    try {
+      const raw = typeof input === "string" ? input : (input && input.url ? input.url : "");
+      return new URL(raw, window.location.href);
+    } catch {
+      return null;
+    }
+  }
+
+  window.fetch = async function lifeosFetch(input, init) {
+    const urlObj = extractUrl(input);
+    const isApi = urlObj && urlObj.origin === window.location.origin && urlObj.pathname.startsWith("/api/");
+    if (!isApi) {
+      return realFetch(input, init);
+    }
+    const mode = await detectMode();
+    if (mode === "server") {
+      return realFetch(input, init);
+    }
+    if (mode === "offline-server") {
+      throw new TypeError("Home Life OS server is unreachable");
+    }
+    const method = ((init && init.method) || (typeof input === "object" && input && input.method) || "GET").toUpperCase();
+    return handleLocalApi(urlObj, method, init);
+  };
+
+  /* ---------------- Local Backup & Data Modal Helpers ---------------- */
+  async function downloadLocalBackup() {
+    const res = await fetch("/api/local/export", { cache: "no-store" });
+    const data = await res.json();
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `life-os-local-backup-${todayLocal()}.json`;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => {
+      a.remove();
+      URL.revokeObjectURL(url);
+    }, 1000);
+  }
+
+  async function importLocalBackupFile(file) {
+    const text = await file.text();
+    const parsed = JSON.parse(text);
+    const res = await fetch("/api/local/import", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(parsed)
+    });
+    const out = await res.json();
+    if (!res.ok) throw new Error(out.error || "Import failed");
+    return out;
+  }
+
+  function openLocalDataModal() {
+    if (document.getElementById("lifeosLocalDataBackdrop")) return;
+    if (!document.getElementById("lifeos-session-styles") && !document.getElementById("lifeos-local-modal-styles")) {
+      const st = document.createElement("style");
+      st.id = "lifeos-local-modal-styles";
+      st.textContent = `
+        .lifeos-pin-backdrop { position:fixed; inset:0; background:rgba(0,0,0,0.55); display:flex; align-items:center; justify-content:center; z-index:9999; padding:16px; }
+        .lifeos-pin-modal { background:var(--surface,#161b22); border:1px solid var(--border,#2d3540); border-radius:12px; padding:20px; width:100%; max-width:440px; display:flex; flex-direction:column; gap:12px; color:var(--text,#e6edf3); }
+      `;
+      document.head.appendChild(st);
+    }
+    const backdrop = document.createElement("div");
+    backdrop.className = "lifeos-pin-backdrop";
+    backdrop.id = "lifeosLocalDataBackdrop";
+    backdrop.innerHTML = `
+      <div class="lifeos-pin-modal" style="max-width:440px;">
+        <h3 style="font-size:16px;">On-Device Local Storage</h3>
+        <p style="font-size:12.5px; color:var(--text-muted, #8b949e); line-height:1.45;">
+          Your Life OS data is stored <strong>100% locally on this device</strong> in browser IndexedDB (never sent to any cloud server). Export a JSON backup periodically so you can move phones or recover data anytime.
+        </p>
+        <div style="display:flex; flex-direction:column; gap:8px;">
+          <button type="button" class="primary" id="lifeosLocalExportBtn">Download JSON Backup</button>
+          <label style="display:flex; align-items:center; justify-content:center; padding:8px 12px; border-radius:7px; border:1px solid var(--border, #2d3540); background:var(--surface-2, #1f2630); cursor:pointer; font-size:13px; font-weight:600;">
+            Import JSON Backup
+            <input type="file" id="lifeosLocalImportInp" accept="application/json,.json" style="display:none;" />
+          </label>
+          <button type="button" id="lifeosLocalResetBtn" style="color:var(--red, #f85149);">Reset Local Device Data</button>
+        </div>
+        <div id="lifeosLocalModalMsg" style="font-size:12px; color:var(--green, #3fb950); min-height:16px;"></div>
+        <div style="display:flex; justify-content:flex-end;">
+          <button type="button" id="lifeosLocalCloseBtn">Close</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(backdrop);
+    const msg = backdrop.querySelector("#lifeosLocalModalMsg");
+    backdrop.querySelector("#lifeosLocalCloseBtn").onclick = () => backdrop.remove();
+    backdrop.onclick = (e) => { if (e.target === backdrop) backdrop.remove(); };
+    backdrop.querySelector("#lifeosLocalExportBtn").onclick = async () => {
+      try {
+        await downloadLocalBackup();
+        msg.style.color = "var(--green, #3fb950)";
+        msg.textContent = "Backup downloaded.";
+      } catch (e) {
+        msg.style.color = "var(--red, #f85149)";
+        msg.textContent = "Backup failed: " + e.message;
+      }
+    };
+    backdrop.querySelector("#lifeosLocalImportInp").onchange = async (e) => {
+      const f = e.target.files && e.target.files[0];
+      if (!f) return;
+      try {
+        await importLocalBackupFile(f);
+        msg.style.color = "var(--green, #3fb950)";
+        msg.textContent = "Backup restored! Reloading...";
+        setTimeout(() => window.location.reload(), 600);
+      } catch (err) {
+        msg.style.color = "var(--red, #f85149)";
+        msg.textContent = err.message || "Could not import backup";
+      }
+    };
+    backdrop.querySelector("#lifeosLocalResetBtn").onclick = async () => {
+      if (!confirm("Erase all local Life OS data on this device? Export a backup first if you want to keep it.")) return;
+      await fetch("/api/local/reset", { method: "POST" });
+      window.location.href = "login.html";
+    };
+  }
+
+  window.LIFEOS_LOCAL = {
+    detectMode,
+    isLocalMode: async () => (await detectMode()) === "local",
+    modeSync: () => resolvedMode,
+    downloadBackup: downloadLocalBackup,
+    importBackupFile: importLocalBackupFile,
+    openBackupModal: openLocalDataModal
+  };
+})();

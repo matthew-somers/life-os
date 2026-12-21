@@ -77,7 +77,19 @@ SHARED_PAGES = {
     "/history.html",
     "/goal-page.html",
 }
-PUBLIC_STATIC = {"/login.html", "/lifeos-session.js", "/manifest.json", "/reminder.png", "/favicon.ico"}
+PUBLIC_STATIC = {
+    "/login.html",
+    "/lifeos-local.js",
+    "/lifeos-session.js",
+    "/manifest.json",
+    "/sw.js",
+    "/icon.svg",
+    "/icon-192.png",
+    "/icon-512.png",
+    "/icon-maskable-512.png",
+    "/reminder.png",
+    "/favicon.ico",
+}
 
 _STEAM_CACHE: dict[str, dict] = {}
 
@@ -2520,6 +2532,20 @@ class DashboardHandler(SimpleHTTPRequestHandler):
         hh = load_household()
         all_profiles = get_all_profile_ids(hh)
         member_ids = set(get_members_map(hh).keys())
+
+        if path == "/sw.js":
+            sw_file = WEB_DIR / "sw.js"
+            if not sw_file.exists():
+                self.send_error(404, "sw.js not found")
+                return
+            data = sw_file.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/javascript; charset=utf-8")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-cache")
+            self.end_headers()
+            self.wfile.write(data)
+            return
 
         if path == "/reminder.png":
             if not REMINDER_IMG.exists():
