@@ -193,6 +193,21 @@
       </div>
     </section>
 
+    <!-- One-Click Weekly Sync Prep Digest -->
+    <section class="panel" id="digestPanel">
+      <h2>
+        Weekly Sync Prep Digest (Past 7 Days)
+        <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+          <button class="primary small" id="btnGenDigest">Generate 7-Day Digest</button>
+          <button class="small" id="btnQueueSuggested" style="display:none;">+ Queue Suggested Bullets</button>
+          <button class="small" id="btnCopyDigest" style="display:none;">Copy Digest</button>
+        </div>
+      </h2>
+      <div id="digestBody" style="font-size:13px; color:var(--text-muted);">
+        Click <strong>Generate 7-Day Digest</strong> on Saturday night to automatically compile the week's history, active priorities, open groceries, and 2–3 calm agenda bullets.
+      </div>
+    </section>
+
     <!-- Next Sunday Agenda -->
     <section class="panel purple-top">
       <h2>
@@ -465,6 +480,72 @@
       document.getElementById("newAgSummary").value = "";
       render();
       saveData("Agreement recorded");
+    });
+
+    let lastDigest = null;
+    document.getElementById("btnGenDigest").addEventListener("click", async () => {
+      try {
+        const res = await fetch("/api/shared/sync-digest?days=7", { cache: "no-store" });
+        if (!res.ok) throw new Error("Failed");
+        lastDigest = await res.json();
+        const c = lastDigest.counts || {};
+        const sugHtml = (lastDigest.suggestedBullets || []).length
+          ? `<div style="margin-top:8px;"><strong>Suggested Calm Agenda Bullets:</strong><ul style="padding-left:18px; margin-top:4px; color:var(--text);">${lastDigest.suggestedBullets.map(b => `<li>${esc(b)}</li>`).join("")}</ul></div>`
+          : "";
+        const hiHtml = (lastDigest.recentHighlights || []).length
+          ? `<div style="margin-top:8px;"><strong>Recent Week Highlights (${c.recentEvents} logged):</strong><ul style="padding-left:18px; margin-top:4px;">${lastDigest.recentHighlights.slice(0, 6).map(h => `<li><code>${esc((h.timestamp || "").slice(0, 10))}</code> [${esc(h.category || h.area)}] ${esc(h.summary)}</li>`).join("")}</ul></div>`
+          : `<div style="margin-top:6px;">No new history events logged in the past 7 days yet.</div>`;
+        document.getElementById("digestBody").innerHTML = `
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <span class="badge accent">Since ${esc(lastDigest.since)}</span>
+            <span class="badge green">Active Priorities: ${c.activePriorities}/${c.maxActive}</span>
+            <span class="badge purple">Open Groceries: ${c.openGroceries}</span>
+            <span class="badge">Open Experiments/Topics: ${c.conflictsNeedsDiscussion}</span>
+          </div>
+          ${sugHtml}
+          ${hiHtml}
+        `;
+        document.getElementById("btnQueueSuggested").style.display = (lastDigest.suggestedBullets || []).length ? "" : "none";
+        document.getElementById("btnCopyDigest").style.display = "";
+        showToast("7-day prep digest generated");
+      } catch {
+        showToast("Could not generate digest");
+      }
+    });
+
+    document.getElementById("btnQueueSuggested").addEventListener("click", () => {
+      if (!lastDigest || !(lastDigest.suggestedBullets || []).length) return;
+      data.nextAgenda = data.nextAgenda || [];
+      const existing = new Set(data.nextAgenda.map(a => a.text));
+      let added = 0;
+      lastDigest.suggestedBullets.forEach((b, idx) => {
+        if (!existing.has(b)) {
+          data.nextAgenda.push({ id: `sa-${Date.now()}-${idx}`, addedBy: "Shared", text: b, done: false });
+          added++;
+        }
+      });
+      render();
+      if (added) saveData(`Added ${added} suggested bullet${added === 1 ? "" : "s"}`);
+      else showToast("Suggested bullets already queued");
+    });
+
+    document.getElementById("btnCopyDigest").addEventListener("click", async () => {
+      if (!lastDigest) return;
+      const lines = [
+        `# Weekly Sync Prep Digest (Since ${lastDigest.since})`,
+        ``,
+        `## Suggested Agenda Bullets`,
+        ...(lastDigest.suggestedBullets || []).map(b => `- ${b}`),
+        ``,
+        `## Recent Highlights`,
+        ...(lastDigest.recentHighlights || []).map(h => `- [${(h.timestamp || "").slice(0, 10)}] ${h.summary}`)
+      ];
+      try {
+        await navigator.clipboard.writeText(lines.join("\n"));
+        showToast("Digest copied to clipboard");
+      } catch {
+        showToast("Copy failed");
+      }
     });
 
     document.getElementById("btnReload").addEventListener("click", () => loadData(true));

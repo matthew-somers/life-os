@@ -282,6 +282,41 @@
       </section>
     </div>
 
+    <!-- Growth & Health Tracking (Weight / Height / Pediatric Notes) -->
+    <section class="panel" id="growthPanel">
+      <h2>
+        Growth &amp; Health Log (Weight / Height)
+        <span class="badge green" id="growthSummaryBadge">0 readings</span>
+      </h2>
+      <div id="growthKpis" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(175px, 1fr)); gap:10px;"></div>
+      <div id="growthCharts" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:10px;"></div>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Age (mo)</th>
+              <th>Weight (lbs)</th>
+              <th>Height (in)</th>
+              <th>Head (in)</th>
+              <th>Pediatric / Health Notes</th>
+              <th style="width:42px;"></th>
+            </tr>
+          </thead>
+          <tbody id="growthBody"></tbody>
+        </table>
+      </div>
+      <div class="form-row">
+        <input type="date" id="newGrDate" style="max-width:140px;" />
+        <input type="number" id="newGrAge" placeholder="Age (mo)" step="0.5" style="max-width:95px;" />
+        <input type="number" id="newGrWeight" placeholder="Weight (lbs)" step="0.1" style="max-width:115px;" />
+        <input type="number" id="newGrHeight" placeholder="Height (in)" step="0.1" style="max-width:110px;" />
+        <input type="number" id="newGrHead" placeholder="Head (in, opt)" step="0.1" style="max-width:115px;" />
+        <input type="text" id="newGrNotes" placeholder="Checkup notes, vaccines, percentiles..." style="flex:2; min-width:160px;" />
+        <button class="primary small" id="btnAddGrowth">+ Log Growth</button>
+      </div>
+    </section>
+
     <!-- Caregiver Notes -->
     <section class="panel">
       <h2>Caregiver Coverage &amp; Protected Windows</h2>
@@ -305,6 +340,7 @@
       monthlyExpectations: [],
       games: [],
       wordAndMilestoneLog: [],
+      growthLog: [],
       caregiverNotes: []
     };
 
@@ -508,6 +544,90 @@
           saveData("Note removed");
         });
       });
+
+      renderGrowthLog();
+    }
+
+    function buildSparkline(title, unit, points, color) {
+      if (points.length < 2) return "";
+      const vals = points.map(p => p.v);
+      const minV = Math.min(...vals);
+      const maxV = Math.max(...vals);
+      const span = maxV - minV || 1;
+      const w = 260, h = 68, pad = 10;
+      const coords = points.map((p, idx) => {
+        const x = pad + (idx / (points.length - 1)) * (w - pad * 2);
+        const y = h - pad - ((p.v - minV) / span) * (h - pad * 2);
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      });
+      const last = points[points.length - 1];
+      const first = points[0];
+      const delta = (last.v - first.v).toFixed(1);
+      return `
+        <div style="background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:10px 12px;">
+          <div style="display:flex; justify-content:space-between; font-size:12px; margin-bottom:4px;">
+            <strong>${esc(title)}</strong>
+            <span style="font-family:var(--mono); color:var(--text-muted);">${first.v} → ${last.v} ${esc(unit)} (${Number(delta) >= 0 ? "+" : ""}${delta})</span>
+          </div>
+          <svg viewBox="0 0 ${w} ${h}" style="width:100%; height:64px; display:block;">
+            <polyline fill="none" stroke="${color}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" points="${coords.join(" ")}" />
+            ${coords.map(c => { const [cx, cy] = c.split(","); return `<circle cx="${cx}" cy="${cy}" r="3.2" fill="${color}" />`; }).join("")}
+          </svg>
+        </div>
+      `;
+    }
+
+    function renderGrowthLog() {
+      const raw = (data.growthLog || []).map((g, idx) => ({ ...g, _idx: idx }));
+      const sortedAsc = [...raw].sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")));
+      const sortedDesc = [...sortedAsc].reverse();
+
+      document.getElementById("growthSummaryBadge").textContent = `${raw.length} reading${raw.length === 1 ? "" : "s"}`;
+
+      const wPts = sortedAsc.filter(g => g.weightLbs !== null && g.weightLbs !== undefined && g.weightLbs !== "").map(g => ({ d: g.date, v: Number(g.weightLbs) }));
+      const hPts = sortedAsc.filter(g => g.heightIn !== null && g.heightIn !== undefined && g.heightIn !== "").map(g => ({ d: g.date, v: Number(g.heightIn) }));
+      const latestW = wPts.length ? wPts[wPts.length - 1] : null;
+      const prevW = wPts.length > 1 ? wPts[wPts.length - 2] : null;
+      const latestH = hPts.length ? hPts[hPts.length - 1] : null;
+      const prevH = hPts.length > 1 ? hPts[hPts.length - 2] : null;
+      const latestAny = sortedDesc[0] || null;
+
+      const kpiBox = (k, v, s) => `<div style="background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:10px 12px;"><div style="font-size:11px; color:var(--text-muted); text-transform:uppercase; font-weight:700;">${k}</div><div style="font-family:var(--mono); font-size:19px; font-weight:700; margin-top:2px;">${v}</div><div style="font-size:11.5px; color:var(--text-muted); margin-top:2px;">${s}</div></div>`;
+      document.getElementById("growthKpis").innerHTML = [
+        kpiBox("Latest Weight", latestW ? `${latestW.v} lbs` : "—", latestW ? `${latestW.d}${prevW ? ` (${(latestW.v - prevW.v) >= 0 ? "+" : ""}${(latestW.v - prevW.v).toFixed(1)} lbs)` : ""}` : "Log first weight below"),
+        kpiBox("Latest Height", latestH ? `${latestH.v} in` : "—", latestH ? `${latestH.d}${prevH ? ` (${(latestH.v - prevH.v) >= 0 ? "+" : ""}${(latestH.v - prevH.v).toFixed(1)} in)` : ""}` : "Log first height below"),
+        kpiBox("Latest Checkup", latestAny ? esc(latestAny.date) : "—", latestAny && latestAny.ageMonths != null && latestAny.ageMonths !== "" ? `Age: ${latestAny.ageMonths} mo` : "Tracked in History & Audit")
+      ].join("");
+
+      const chartsHtml = [
+        buildSparkline("Weight Trend", "lbs", wPts, "var(--green)"),
+        buildSparkline("Height Trend", "in", hPts, "var(--accent)")
+      ].filter(Boolean).join("");
+      document.getElementById("growthCharts").innerHTML = chartsHtml;
+      document.getElementById("growthCharts").style.display = chartsHtml ? "grid" : "none";
+
+      const tbody = document.getElementById("growthBody");
+      tbody.innerHTML = sortedDesc.length
+        ? sortedDesc.map(g => `
+            <tr>
+              <td style="font-family:var(--mono);">${esc(g.date || "")}</td>
+              <td style="font-family:var(--mono);">${g.ageMonths != null && g.ageMonths !== "" ? `${g.ageMonths} mo` : "—"}</td>
+              <td style="font-family:var(--mono); font-weight:600;">${g.weightLbs != null && g.weightLbs !== "" ? `${g.weightLbs} lbs` : "—"}</td>
+              <td style="font-family:var(--mono); font-weight:600;">${g.heightIn != null && g.heightIn !== "" ? `${g.heightIn} in` : "—"}</td>
+              <td style="font-family:var(--mono);">${g.headCircumferenceIn != null && g.headCircumferenceIn !== "" ? `${g.headCircumferenceIn} in` : "—"}</td>
+              <td style="color:var(--text-muted);">${esc(g.notes || "")}</td>
+              <td><button class="small danger" data-gr-del="${g._idx}">✕</button></td>
+            </tr>
+          `).join("")
+        : `<tr><td colspan="7" style="color:var(--text-muted); font-style:italic;">No growth readings logged yet. Add height, weight, or checkup notes below (automatically timestamped in History &amp; Audit).</td></tr>`;
+
+      tbody.querySelectorAll("[data-gr-del]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          data.growthLog.splice(Number(btn.dataset.grDel), 1);
+          render();
+          saveData("Growth entry removed");
+        });
+      });
     }
 
     document.getElementById("btnSaveMeta").addEventListener("click", () => {
@@ -582,6 +702,34 @@
       saveData("Caregiver note added");
     });
 
+    document.getElementById("btnAddGrowth").addEventListener("click", () => {
+      const wRaw = document.getElementById("newGrWeight").value.trim();
+      const hRaw = document.getElementById("newGrHeight").value.trim();
+      const hdRaw = document.getElementById("newGrHead").value.trim();
+      const notes = document.getElementById("newGrNotes").value.trim();
+      if (!wRaw && !hRaw && !hdRaw && !notes) {
+        showToast("Enter at least weight, height, or a health note");
+        return;
+      }
+      const ageRaw = document.getElementById("newGrAge").value.trim();
+      data.growthLog = data.growthLog || [];
+      data.growthLog.push({
+        id: `gr-${Date.now()}`,
+        date: document.getElementById("newGrDate").value || todayISO(),
+        ageMonths: ageRaw !== "" ? Number(ageRaw) : (data.currentAgeMonths || null),
+        weightLbs: wRaw !== "" ? Number(wRaw) : null,
+        heightIn: hRaw !== "" ? Number(hRaw) : null,
+        headCircumferenceIn: hdRaw !== "" ? Number(hdRaw) : null,
+        notes
+      });
+      document.getElementById("newGrWeight").value = "";
+      document.getElementById("newGrHeight").value = "";
+      document.getElementById("newGrHead").value = "";
+      document.getElementById("newGrNotes").value = "";
+      render();
+      saveData("Growth & health entry logged");
+    });
+
     document.getElementById("logFilter").addEventListener("change", render);
     document.getElementById("btnReload").addEventListener("click", () => loadData(true));
     document.getElementById("btnSaveSnapshot").addEventListener("click", async () => {
@@ -598,6 +746,7 @@
       }
     });
     document.getElementById("newLogDate").value = todayISO();
+    document.getElementById("newGrDate").value = todayISO();
 
     applyTheme();
     loadData();

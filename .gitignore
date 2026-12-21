@@ -37,5 +37,7 @@ meals.json
 sync.json
 conflicts.json
 priorities.json
+finances.json
+custom_pages/
 activity.json
 history.json

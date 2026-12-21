@@ -10,13 +10,15 @@ import hmac
 import io
 import json
 import os
+import re
 import secrets
 import tempfile
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import datetime
+import zipfile
+from datetime import datetime, timedelta
 from http.cookies import SimpleCookie
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -48,6 +50,8 @@ MEALS_FILE = DATA_DIR / "shared" / "meals.json"
 SYNC_FILE = DATA_DIR / "shared" / "sync.json"
 CONFLICTS_FILE = DATA_DIR / "shared" / "conflicts.json"
 PRIORITIES_FILE = DATA_DIR / "shared" / "priorities.json"
+FINANCES_FILE = DATA_DIR / "shared" / "finances.json"
+CUSTOM_PAGES_DIR = DATA_DIR / "shared" / "custom_pages"
 ACTIVITY_FILE = DATA_DIR / "shared" / "activity.json"
 SHARED_HISTORY_FILE = DATA_DIR / "shared" / "history.json"
 REMINDER_IMG = DATA_DIR / "shared" / "assets" / "reminder.png"
@@ -61,8 +65,19 @@ LAST_WEBHOOK_FILE = DATA_DIR / "system" / "last_webhook_payload.json"
 SESSION_COOKIE_NAME = "lifeos_session"
 SESSION_MAX_AGE = 60 * 60 * 24 * 365  # 1 year per browser profile / device
 
-SHARED_PAGES = {"/family.html", "/priorities.html", "/child.html", "/meals.html", "/sync.html", "/conflicts.html", "/health.html", "/history.html"}
-PUBLIC_STATIC = {"/login.html", "/lifeos-session.js", "/reminder.png", "/favicon.ico"}
+SHARED_PAGES = {
+    "/family.html",
+    "/priorities.html",
+    "/child.html",
+    "/meals.html",
+    "/sync.html",
+    "/conflicts.html",
+    "/finances.html",
+    "/health.html",
+    "/history.html",
+    "/goal-page.html",
+}
+PUBLIC_STATIC = {"/login.html", "/lifeos-session.js", "/manifest.json", "/reminder.png", "/favicon.ico"}
 
 _STEAM_CACHE: dict[str, dict] = {}
 
@@ -151,6 +166,7 @@ def _default_household() -> dict:
                 {"id": "meals", "label": "Weekly Meals", "href": "/meals.html", "enabled": True, "status": "active"},
                 {"id": "sync", "label": "Weekly Sync", "href": "/sync.html", "enabled": True, "status": "active"},
                 {"id": "conflicts", "label": "Conflicts", "href": "/conflicts.html", "enabled": True, "status": "active"},
+                {"id": "finances", "label": "Financial Health", "href": "/finances.html", "enabled": True, "status": "active"},
                 {"id": "history", "label": "History & Audit", "href": "/history.html", "enabled": True, "status": "active"},
                 {"id": "health", "label": "Shared Health", "href": "/health.html", "enabled": True, "status": "active"},
             ],
@@ -477,6 +493,21 @@ def summarize_shared_change(hh: dict, area: str, old_data: dict, new_data: dict)
             details.append("Updated play & learning games")
         if _strip_meta(old_data.get("caregiverNotes")) != _strip_meta(new_data.get("caregiverNotes")):
             details.append("Updated caregiver notes")
+        old_gr = [g for g in (old_data.get("growthLog") or []) if isinstance(g, dict)]
+        new_gr = [g for g in (new_data.get("growthLog") or []) if isinstance(g, dict)]
+        if len(new_gr) > len(old_gr):
+            old_gids = {str(g.get("id") or (g.get("date"), g.get("weightLbs"), g.get("heightIn"))) for g in old_gr}
+            for item in new_gr:
+                gk = str(item.get("id") or (item.get("date"), item.get("weightLbs"), item.get("heightIn")))
+                if gk not in old_gids:
+                    parts = []
+                    if item.get("weightLbs") not in (None, ""):
+                        parts.append(f"{item['weightLbs']} lbs")
+                    if item.get("heightIn") not in (None, ""):
+                        parts.append(f"{item['heightIn']} in")
+                    details.append(f"Growth check ({item.get('date', '')}): {', '.join(parts) or 'logged'}")
+        elif _strip_meta(old_gr) != _strip_meta(new_gr):
+            details.append("Updated growth & health log")
         if old_data.get("windowLabel") != new_data.get("windowLabel"):
             details.append(f"Window: {_trunc(new_data.get('windowLabel'))}")
 
@@ -608,6 +639,22 @@ def summarize_shared_change(hh: dict, area: str, old_data: dict, new_data: dict)
         if old_data.get("currentContext") != new_data.get("currentContext"):
             details.append("Updated realistic context note")
         summary = details[0] if len(details) == 1 else f"Updated Priority Goals ({len(details) or 1} changes)"
+        return summary, details
+
+    if area == "finances":
+        if _strip_meta(old_data.get("overview")) != _strip_meta(new_data.get("overview")):
+            details.append("Updated monthly income/expenses/savings overview")
+        if _strip_meta(old_data.get("buckets")) != _strip_meta(new_data.get("buckets")):
+            details.append("Updated monthly budget buckets")
+        if _strip_meta(old_data.get("goals")) != _strip_meta(new_data.get("goals")):
+            details.append("Updated financial health checkpoints")
+        old_s = old_data.get("snapshots") or []
+        new_s = new_data.get("snapshots") or []
+        if len(new_s) > len(old_s):
+            details.append(f"Logged monthly financial snapshot ({new_s[0].get('date', today_local())})")
+        elif _strip_meta(old_s) != _strip_meta(new_s):
+            details.append("Updated financial snapshot history")
+        summary = details[0] if len(details) == 1 else f"Updated Financial Health ({len(details) or 1} changes)"
         return summary, details
 
     return f"Updated {area}", []
@@ -987,6 +1034,37 @@ def build_child_audit_entries(hh: dict, actor: str, old_data: dict, new_data: di
             "details": [],
         })
 
+    old_gr = [g for g in (old_data.get("growthLog") or []) if isinstance(g, dict)]
+    new_gr = [g for g in (new_data.get("growthLog") or []) if isinstance(g, dict)]
+    old_gids = {str(g.get("id") or (g.get("date"), g.get("weightLbs"), g.get("heightIn"))) for g in old_gr}
+    for item in new_gr:
+        gk = str(item.get("id") or (item.get("date"), item.get("weightLbs"), item.get("heightIn")))
+        if gk not in old_gids:
+            parts = []
+            if item.get("weightLbs") not in (None, ""):
+                parts.append(f"Weight: {item['weightLbs']} lbs")
+            if item.get("heightIn") not in (None, ""):
+                parts.append(f"Height: {item['heightIn']} in")
+            if item.get("headCircumferenceIn") not in (None, ""):
+                parts.append(f"Head: {item['headCircumferenceIn']} in")
+            if item.get("ageMonths") not in (None, ""):
+                parts.append(f"Age: {item['ageMonths']} mo")
+            det = [f"Date: {item.get('date') or today_local()}"]
+            if item.get("notes"):
+                det.append(f"Notes: {_trunc(item.get('notes'), 110)}")
+            out.append({
+                "timestamp": ts,
+                "scope": "shared",
+                "area": "child",
+                "category": "Growth & Health",
+                "subjectId": "child-growth-health",
+                "subjectTitle": f"{dep_name} — Growth & Health",
+                "actor": actor,
+                "source": "web",
+                "summary": f"{dep_name} growth check: {', '.join(parts) or 'Logged'}",
+                "details": det,
+            })
+
     return out
 
 
@@ -1018,6 +1096,37 @@ def collect_baseline_history(hh: dict, user: str, member: dict | None, existing_
             "source": "record",
             "summary": summary,
             "details": [f"Recorded in child milestone log ({d})"],
+        })
+
+    for idx, g in enumerate(child_data.get("growthLog") or []):
+        if not isinstance(g, dict):
+            continue
+        d = str(g.get("date") or today_local())
+        parts = []
+        if g.get("weightLbs") not in (None, ""):
+            parts.append(f"Weight: {g['weightLbs']} lbs")
+        if g.get("heightIn") not in (None, ""):
+            parts.append(f"Height: {g['heightIn']} in")
+        if g.get("headCircumferenceIn") not in (None, ""):
+            parts.append(f"Head: {g['headCircumferenceIn']} in")
+        if g.get("ageMonths") not in (None, ""):
+            parts.append(f"Age: {g['ageMonths']} mo")
+        summary = f"{child_name} growth check: {', '.join(parts) or 'Logged'}"
+        fp = f"child|Growth & Health|{summary}"
+        if fp in existing_fingerprints:
+            continue
+        items.append({
+            "id": f"base-growth-{idx}-{d}",
+            "timestamp": d if "T" in d else f"{d}T12:00:00",
+            "scope": "shared",
+            "area": "child",
+            "category": "Growth & Health",
+            "subjectId": "child-growth-health",
+            "subjectTitle": f"{child_name} — Growth & Health",
+            "actor": "family",
+            "source": "record",
+            "summary": summary,
+            "details": [str(g.get("notes") or f"Growth measurement ({d})")],
         })
 
     sync_data = load_json(SYNC_FILE, {})
@@ -1068,6 +1177,219 @@ def collect_baseline_history(hh: dict, user: str, member: dict | None, existing_
             })
 
     return items
+
+
+def _safe_slug(text: str) -> str:
+    s = re.sub(r"[^a-z0-9]+", "-", str(text or "").strip().lower()).strip("-")
+    return s[:48] or f"goal-{secrets.token_hex(2)}"
+
+
+def get_custom_page_file(slug: str) -> Path:
+    clean = re.sub(r"[^a-z0-9-]", "", str(slug or "").lower())
+    if not clean:
+        raise ValueError("Invalid custom page slug")
+    target = (CUSTOM_PAGES_DIR / f"{clean}.json").resolve()
+    if CUSTOM_PAGES_DIR.resolve() not in target.parents:
+        raise ValueError("Invalid custom page path")
+    return target
+
+
+def default_finances_data() -> dict:
+    return {
+        "version": 1,
+        "updatedAt": None,
+        "currency": "$",
+        "overview": {
+            "monthlyNetIncome": 0,
+            "monthlyEssentials": 0,
+            "monthlyDiscretionary": 0,
+            "emergencyFundCash": 0,
+            "emergencyFundTargetMonths": 6,
+            "investmentsTotal": 0,
+            "debtTotal": 0,
+            "notes": "",
+        },
+        "buckets": [
+            {"id": "fb-housing", "name": "Housing (Rent / Mortgage / HOA)", "kind": "Essential", "budget": 0, "actual": 0},
+            {"id": "fb-groceries", "name": "Groceries & Household", "kind": "Essential", "budget": 0, "actual": 0},
+            {"id": "fb-child", "name": "Child / Family Care", "kind": "Essential", "budget": 0, "actual": 0},
+            {"id": "fb-utilities", "name": "Utilities, Insurance & Transit", "kind": "Essential", "budget": 0, "actual": 0},
+            {"id": "fb-discretionary", "name": "Fun, Dining & Discretionary", "kind": "Flexible", "budget": 0, "actual": 0},
+            {"id": "fb-savings", "name": "Savings & Investing", "kind": "Savings", "budget": 0, "actual": 0},
+        ],
+        "goals": [
+            {"id": "fg-efund", "title": "6-Month Emergency Fund", "target": 0, "current": 0, "due": "", "notes": "Keep in high-yield liquid savings"},
+        ],
+        "snapshots": [],
+    }
+
+
+def build_sync_digest(hh: dict, days: int = 7) -> dict:
+    cutoff_dt = datetime.now().astimezone() - timedelta(days=max(1, min(30, days)))
+    cutoff_iso = cutoff_dt.isoformat(timespec="seconds")
+
+    hist = load_history_file(SHARED_HISTORY_FILE).get("entries") or []
+    recent_hist = [e for e in hist if str(e.get("timestamp") or "") >= cutoff_iso]
+
+    meals = load_json(MEALS_FILE, {})
+    open_groceries = [g for g in (meals.get("groceryList") or []) if isinstance(g, dict) and not g.get("checked")]
+
+    prios = load_json(PRIORITIES_FILE, {})
+    active_prios = [g for g in (prios.get("goals") or []) if isinstance(g, dict) and g.get("bucket") == "active"]
+
+    conflicts = load_json(CONFLICTS_FILE, {}).get("conflicts") or []
+    needs_disc = [c for c in conflicts if isinstance(c, dict) and c.get("status") in ("Needs Discussion", "Experimenting")]
+
+    child = load_json(get_child_file(hh), {})
+    child_name = str(child.get("childName") or get_dependent(hh).get("displayName") or "Child")
+    recent_child_events = [e for e in recent_hist if e.get("area") == "child"]
+
+    suggested: list[str] = []
+    if active_prios:
+        top_titles = ", ".join(_trunc(g.get("title"), 38) for g in active_prios[:2])
+        suggested.append(f"Check realistic progress on active priorities ({len(active_prios)}/{prios.get('maxActive', 3)}): {top_titles}")
+    if open_groceries:
+        sample = ", ".join(_trunc(g.get("item"), 22) for g in open_groceries[:4])
+        suggested.append(f"Confirm next week's batch meal + {len(open_groceries)} open groceries ({sample})")
+    if needs_disc:
+        suggested.append(f"Review open experiment/topic: {_trunc(needs_disc[0].get('title'), 60)}")
+    elif recent_child_events:
+        suggested.append(f"Review {child_name} updates ({len(recent_child_events)} logged this week) & adjust next 30-day rhythm if needed")
+
+    return {
+        "generatedAt": now_iso(),
+        "windowDays": days,
+        "since": cutoff_iso[:10],
+        "counts": {
+            "recentEvents": len(recent_hist),
+            "childEvents": len(recent_child_events),
+            "openGroceries": len(open_groceries),
+            "activePriorities": len(active_prios),
+            "maxActive": int(prios.get("maxActive") or 3),
+            "conflictsNeedsDiscussion": len(needs_disc),
+        },
+        "activePriorities": [{"title": g.get("title"), "nextAction": g.get("nextAction", "")} for g in active_prios],
+        "recentHighlights": [
+            {"timestamp": e.get("timestamp"), "area": e.get("area"), "category": e.get("category"), "summary": e.get("summary")}
+            for e in recent_hist[:10]
+        ],
+        "suggestedBullets": suggested[:4],
+    }
+
+
+def run_global_search(hh: dict, user: str, member: dict | None, query: str, limit: int = 30) -> list[dict]:
+    q = str(query or "").strip().lower()
+    if len(q) < 2:
+        return []
+    hits: list[dict] = []
+
+    def maybe_add(title: str, snippet: str, href: str, area: str, scope: str = "shared"):
+        hay = f"{title} {snippet} {area}".lower()
+        if q in hay:
+            hits.append({"title": _trunc(title, 72), "snippet": _trunc(snippet, 110), "href": href, "area": area, "scope": scope})
+
+    # Shared: Priorities
+    for g in (load_json(PRIORITIES_FILE, {}).get("goals") or []):
+        if isinstance(g, dict):
+            maybe_add(g.get("title", ""), f"[{g.get('bucket', '')}] {g.get('why', '')} {g.get('nextAction', '')}", "priorities.html", "Priority Goals")
+
+    # Shared: Child
+    child = load_json(get_child_file(hh), {})
+    dep_name = str(child.get("childName") or get_dependent(hh).get("displayName") or "Child")
+    for m in (child.get("wordAndMilestoneLog") or []):
+        if isinstance(m, dict):
+            maybe_add(f"{dep_name} ({m.get('type', 'Log')})", f"{m.get('date', '')}: {m.get('entry', '')}", "child.html", dep_name)
+    for e in (child.get("monthlyExpectations") or []):
+        if isinstance(e, dict):
+            maybe_add(f"{dep_name} — {e.get('area', '')}", e.get("expectation", ""), "child.html", dep_name)
+    for g in (child.get("games") or []):
+        if isinstance(g, dict):
+            maybe_add(f"Game: {g.get('name', '')}", g.get("goal", ""), "child.html", dep_name)
+    for gr in (child.get("growthLog") or []):
+        if isinstance(gr, dict):
+            maybe_add(f"{dep_name} Growth ({gr.get('date', '')})", f"Weight {gr.get('weightLbs', '—')} lbs · Height {gr.get('heightIn', '—')} in · {gr.get('notes', '')}", "child.html", dep_name)
+
+    # Shared: Meals & Recipes
+    meals = load_json(MEALS_FILE, {})
+    for g in (meals.get("groceryList") or []):
+        if isinstance(g, dict):
+            maybe_add(f"Grocery: {g.get('item', '')}", f"{g.get('store', '')} · {'Done' if g.get('checked') else 'Open'}", "meals.html#groceries", "Meals")
+    for r in (meals.get("recipes") or []):
+        if isinstance(r, dict):
+            maybe_add(f"Recipe: {r.get('name', '')}", f"{r.get('servings', '')} · {r.get('notes', '')}", "meals.html", "Meals")
+
+    # Shared: Sync & Agreements
+    sync = load_json(SYNC_FILE, {})
+    for a in (sync.get("nextAgenda") or []):
+        if isinstance(a, dict):
+            maybe_add("Sync Agenda", a.get("text", ""), "sync.html", "Weekly Sync")
+    for ag in (sync.get("activeAgreements") or []):
+        if isinstance(ag, dict):
+            maybe_add(f"Agreement: {ag.get('title', '')}", ag.get("summary", ""), "sync.html#agreements", "Weekly Sync")
+
+    # Shared: Conflicts
+    for c in (load_json(CONFLICTS_FILE, {}).get("conflicts") or []):
+        if isinstance(c, dict):
+            maybe_add(c.get("title", ""), f"{c.get('category', '')} · {c.get('currentPlan', '')} {c.get('sharedGround', '')}", "conflicts.html", "Conflicts")
+
+    # Shared: Finances
+    fin = load_json(FINANCES_FILE, {})
+    for fg in (fin.get("goals") or []):
+        if isinstance(fg, dict):
+            maybe_add(f"Financial Goal: {fg.get('title', '')}", fg.get("notes", ""), "finances.html", "Financial Health")
+    for fb in (fin.get("buckets") or []):
+        if isinstance(fb, dict):
+            maybe_add(f"Budget: {fb.get('name', '')}", f"{fb.get('kind', '')} · budget {fb.get('budget', 0)}", "finances.html", "Financial Health")
+
+    # Shared: Custom Goal Pages
+    if CUSTOM_PAGES_DIR.exists():
+        for pf in sorted(CUSTOM_PAGES_DIR.glob("*.json")):
+            try:
+                cp = json.loads(pf.read_text(encoding="utf-8"))
+                slug = pf.stem
+                maybe_add(cp.get("title", slug), cp.get("summary", ""), f"goal-page.html?slug={slug}", "Custom Goal")
+                for it in (cp.get("items") or []):
+                    if isinstance(it, dict):
+                        maybe_add(f"{cp.get('title', slug)}: {it.get('text') or it.get('label') or it.get('option') or ''}", it.get("notes", ""), f"goal-page.html?slug={slug}", "Custom Goal")
+            except Exception:
+                pass
+
+    # Shared: History
+    for he in (load_history_file(SHARED_HISTORY_FILE).get("entries") or [])[:150]:
+        maybe_add(he.get("summary", ""), f"{str(he.get('timestamp') or '')[:16]} · {' '.join(he.get('details') or [])}", "history.html", "History")
+
+    # Personal Lane ONLY for the signed-in adult member!
+    if member:
+        home_href = str(member.get("dashboard") or "/personal.html").lstrip("/")
+        st = load_json(get_member_file(member, "state.json"), {})
+        for g in (st.get("goals") or []):
+            if isinstance(g, dict):
+                maybe_add(g.get("title", ""), f"[{g.get('status', '')}] {g.get('notes', '')}", home_href, "My Goals", scope="personal")
+        for u in (st.get("upcomingTasks") or []):
+            if isinstance(u, dict):
+                maybe_add(f"Milestone: {u.get('text', '')}", f"{u.get('category', '')} · {u.get('due', '')}", home_href, "My Goals", scope="personal")
+
+    return hits[:limit]
+
+
+def build_scoped_backup_zip(hh: dict, member: dict | None) -> bytes:
+    """Builds a privacy-scoped ZIP archive (shared/ + household.json + ONLY signed-in member's private dir)."""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        shared_dir = DATA_DIR / "shared"
+        if shared_dir.exists():
+            for fp in sorted(shared_dir.rglob("*")):
+                if fp.is_file() and not fp.name.endswith(".tmp"):
+                    zf.write(fp, arcname=str(fp.relative_to(DATA_DIR)))
+        if HOUSEHOLD_FILE.exists():
+            zf.write(HOUSEHOLD_FILE, arcname="system/household.json")
+        if member:
+            m_dir = (DATA_DIR / str(member.get("dataDir") or member["id"]).strip("/")).resolve()
+            if m_dir.exists() and DATA_DIR in m_dir.parents:
+                for fp in sorted(m_dir.rglob("*")):
+                    if fp.is_file() and fp.name not in ("steam_config.json",) and not fp.name.endswith(".tmp"):
+                        zf.write(fp, arcname=str(fp.relative_to(DATA_DIR)))
+    return buf.getvalue()
 
 
 def fetch_steam_summary(member: dict, force_refresh: bool = False) -> dict:
@@ -2501,6 +2823,74 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 self._send_json(500, {"error": str(exc)})
             return
 
+        if path == "/api/shared/finances":
+            if not self._require_access(hh, all_profiles, is_api=True):
+                return
+            try:
+                self._send_json(200, load_json(FINANCES_FILE, default_finances_data()))
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/shared/sync-digest":
+            if not self._require_access(hh, all_profiles, is_api=True):
+                return
+            try:
+                qs = parse_qs(parsed.query)
+                days = int((qs.get("days") or ["7"])[0])
+                self._send_json(200, build_sync_digest(hh, days=days))
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/search":
+            user = self._require_access(hh, all_profiles, is_api=True)
+            if not user:
+                return
+            try:
+                qs = parse_qs(parsed.query)
+                q = (qs.get("q") or [""])[0]
+                member = get_member(hh, user)
+                hits = run_global_search(hh, user, member, q)
+                self._send_json(200, {"query": q, "count": len(hits), "results": hits})
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/shared/custom-page":
+            if not self._require_access(hh, all_profiles, is_api=True):
+                return
+            try:
+                qs = parse_qs(parsed.query)
+                slug = (qs.get("slug") or [""])[0]
+                pf = get_custom_page_file(slug)
+                if not pf.exists():
+                    self._send_json(404, {"error": "Custom goal page not found"})
+                    return
+                self._send_json(200, load_json(pf, {}))
+            except Exception as exc:
+                self._send_json(400, {"error": str(exc)})
+            return
+
+        if path == "/api/backup":
+            user = self._require_access(hh, all_profiles, is_api=True)
+            if not user:
+                return
+            try:
+                member = get_member(hh, user)
+                zip_bytes = build_scoped_backup_zip(hh, member)
+                fname = f"life-os-backup-{user}-{today_local()}.zip"
+                self.send_response(200)
+                self.send_header("Content-Type", "application/zip")
+                self.send_header("Content-Disposition", f'attachment; filename="{fname}"')
+                self.send_header("Content-Length", str(len(zip_bytes)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(zip_bytes)
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
         if path == "/api/shared/conflicts":
             if not self._require_access(hh, all_profiles, is_api=True):
                 return
@@ -3067,12 +3457,140 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 self._send_json(500, {"error": str(exc)})
             return
 
+        if path == "/api/household/custom-page":
+            user = self._require_access(hh, member_ids, is_api=True)
+            if not user:
+                return
+            try:
+                body = json.loads(self._read_body().decode("utf-8"))
+                title = str(body.get("title") or "").strip()
+                if not title:
+                    self._send_json(400, {"error": "Missing page title"})
+                    return
+                template = str(body.get("template") or "checklist-tracker").strip().lower()
+                if template not in ("habit-sprint", "checklist-tracker", "decision-matrix"):
+                    template = "checklist-tracker"
+                slug = _safe_slug(body.get("slug") or title)
+                pf = get_custom_page_file(slug)
+                if pf.exists():
+                    slug = f"{slug}-{secrets.token_hex(2)}"
+                    pf = get_custom_page_file(slug)
+
+                horizon = str(body.get("horizon") or "Next 30 Days").strip()
+                summary_txt = str(body.get("summary") or "").strip()
+                ts = now_iso()
+                page_doc = {
+                    "version": 1,
+                    "slug": slug,
+                    "moduleId": f"custom-{slug}",
+                    "title": title,
+                    "template": template,
+                    "horizon": horizon,
+                    "summary": summary_txt,
+                    "createdAt": ts,
+                    "updatedAt": ts,
+                    "items": [],
+                    "notes": "",
+                }
+                if template == "habit-sprint":
+                    page_doc["sprintDays"] = int(body.get("sprintDays") or 30)
+                    page_doc["items"] = [
+                        {"id": f"hs-{secrets.token_hex(2)}", "label": "Daily Core Habit", "log": []}
+                    ]
+                elif template == "decision-matrix":
+                    page_doc["criteria"] = ["Realistic Effort", "Family Impact", "Cost / Time"]
+                    page_doc["items"] = [
+                        {"id": f"dm-{secrets.token_hex(2)}", "option": "Option A", "pros": "", "cons": "", "score": 3, "status": "Evaluating"}
+                    ]
+                else:
+                    page_doc["items"] = [
+                        {"id": f"ck-{secrets.token_hex(2)}", "text": "Define clear done criteria", "owner": "Shared", "done": False}
+                    ]
+
+                atomic_write_json(pf, page_doc)
+
+                mod = {
+                    "id": f"custom-{slug}",
+                    "label": title,
+                    "href": f"/goal-page.html?slug={slug}",
+                    "enabled": True,
+                    "status": "active",
+                    "custom": True,
+                    "slug": slug,
+                }
+                modules = (hh.setdefault("shared", {})).setdefault("modules", [])
+                modules.append(mod)
+                atomic_write_json(HOUSEHOLD_FILE, hh)
+
+                msg = f"Created custom goal page: {title} ({template})"
+                append_activity(hh, user, "web", "family", mod["href"], msg, [f"Horizon: {horizon}"])
+                append_history_entries(
+                    SHARED_HISTORY_FILE,
+                    [{
+                        "scope": "shared",
+                        "area": "family",
+                        "category": "Dashboard Pages",
+                        "subjectId": mod["id"],
+                        "subjectTitle": title,
+                        "actor": user,
+                        "source": "web",
+                        "summary": msg,
+                        "details": [f"Template: {template} · Horizon: {horizon}"],
+                    }],
+                )
+                self._send_json(200, {"ok": True, "slug": slug, "module": mod, "page": page_doc})
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/shared/custom-page":
+            user = self._require_access(hh, all_profiles, is_api=True)
+            if not user:
+                return
+            try:
+                slug = (qs.get("slug") or [""])[0]
+                pf = get_custom_page_file(slug)
+                if not pf.exists():
+                    self._send_json(404, {"error": "Custom goal page not found"})
+                    return
+                old_doc = load_json(pf, {})
+                data = json.loads(self._read_body().decode("utf-8"))
+                if not isinstance(data, dict):
+                    self._send_json(400, {"error": "Invalid JSON object"})
+                    return
+                data["slug"] = slug
+                data["updatedAt"] = now_iso()
+                atomic_write_json(pf, data)
+                if _strip_meta(old_doc) != _strip_meta(data):
+                    title = str(data.get("title") or slug)
+                    msg = f"Updated custom goal page: {title}"
+                    append_activity(hh, user, "web", "priorities", f"/goal-page.html?slug={slug}", msg, [])
+                    append_history_entries(
+                        SHARED_HISTORY_FILE,
+                        [{
+                            "scope": "shared",
+                            "area": "priorities",
+                            "category": "Custom Goal Page",
+                            "subjectId": f"custom-{slug}",
+                            "subjectTitle": title,
+                            "actor": user,
+                            "source": "web",
+                            "summary": msg,
+                            "details": [f"Items: {len(data.get('items') or [])}"],
+                        }],
+                    )
+                self._send_json(200, {"ok": True, "updatedAt": data["updatedAt"]})
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
         if path in (
             "/api/shared/child",
             "/api/shared/meals",
             "/api/shared/sync",
             "/api/shared/conflicts",
             "/api/shared/priorities",
+            "/api/shared/finances",
         ):
             user = self._require_access(hh, all_profiles, is_api=True)
             if not user:
@@ -3083,6 +3601,7 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 "/api/shared/sync": (SYNC_FILE, "sync", "/sync.html"),
                 "/api/shared/conflicts": (CONFLICTS_FILE, "conflicts", "/conflicts.html"),
                 "/api/shared/priorities": (PRIORITIES_FILE, "priorities", "/priorities.html"),
+                "/api/shared/finances": (FINANCES_FILE, "finances", "/finances.html"),
             }
             target_file, area, page = target_map[path]
             try:

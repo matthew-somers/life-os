@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Life OS — Custom Goal Page</title>
+  <link rel="icon" type="image/png" href="reminder.png" />
+  <style>
+    :root {
+      --bg: #0d1117; --surface: #161b22; --surface-2: #1f2630;
+      --border: #2d3540; --border-hover: #445060;
+      --text: #e6edf3; --text-muted: #8b949e;
+      --accent: #58a6ff; --accent-soft: rgba(88, 166, 255, 0.14);
+      --green: #3fb950; --green-soft: rgba(63, 185, 80, 0.14);
+      --yellow: #d29922; --yellow-soft: rgba(210, 153, 34, 0.15);
+      --red: #f85149; --purple: #a371f7; --purple-soft: rgba(163, 113, 247, 0.15);
+      --radius: 10px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+    body.light {
+      --bg: #f6f8fa; --surface: #ffffff; --surface-2: #f0f3f6;
+      --border: #d0d7de; --border-hover: #afb8c1;
+      --text: #1f2328; --text-muted: #57606a;
+      --accent: #0969da; --accent-soft: rgba(9, 105, 218, 0.1);
+      --green: #1a7f37; --green-soft: rgba(26, 127, 55, 0.1);
+      --yellow: #9a6700; --yellow-soft: rgba(154, 103, 0, 0.12);
+      --red: #cf222e; --purple: #8250df; --purple-soft: rgba(130, 80, 223, 0.12);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: var(--bg); color: var(--text); font-family: var(--sans); font-size: 14px; line-height: 1.45; min-height: 100vh; padding: 20px; }
+    .container { max-width: 1180px; margin: 0 auto; }
+
+    header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--border); margin-bottom: 16px; }
+    .title-group h1 { font-size: 20px; font-weight: 650; letter-spacing: -0.02em; }
+    .subtitle-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 3px; font-size: 12px; color: var(--text-muted); }
+    .sync-pill { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 99px; font-size: 11px; font-weight: 600; font-family: var(--mono); }
+    .sync-pill.synced { background: var(--green-soft); color: var(--green); }
+    .sync-pill.local { background: var(--yellow-soft); color: var(--yellow); }
+    .header-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+    button, select, input, textarea, a.nav-btn {
+      font-family: inherit; font-size: 13px; color: var(--text);
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 6px; padding: 6px 10px; outline: none; text-decoration: none;
+    }
+    button, a.nav-btn { cursor: pointer; font-weight: 500; display: inline-flex; align-items: center; gap: 5px; }
+    button.primary { background: var(--accent); color: #fff; border-color: transparent; }
+    button.small { padding: 3px 8px; font-size: 12px; }
+    button.danger { color: var(--red); border-color: rgba(248, 81, 73, 0.35); }
+
+    .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+    .tab-btn { background: transparent; border: 1px solid transparent; color: var(--text-muted); padding: 7px 14px; border-radius: 7px; font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; font-size: 13px; }
+    .tab-btn:hover { color: var(--text); border-color: var(--border); }
+    .tab-btn.active { background: var(--surface); border-color: var(--border); color: var(--text); }
+
+    .panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; margin-bottom: 16px; display: flex; flex-direction: column; gap: 12px; }
+    .panel h2 { font-size: 15px; font-weight: 650; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .badge { display: inline-flex; align-items: center; font-size: 11px; padding: 2px 8px; border-radius: 99px; font-weight: 600; background: var(--accent-soft); color: var(--accent); }
+    .badge.green { background: var(--green-soft); color: var(--green); }
+    .badge.purple { background: var(--purple-soft); color: var(--purple); }
+    .badge.yellow { background: var(--yellow-soft); color: var(--yellow); }
+
+    .item-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 9px 11px; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; }
+    .item-row.done { opacity: 0.6; }
+    .item-row.done .item-text { text-decoration: line-through; color: var(--text-muted); }
+    .form-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding-top: 8px; border-top: 1px solid var(--border); }
+
+    .day-dots { display: flex; flex-wrap: wrap; gap: 4px; }
+    .day-dot { width: 26px; height: 26px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text-muted); font-size: 11px; font-family: var(--mono); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+    .day-dot.checked { background: var(--green-soft); border-color: var(--green); color: var(--green); font-weight: 700; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--border); }
+    th { font-size: 11px; text-transform: uppercase; color: var(--text-muted); }
+
+    .toast { position: fixed; bottom: 18px; right: 18px; background: var(--surface-2); border: 1px solid var(--accent); color: var(--text); padding: 8px 14px; border-radius: 8px; font-size: 12px; font-weight: 600; opacity: 0; pointer-events: none; transition: opacity 0.2s; z-index: 600; }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="title-group">
+        <h1 id="pageTitle">Custom Goal Page</h1>
+        <div class="subtitle-row">
+          <span class="sync-pill local" id="syncPill">○ Connecting...</span>
+          <span class="badge purple" id="templateBadge">Template</span>
+          <span id="horizonLabel"></span>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="btnArchivePage" title="Move this page off the daily nav into History &amp; Audit">Archive to History</button>
+        <button id="btnReload">Reload</button>
+        <button id="btnTheme">Light / Dark</button>
+      </div>
+    </header>
+
+    <nav class="tabs" data-lifeos-nav="shared"></nav>
+
+    <section class="panel">
+      <div style="display:flex; flex-wrap:wrap; gap:10px;">
+        <input type="text" id="metaSummary" placeholder="Realistic goal summary &amp; done criteria..." style="flex:3; min-width:220px;" />
+        <input type="text" id="metaHorizon" placeholder="Horizon (e.g., Next 30 Days)" style="flex:1; min-width:140px;" />
+        <button class="primary small" id="btnSaveMeta">Save Summary</button>
+      </div>
+    </section>
+
+    <section class="panel" id="mainWorkspace"></section>
+
+    <section class="panel">
+      <h2>Notes &amp; Lessons Learned <span style="font-size:12px; color:var(--text-muted); font-weight:400;">Preserved when archived to Historical Reference</span></h2>
+      <textarea id="pageNotes" rows="4" placeholder="Capture decisions, what worked, and realistic context notes..."></textarea>
+      <div style="display:flex; justify-content:flex-end;">
+        <button class="primary small" id="btnSaveNotes">Save Notes</button>
+      </div>
+    </section>
+  </div>
+
+  <div class="toast" id="toast">Saved</div>
+
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const slug = params.get("slug") || "";
+    let page = null;
+
+    function esc(s) {
+      return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    }
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.remove("show"), 2000);
+    }
+    function applyTheme() {
+      const saved = localStorage.getItem("lifeos_theme") || "dark";
+      document.body.classList.toggle("light", saved === "light");
+    }
+    applyTheme();
+    document.getElementById("btnTheme").onclick = () => {
+      const next = document.body.classList.contains("light") ? "dark" : "light";
+      localStorage.setItem("lifeos_theme", next);
+      applyTheme();
+    };
+
+    function recentDates(n = 14) {
+      const out = [];
+      const now = new Date();
+      for (let i = n - 1; i >= 0; i--) {
+        const d = new Date(now.getTime() - i * 86400000);
+        out.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`);
+      }
+      return out;
+    }
+
+    async function loadPage(notify = false) {
+      const pill = document.getElementById("syncPill");
+      if (!slug) {
+        document.getElementById("mainWorkspace").innerHTML = `<div style="color:var(--text-muted);">Missing ?slug= parameter. Create a custom goal page from <a href="priorities.html" style="color:var(--accent);">Priority Goals</a>.</div>`;
+        return;
+      }
+      try {
+        const res = await fetch("/api/shared/custom-page?slug=" + encodeURIComponent(slug), { cache: "no-store" });
+        if (!res.ok) throw new Error("Not found");
+        page = await res.json();
+        page.items = Array.isArray(page.items) ? page.items : [];
+        pill.className = "sync-pill synced";
+        pill.textContent = "● Synced to Disk";
+        render();
+        if (notify) showToast("Reloaded");
+      } catch {
+        pill.className = "sync-pill local";
+        pill.textContent = "○ Page Not Found";
+      }
+    }
+
+    async function savePage(msg = "Saved") {
+      try {
+        const res = await fetch("/api/shared/custom-page?slug=" + encodeURIComponent(slug), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(page)
+        });
+        if (!res.ok) throw new Error("Failed");
+        showToast(msg);
+      } catch {
+        showToast("Save failed");
+      }
+    }
+
+    function render() {
+      document.title = `${page.title || slug} — Life OS`;
+      document.getElementById("pageTitle").textContent = page.title || slug;
+      document.getElementById("templateBadge").textContent = page.template || "checklist-tracker";
+      document.getElementById("horizonLabel").textContent = page.horizon ? `Horizon: ${page.horizon}` : "";
+      document.getElementById("metaSummary").value = page.summary || "";
+      document.getElementById("metaHorizon").value = page.horizon || "";
+      document.getElementById("pageNotes").value = page.notes || "";
+
+      const ws = document.getElementById("mainWorkspace");
+      if (page.template === "habit-sprint") {
+        const dates = recentDates(14);
+        ws.innerHTML = `
+          <h2>14-Day Habit Sprint Tracker <span class="badge green">${page.items.length} habits</span></h2>
+          <div style="display:flex; flex-direction:column; gap:10px;" id="hsList"></div>
+          <div class="form-row">
+            <input type="text" id="hsNewLabel" placeholder="Add sprint habit (keep it small &amp; realistic)..." style="flex:2;" />
+            <button class="primary small" id="hsAddBtn">+ Add Habit</button>
+          </div>
+        `;
+        const list = ws.querySelector("#hsList");
+        list.innerHTML = page.items.map((it, i) => {
+          const logSet = new Set(it.log || []);
+          const count = dates.filter(d => logSet.has(d)).length;
+          return `
+            <div class="item-row" style="flex-direction:column; align-items:stretch;">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                <strong>${esc(it.label)}</strong>
+                <div style="display:flex; gap:6px; align-items:center;">
+                  <span class="badge green">${count}/14 days</span>
+                  <button class="small danger" data-hs-del="${i}">✕</button>
+                </div>
+              </div>
+              <div class="day-dots">
+                ${dates.map(d => `<button type="button" class="day-dot ${logSet.has(d) ? "checked" : ""}" data-hs-i="${i}" data-hs-d="${d}" title="${d}">${d.slice(8)}</button>`).join("")}
+              </div>
+            </div>
+          `;
+        }).join("");
+        list.querySelectorAll("[data-hs-d]").forEach(btn => {
+          btn.onclick = () => {
+            const it = page.items[Number(btn.dataset.hsI)];
+            it.log = Array.isArray(it.log) ? it.log : [];
+            const d = btn.dataset.hsD;
+            const idx = it.log.indexOf(d);
+            if (idx >= 0) it.log.splice(idx, 1); else it.log.push(d);
+            render();
+            savePage();
+          };
+        });
+        list.querySelectorAll("[data-hs-del]").forEach(btn => {
+          btn.onclick = () => { page.items.splice(Number(btn.dataset.hsDel), 1); render(); savePage("Habit removed"); };
+        });
+        ws.querySelector("#hsAddBtn").onclick = () => {
+          const lbl = ws.querySelector("#hsNewLabel").value.trim();
+          if (!lbl) return;
+          page.items.push({ id: "hs-" + Date.now(), label: lbl, log: [] });
+          render();
+          savePage("Habit added");
+        };
+      } else if (page.template === "decision-matrix") {
+        ws.innerHTML = `
+          <h2>Decision Matrix <span class="badge purple">${page.items.length} options</span></h2>
+          <div style="overflow-x:auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th>Option</th>
+                  <th>Pros</th>
+                  <th>Cons / Risks</th>
+                  <th style="width:80px;">Score (1–5)</th>
+                  <th style="width:120px;">Status</th>
+                  <th style="width:36px;"></th>
+                </tr>
+              </thead>
+              <tbody id="dmBody"></tbody>
+            </table>
+          </div>
+          <div class="form-row">
+            <input type="text" id="dmOpt" placeholder="Option name..." style="flex:1;" />
+            <input type="text" id="dmPros" placeholder="Key pros..." style="flex:1.5;" />
+            <input type="text" id="dmCons" placeholder="Key cons / constraints..." style="flex:1.5;" />
+            <button class="primary small" id="dmAddBtn">+ Add Option</button>
+          </div>
+        `;
+        const body = ws.querySelector("#dmBody");
+        body.innerHTML = page.items.map((it, i) => `
+          <tr>
+            <td><strong>${esc(it.option)}</strong></td>
+            <td><input type="text" value="${esc(it.pros || "")}" data-dm-i="${i}" data-dm-f="pros" style="width:100%;" /></td>
+            <td><input type="text" value="${esc(it.cons || "")}" data-dm-i="${i}" data-dm-f="cons" style="width:100%;" /></td>
+            <td><input type="number" min="1" max="5" value="${it.score ?? 3}" data-dm-i="${i}" data-dm-f="score" style="width:65px;" /></td>
+            <td>
+              <select data-dm-i="${i}" data-dm-f="status">
+                ${["Evaluating", "Leading", "Chosen", "Ruled Out"].map(s => `<option ${it.status === s ? "selected" : ""}>${s}</option>`).join("")}
+              </select>
+            </td>
+            <td><button class="small danger" data-dm-del="${i}">✕</button></td>
+          </tr>
+        `).join("");
+        body.querySelectorAll("[data-dm-f]").forEach(el => {
+          el.onchange = () => {
+            const it = page.items[Number(el.dataset.dmI)];
+            const f = el.dataset.dmF;
+            it[f] = f === "score" ? Number(el.value || 3) : el.value;
+            savePage("Option updated");
+          };
+        });
+        body.querySelectorAll("[data-dm-del]").forEach(btn => {
+          btn.onclick = () => { page.items.splice(Number(btn.dataset.dmDel), 1); render(); savePage("Option removed"); };
+        });
+        ws.querySelector("#dmAddBtn").onclick = () => {
+          const option = ws.querySelector("#dmOpt").value.trim();
+          if (!option) return;
+          page.items.push({
+            id: "dm-" + Date.now(),
+            option,
+            pros: ws.querySelector("#dmPros").value.trim(),
+            cons: ws.querySelector("#dmCons").value.trim(),
+            score: 3,
+            status: "Evaluating"
+          });
+          render();
+          savePage("Option added");
+        };
+      } else {
+        const doneN = page.items.filter(i => i.done).length;
+        ws.innerHTML = `
+          <h2>Checklist Tracker <span class="badge green">${doneN} / ${page.items.length} done</span></h2>
+          <div style="display:flex; flex-direction:column; gap:7px;" id="ckList"></div>
+          <div class="form-row">
+            <input type="text" id="ckText" placeholder="Add step or milestone..." style="flex:2;" />
+            <input type="text" id="ckOwner" placeholder="Owner (Shared)" style="max-width:140px;" />
+            <button class="primary small" id="ckAddBtn">+ Add Step</button>
+          </div>
+        `;
+        const list = ws.querySelector("#ckList");
+        list.innerHTML = page.items.map((it, i) => `
+          <div class="item-row ${it.done ? "done" : ""}">
+            <input type="checkbox" ${it.done ? "checked" : ""} data-ck-i="${i}" style="width:16px; height:16px; accent-color:var(--green);" />
+            <span class="item-text" style="flex:1;">${esc(it.text)}</span>
+            <span class="badge">${esc(it.owner || "Shared")}</span>
+            <button class="small danger" data-ck-del="${i}">✕</button>
+          </div>
+        `).join("");
+        list.querySelectorAll("[data-ck-i]").forEach(cb => {
+          cb.onchange = () => { page.items[Number(cb.dataset.ckI)].done = cb.checked; render(); savePage(); };
+        });
+        list.querySelectorAll("[data-ck-del]").forEach(btn => {
+          btn.onclick = () => { page.items.splice(Number(btn.dataset.ckDel), 1); render(); savePage("Step removed"); };
+        });
+        ws.querySelector("#ckAddBtn").onclick = () => {
+          const text = ws.querySelector("#ckText").value.trim();
+          if (!text) return;
+          page.items.push({ id: "ck-" + Date.now(), text, owner: ws.querySelector("#ckOwner").value.trim() || "Shared", done: false });
+          render();
+          savePage("Step added");
+        };
+      }
+    }
+
+    document.getElementById("btnSaveMeta").onclick = () => {
+      if (!page) return;
+      page.summary = document.getElementById("metaSummary").value.trim();
+      page.horizon = document.getElementById("metaHorizon").value.trim();
+      render();
+      savePage("Summary updated");
+    };
+    document.getElementById("btnSaveNotes").onclick = () => {
+      if (!page) return;
+      page.notes = document.getElementById("pageNotes").value;
+      savePage("Notes saved");
+    };
+    document.getElementById("btnArchivePage").onclick = async () => {
+      if (!page) return;
+      const res = await fetch("/api/household/modules", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: page.moduleId || `custom-${slug}`, status: "archived" })
+      });
+      if (res.ok) {
+        showToast("Archived to Historical Reference");
+        setTimeout(() => { window.location.href = "history.html"; }, 600);
+      } else {
+        showToast("Could not archive page");
+      }
+    };
+    document.getElementById("btnReload").onclick = () => loadPage(true);
+    loadPage();
+  </script>
+  <script src="lifeos-session.js"></script>
+</body>
+</html>

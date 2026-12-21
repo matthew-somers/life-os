@@ -75,6 +75,7 @@
       { "id": "meals", "label": "Weekly Meals", "href": "/meals.html", "enabled": true, "status": "active" },
       { "id": "sync", "label": "Weekly Sync", "href": "/sync.html", "enabled": true, "status": "active" },
       { "id": "conflicts", "label": "Conflicts", "href": "/conflicts.html", "enabled": true, "status": "active" },
+      { "id": "finances", "label": "Financial Health", "href": "/finances.html", "enabled": true, "status": "active" },
       { "id": "history", "label": "History & Audit", "href": "/history.html", "enabled": true, "status": "active" },
       { "id": "health", "label": "Shared Health", "href": "/health.html", "enabled": true, "status": "active" }
     ]

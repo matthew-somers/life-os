@@ -1,5 +1,16 @@
 (function () {
-  const SHARED_PATHS = new Set(["/family.html", "/priorities.html", "/child.html", "/meals.html", "/sync.html", "/conflicts.html", "/health.html", "/history.html"]);
+  const SHARED_PATHS = new Set([
+    "/family.html",
+    "/priorities.html",
+    "/child.html",
+    "/meals.html",
+    "/sync.html",
+    "/conflicts.html",
+    "/finances.html",
+    "/health.html",
+    "/history.html",
+    "/goal-page.html"
+  ]);
 
   function esc(s) {
     return String(s ?? "").replace(/[&<>"']/g, c => ({
@@ -211,6 +222,55 @@
         cursor: pointer;
       }
       .lifeos-jump-item:hover { border-color: var(--accent, #58a6ff); }
+      .lifeos-jump-sec {
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--text-muted, #8b949e);
+        font-weight: 700;
+        padding: 4px 2px 2px;
+      }
+      .lifeos-mobile-bar {
+        display: none;
+      }
+      @media (max-width: 720px) {
+        body { padding-bottom: 76px !important; }
+        .lifeos-mobile-bar {
+          position: fixed;
+          left: 0;
+          right: 0;
+          bottom: 0;
+          z-index: 900;
+          display: flex;
+          justify-content: space-around;
+          align-items: center;
+          background: var(--surface, #161b22);
+          border-top: 1px solid var(--border, #2d3540);
+          padding: 7px 6px calc(7px + env(safe-area-inset-bottom, 0px));
+          gap: 4px;
+        }
+        .lifeos-mobile-bar a, .lifeos-mobile-bar button {
+          flex: 1;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          gap: 2px;
+          padding: 6px 4px;
+          border-radius: 8px;
+          border: none;
+          background: transparent;
+          color: var(--text-muted, #8b949e);
+          font-size: 11px;
+          font-weight: 600;
+          text-decoration: none;
+          min-height: 44px;
+        }
+        .lifeos-mobile-bar a.active {
+          color: var(--accent, #58a6ff);
+          background: var(--accent-soft, rgba(88, 166, 255, 0.14));
+        }
+      }
     `;
     document.head.appendChild(style);
   }
@@ -327,6 +387,49 @@
     };
   }
 
+  function injectPwaTags() {
+    if (!document.querySelector('link[rel="manifest"]')) {
+      const link = document.createElement("link");
+      link.rel = "manifest";
+      link.href = "manifest.json";
+      document.head.appendChild(link);
+    }
+    if (!document.querySelector('meta[name="theme-color"]')) {
+      const meta = document.createElement("meta");
+      meta.name = "theme-color";
+      meta.content = "#0d1117";
+      document.head.appendChild(meta);
+    }
+    if (!document.querySelector('meta[name="apple-mobile-web-app-capable"]')) {
+      const m2 = document.createElement("meta");
+      m2.name = "apple-mobile-web-app-capable";
+      m2.content = "yes";
+      document.head.appendChild(m2);
+    }
+  }
+
+  function renderMobileBar(me, household) {
+    if (document.getElementById("lifeosMobileBar")) return;
+    const depName = (household?.dependents || [])[0]?.displayName || "Child";
+    const cur = window.location.pathname;
+    const navItems = [
+      { href: "family.html", label: "Today" },
+      { href: "priorities.html", label: "Focus" },
+      { href: "child.html", label: depName.slice(0, 8) },
+      { href: "meals.html", label: "Meals" },
+      { href: "history.html", label: "History" }
+    ];
+    const bar = document.createElement("nav");
+    bar.id = "lifeosMobileBar";
+    bar.className = "lifeos-mobile-bar";
+    bar.innerHTML = navItems.map(it => {
+      const active = cur === "/" + it.href ? " active" : "";
+      return `<a href="${esc(it.href)}" class="${active}">${esc(it.label)}</a>`;
+    }).join("") + `<button type="button" id="lifeosMobileSearch">Search</button>`;
+    document.body.appendChild(bar);
+    bar.querySelector("#lifeosMobileSearch").onclick = () => openQuickJump(me, household);
+  }
+
   function openQuickJump(me, household) {
     if (document.getElementById("lifeosJumpBackdrop")) return;
     const items = [];
@@ -335,7 +438,7 @@
       items.push({
         label: m.label,
         href: (m.href || "").replace(/^\//, ""),
-        tag: archived ? "Archived Reference" : "Shared"
+        tag: archived ? "Archived Reference" : "Shared Page"
       });
     });
     if (me && me.role !== "wallboard") {
@@ -352,11 +455,11 @@
     backdrop.className = "lifeos-pin-backdrop";
     backdrop.id = "lifeosJumpBackdrop";
     backdrop.innerHTML = `
-      <div class="lifeos-jump-modal">
-        <input type="search" id="lifeosJumpInput" placeholder="Jump to any page (active or archived)..." autocomplete="off" />
-        <ul class="lifeos-jump-list" id="lifeosJumpList"></ul>
+      <div class="lifeos-jump-modal" style="max-width:560px;">
+        <input type="search" id="lifeosJumpInput" placeholder="Jump to page or search goals, milestones, recipes, agreements..." autocomplete="off" />
+        <ul class="lifeos-jump-list" id="lifeosJumpList" style="max-height:380px;"></ul>
         <div style="font-size:11px; color:var(--text-muted, #8b949e); display:flex; justify-content:space-between;">
-          <span>Press Enter to open top match · Esc to close</span>
+          <span>Pages + live content search (2+ chars) · Enter to open · Esc to close</span>
           <span>Ctrl+K / ⌘K</span>
         </div>
       </div>
@@ -364,30 +467,76 @@
     document.body.appendChild(backdrop);
     const inp = backdrop.querySelector("#lifeosJumpInput");
     const list = backdrop.querySelector("#lifeosJumpList");
+    let currentTargets = [];
+    let searchTimer = null;
 
-    function renderMatches() {
+    function renderCombined(contentHits) {
       const q = inp.value.trim().toLowerCase();
-      const matched = items.filter(it => !q || it.label.toLowerCase().includes(q) || it.tag.toLowerCase().includes(q));
-      list.innerHTML = matched.length
-        ? matched.map(it => `
+      const matchedPages = items.filter(it => !q || it.label.toLowerCase().includes(q) || it.tag.toLowerCase().includes(q));
+      currentTargets = [];
+      let html = "";
+
+      if (matchedPages.length) {
+        html += `<li class="lifeos-jump-sec">Pages</li>`;
+        matchedPages.forEach(it => {
+          currentTargets.push(it.href);
+          html += `
             <li>
               <a class="lifeos-jump-item" href="${esc(it.href)}">
                 <span>${esc(it.label)}</span>
                 <span style="font-size:11px; color:var(--text-muted, #8b949e);">${esc(it.tag)}</span>
               </a>
             </li>
-          `).join("")
-        : `<li style="font-size:12.5px; color:var(--text-muted, #8b949e); padding:8px;">No matching pages.</li>`;
-      return matched;
+          `;
+        });
+      }
+
+      if (contentHits && contentHits.length) {
+        html += `<li class="lifeos-jump-sec">Matching Content (${contentHits.length})</li>`;
+        contentHits.forEach(h => {
+          currentTargets.push(h.href);
+          html += `
+            <li>
+              <a class="lifeos-jump-item" href="${esc(h.href)}" style="flex-direction:column; align-items:stretch; gap:3px;">
+                <div style="display:flex; justify-content:space-between; gap:8px;">
+                  <span>${esc(h.title)}</span>
+                  <span style="font-size:11px; color:var(--text-muted, #8b949e);">${esc(h.area)}${h.scope === "personal" ? " · Private" : ""}</span>
+                </div>
+                ${h.snippet ? `<div style="font-size:11.5px; font-weight:400; color:var(--text-muted, #8b949e);">${esc(h.snippet)}</div>` : ""}
+              </a>
+            </li>
+          `;
+        });
+      }
+
+      if (!html) {
+        html = `<li style="font-size:12.5px; color:var(--text-muted, #8b949e); padding:8px;">No matching pages or records.</li>`;
+      }
+      list.innerHTML = html;
     }
 
-    let currentMatches = renderMatches();
+    renderCombined([]);
     inp.focus();
-    inp.oninput = () => { currentMatches = renderMatches(); };
+    inp.oninput = () => {
+      const q = inp.value.trim();
+      renderCombined([]);
+      clearTimeout(searchTimer);
+      if (q.length >= 2) {
+        searchTimer = setTimeout(async () => {
+          try {
+            const res = await fetch("/api/search?q=" + encodeURIComponent(q), { cache: "no-store" });
+            if (res.ok) {
+              const out = await res.json();
+              if (inp.value.trim() === q) renderCombined(out.results || []);
+            }
+          } catch {}
+        }, 180);
+      }
+    };
     inp.onkeydown = (e) => {
       if (e.key === "Escape") backdrop.remove();
-      if (e.key === "Enter" && currentMatches.length) {
-        window.location.href = currentMatches[0].href;
+      if (e.key === "Enter" && currentTargets.length) {
+        window.location.href = currentTargets[0];
       }
     };
     backdrop.onclick = (e) => { if (e.target === backdrop) backdrop.remove(); };
@@ -445,6 +594,7 @@
         child: depName,
         goals: "Goals",
         priorities: "Priority Goals",
+        finances: "Financial Health",
         meals: "Meals",
         sync: "Weekly Sync",
         conflicts: "Conflicts",
@@ -517,8 +667,10 @@
         window.location.href = `/login.html?next=${next}`;
         return null;
       }
+      injectPwaTags();
       syncNavAndLabels(me, household);
       renderProfilePill(me, household);
+      renderMobileBar(me, household);
       renderRecapBanner(me, household);
       return { me, household };
     } catch {

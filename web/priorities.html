@@ -274,7 +274,10 @@
     <section class="panel" id="pagesPanel">
       <div class="panel-head">
         <h2>Dashboard Pages — Pin Active / Archive to Historical Reference</h2>
-        <span style="font-size:12px; color:var(--text-muted);">Archived pages leave the daily nav bar and stay readable anytime inside <a href="history.html" style="color:var(--accent);">History &amp; Audit</a>.</span>
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+          <button type="button" class="primary small" id="btnNewCustomPage">+ New Temporary Goal Page</button>
+          <span style="font-size:12px; color:var(--text-muted);">Archived pages stay readable inside <a href="history.html" style="color:var(--accent);">History &amp; Audit</a>.</span>
+        </div>
       </div>
       <div class="modules-grid" id="modulesGrid"></div>
     </section>
@@ -351,6 +354,42 @@
       <div class="modal-actions">
         <button type="button" id="btnCancelArchive">Cancel</button>
         <button type="button" class="primary" id="btnConfirmArchive">Archive &amp; Log Snapshot</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- New Temporary Custom Goal Page Modal -->
+  <div class="modal-backdrop" id="customPageModal">
+    <div class="modal">
+      <h2 style="font-size:16px;">Create Temporary Goal Page</h2>
+      <p style="font-size:12.5px; color:var(--text-muted);">
+        Spin up a focused local page pinned to your dashboard while this goal is active—then archive it cleanly into Historical Reference when done.
+      </p>
+      <div class="field">
+        <label>Page Title</label>
+        <input type="text" id="cpTitle" placeholder="e.g., 2-to-1 Nap Transition, Move Prep Checklist, Preschool Matrix" />
+      </div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+        <div class="field">
+          <label>Template</label>
+          <select id="cpTemplate">
+            <option value="checklist-tracker">Checklist Tracker</option>
+            <option value="habit-sprint">14-Day Habit Sprint</option>
+            <option value="decision-matrix">Decision Matrix</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Horizon / Window</label>
+          <input type="text" id="cpHorizon" value="Next 30 Days" />
+        </div>
+      </div>
+      <div class="field">
+        <label>Goal Summary / Done Criteria (optional)</label>
+        <input type="text" id="cpSummary" placeholder="What does 'done' look like realistically?" />
+      </div>
+      <div class="modal-actions">
+        <button type="button" id="btnCancelCp">Cancel</button>
+        <button type="button" class="primary" id="btnCreateCp">Create &amp; Pin Page</button>
       </div>
     </div>
   </div>
@@ -716,6 +755,34 @@
       render();
       saveData("Capacity cap updated");
     };
+    document.getElementById("btnNewCustomPage").onclick = () => {
+      if (me && me.role === "wallboard") { showToast("Sign in as a member to create pages"); return; }
+      document.getElementById("cpTitle").value = "";
+      document.getElementById("cpSummary").value = "";
+      document.getElementById("customPageModal").classList.add("open");
+      document.getElementById("cpTitle").focus();
+    };
+    document.getElementById("btnCancelCp").onclick = () => document.getElementById("customPageModal").classList.remove("open");
+    document.getElementById("btnCreateCp").onclick = async () => {
+      const title = document.getElementById("cpTitle").value.trim();
+      if (!title) { showToast("Enter a page title"); return; }
+      const res = await fetch("/api/household/custom-page", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title,
+          template: document.getElementById("cpTemplate").value,
+          horizon: document.getElementById("cpHorizon").value.trim() || "Next 30 Days",
+          summary: document.getElementById("cpSummary").value.trim()
+        })
+      });
+      const out = await res.json();
+      if (!res.ok) { showToast(out.error || "Could not create page"); return; }
+      document.getElementById("customPageModal").classList.remove("open");
+      showToast("Custom goal page created & pinned!");
+      setTimeout(() => { window.location.href = `goal-page.html?slug=${encodeURIComponent(out.slug)}`; }, 400);
+    };
+
     document.getElementById("btnReload").onclick = () => loadAll(true);
 
     loadAll();

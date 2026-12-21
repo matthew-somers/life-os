@@ -262,7 +262,7 @@
       }
       const nextPath = next.split("?")[0].split("#")[0];
       const members = household?.members || [];
-      const sharedSet = new Set(["/family.html", "/priorities.html", "/child.html", "/meals.html", "/sync.html", "/conflicts.html", "/health.html", "/history.html"]);
+      const sharedSet = new Set(["/family.html", "/priorities.html", "/child.html", "/meals.html", "/sync.html", "/conflicts.html", "/finances.html", "/health.html", "/history.html", "/goal-page.html"]);
       if (sharedSet.has(nextPath)) return next;
       const member = members.find(m => m.id === profileId);
       if (member && Array.isArray(member.pages) && member.pages.includes(nextPath)) {

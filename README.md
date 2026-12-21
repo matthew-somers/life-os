@@ -58,11 +58,14 @@ Because all Life OS data lives in one local `LIFE_OS_DATA_DIR` with strict per-m
   - **Personal Dashboards** (`index.html`, `personal.html`) — Tiered goals, weekly habit anchors, upcoming milestones, and custom KPIs.
   - **Family Today Wallboard** (`family.html`) — Today's Active Focus strip, meals, child/dependent daily rhythm, open groceries, upcoming sync agenda, and active written agreements.
   - **Capacity-Aware Priority Goals & Page Manager** (`priorities.html`) — Organize agreed goals into **Active Focus (WIP-capped)**, **Maintenance**, **Parked**, and **Archived**, plus 1-click **Pin / Archive** controls for dashboard pages and `Ctrl+K` / `⌘K` Quick Jump across active and archived pages.
-  - **Child / Dependent Schedule** (`child.html`) — Daily rhythm & handoffs, 30-day expectations, play/learning games, and word/milestone log.
+  - **Child / Dependent Schedule & Growth Log** (`child.html`) — Daily rhythm & handoffs, 30-day expectations, play/learning games, word/milestone log, and height/weight/pediatric growth tracking with inline SVG trend charts.
   - **Weekly Meals & Groceries** (`meals.html`) — Repeating weekly baseline, batch recipes, and store-grouped grocery checklist.
-  - **Weekly Written-Agenda Sync** (`sync.html`) — Async agenda queue, 30-minute timer, and active written household agreements.
+  - **Weekly Written-Agenda Sync & Prep Digest** (`sync.html`) — One-click 7-day prep digest, async agenda queue, 30-minute timer, and active written household agreements.
   - **Written Conflict & Experiment Log** (`conflicts.html`) — Structured perspectives, neutral "translation" of underlying needs, shared ground, and bounded experiments.
-  - **History & Readable Audit Log** (`history.html`) — Chronological, exact date-and-time audit trail for any personal goal (strictly private per member) and any type of child development or shared family change, with point-in-time snapshots, date/category filters, and one-click Markdown export.
+  - **Household Financial Health** (`finances.html`) — Generic local-first monthly cash-flow, emergency fund runway, budget buckets, financial checkpoints, and monthly snapshot history.
+  - **Custom Temporary Goal Pages** (`goal-page.html`) — Spin up focused pages from templates (14-Day Habit Sprint, Checklist Tracker, Decision Matrix) right from `priorities.html` and archive them to Historical Reference when done.
+  - **History, Audit Log & Backup ZIP** (`history.html`) — Chronological, exact date-and-time audit trail for any personal goal (strictly private per member) and any type of child development or shared family change, point-in-time snapshots, Markdown export, and one-click privacy-scoped ZIP backups (`/api/backup`).
+  - **Mobile PWA + Global Search (`Ctrl+K` / `⌘K`):** Home-screen web app manifest (`manifest.json`), thumb-friendly mobile bottom nav bar, and instant search across pages, shared records, and your own private goals.
   - **Local Health & Smart-Scale Sync** (`health.html`) — Privacy-first Android Health Connect webhook (`/api/health-sync`), CSV/JSON import, and per-metric opt-in partner sharing.
   - **Optional Specialty Pages** — Achievements & Stats (`stats.html`), Housing / Move Modeler (`housing.html`), and Private Care & Anecdote Log (`care-log.html`).
 
@@ -103,4 +106,5 @@ All personal and household data lives **outside this repository** in `LIFE_OS_DA
 
 - **v1:** Clean Git/data separation, zero-dependency local server, personal dashboards, and local health sync.
 - **v2:** 100% `household.json` config-driven architecture, shared Family modules, per-user sessions & scoped access, cross-partner update recaps, zero-prompt AI profile workspaces, Hermes Agent local setup guide, and AI-guided first-time enrollment.
-- **v3 (Current):** Built-in capacity-aware Priority Goals registry (`priorities.html`), one-click dynamic dashboard page pinning & archiving into Historical Reference, readable exact-date/time History & Audit Log (`history.html`) with point-in-time snapshots, and `Ctrl+K` / `⌘K` Quick Jump navigation.
+- **v3:** Built-in capacity-aware Priority Goals registry (`priorities.html`), one-click dynamic dashboard page pinning & archiving into Historical Reference, and readable exact-date/time History & Audit Log (`history.html`) with point-in-time snapshots.
+- **v4 (Current):** Child height/weight growth & health tracking with SVG trends, generic Household Financial Health dashboard (`finances.html`), Interactive Custom Goal-Page Creator (`goal-page.html`), One-Click 7-Day Weekly Sync Prep Digest, Global Local Content Search (`Ctrl+K` / `⌘K`), Mobile PWA manifest + bottom nav bar, and Privacy-Scoped Backup ZIP export (`/api/backup`).
