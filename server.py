@@ -50,6 +50,7 @@ MEALS_FILE = DATA_DIR / "shared" / "meals.json"
 SYNC_FILE = DATA_DIR / "shared" / "sync.json"
 CONFLICTS_FILE = DATA_DIR / "shared" / "conflicts.json"
 PRIORITIES_FILE = DATA_DIR / "shared" / "priorities.json"
+INTERSTITIAL_FILE = DATA_DIR / "shared" / "interstitial.json"
 FINANCES_FILE = DATA_DIR / "shared" / "finances.json"
 CUSTOM_PAGES_DIR = DATA_DIR / "shared" / "custom_pages"
 ACTIVITY_FILE = DATA_DIR / "shared" / "activity.json"
@@ -79,6 +80,7 @@ SHARED_PAGES = {
 }
 PUBLIC_STATIC = {
     "/login.html",
+    "/interstitial.html",
     "/lifeos-local.js",
     "/lifeos-session.js",
     "/manifest.json",
@@ -93,6 +95,256 @@ PUBLIC_STATIC = {
 }
 
 _STEAM_CACHE: dict[str, dict] = {}
+
+LIFEOS_THEME_TOKENS = {
+    "dark": {
+        "bg": "#0d1117",
+        "surface": "#161b22",
+        "surface2": "#1f2630",
+        "border": "#2d3540",
+        "text": "#e6edf3",
+        "textMuted": "#8b949e",
+        "accent": "#58a6ff",
+        "green": "#3fb950",
+        "yellow": "#d29922",
+        "red": "#f85149",
+        "purple": "#a371f7",
+    },
+    "light": {
+        "bg": "#f6f8fa",
+        "surface": "#ffffff",
+        "surface2": "#f0f3f6",
+        "border": "#d0d7de",
+        "text": "#1f2328",
+        "textMuted": "#57606a",
+        "accent": "#0969da",
+        "green": "#1a7f37",
+        "yellow": "#9a6700",
+        "red": "#cf222e",
+        "purple": "#8250df",
+    },
+}
+
+
+def default_interstitial_config() -> dict:
+    return {
+        "version": 1,
+        "updatedAt": None,
+        "enabled": True,
+        "themeMode": "dark",
+        "durationSeconds": 8,
+        "includeActiveGoals": True,
+        "includeMaintenanceGoals": True,
+        "includeContextBanner": True,
+        "schedule": {
+            "countPerDay": 4,
+            "startHour": 9,
+            "endHour": 21,
+            "randomize": True,
+        },
+        "messages": [
+            {
+                "id": "default-focus",
+                "category": "Focus",
+                "title": "Protect your top priorities",
+                "body": "One meaningful step on what matters today beats ten half-finished distractions.",
+                "color": "accent",
+                "enabled": True,
+            },
+            {
+                "id": "default-breath",
+                "category": "Reset",
+                "title": "Take one slow breath",
+                "body": "Drop your shoulders, unclench your jaw, and check in with your actual energy right now.",
+                "color": "green",
+                "enabled": True,
+            },
+            {
+                "id": "default-realistic",
+                "category": "Pacing",
+                "title": "Be realistic with today's bandwidth",
+                "body": "Small sustainable progress compounds. Park what doesn't belong to today.",
+                "color": "purple",
+                "enabled": True,
+            },
+        ],
+    }
+
+
+def _normalize_interstitial_config(raw: dict | None) -> dict:
+    base = default_interstitial_config()
+    if not isinstance(raw, dict):
+        return base
+    out = dict(base)
+    out["version"] = 1
+    out["updatedAt"] = raw.get("updatedAt")
+    out["enabled"] = bool(raw.get("enabled", base["enabled"]))
+    theme_mode = str(raw.get("themeMode", base["themeMode"]) or "dark").strip().lower()
+    out["themeMode"] = theme_mode if theme_mode in ("dark", "light", "auto") else "dark"
+    try:
+        dur = int(raw.get("durationSeconds", base["durationSeconds"]))
+    except (TypeError, ValueError):
+        dur = base["durationSeconds"]
+    out["durationSeconds"] = max(3, min(60, dur))
+    out["includeActiveGoals"] = bool(raw.get("includeActiveGoals", True))
+    out["includeMaintenanceGoals"] = bool(raw.get("includeMaintenanceGoals", True))
+    out["includeContextBanner"] = bool(raw.get("includeContextBanner", True))
+
+    sched_in = raw.get("schedule") if isinstance(raw.get("schedule"), dict) else {}
+    sched = dict(base["schedule"])
+    try:
+        sched["countPerDay"] = max(1, min(24, int(sched_in.get("countPerDay", sched["countPerDay"]))))
+    except (TypeError, ValueError):
+        pass
+    try:
+        sched["startHour"] = max(0, min(23, int(sched_in.get("startHour", sched["startHour"]))))
+    except (TypeError, ValueError):
+        pass
+    try:
+        sched["endHour"] = max(1, min(24, int(sched_in.get("endHour", sched["endHour"]))))
+    except (TypeError, ValueError):
+        pass
+    if sched["endHour"] <= sched["startHour"]:
+        sched["endHour"] = min(24, sched["startHour"] + 1)
+    sched["randomize"] = bool(sched_in.get("randomize", sched["randomize"]))
+    out["schedule"] = sched
+
+    raw_msgs = raw.get("messages")
+    if isinstance(raw_msgs, list):
+        cleaned = []
+        valid_colors = {"accent", "green", "yellow", "purple", "red"}
+        for idx, item in enumerate(raw_msgs):
+            if not isinstance(item, dict):
+                continue
+            title = str(item.get("title") or "").strip()
+            body = str(item.get("body") or "").strip()
+            if not title and not body:
+                continue
+            color = str(item.get("color") or "accent").strip().lower()
+            if color not in valid_colors:
+                color = "accent"
+            cleaned.append({
+                "id": str(item.get("id") or f"msg-{idx + 1}-{secrets.token_hex(3)}").strip(),
+                "category": str(item.get("category") or "Reminder").strip()[:32] or "Reminder",
+                "title": title[:140],
+                "body": body[:400],
+                "color": color,
+                "enabled": bool(item.get("enabled", True)),
+            })
+        out["messages"] = cleaned
+    return out
+
+
+def load_interstitial_config() -> dict:
+    return _normalize_interstitial_config(load_json(INTERSTITIAL_FILE, None))
+
+
+def build_interstitial_payload(hh: dict, user: str | None = None, include_personal: bool = False) -> dict:
+    cfg = load_interstitial_config()
+    priorities = load_json(
+        PRIORITIES_FILE,
+        {"version": 1, "updatedAt": None, "maxActive": 3, "currentContext": "", "goals": []},
+    )
+    goals = priorities.get("goals") if isinstance(priorities.get("goals"), list) else []
+
+    messages: list[dict] = []
+    if cfg.get("includeActiveGoals", True):
+        for g in goals:
+            if not isinstance(g, dict) or g.get("bucket") != "active":
+                continue
+            title = str(g.get("title") or "").strip()
+            if not title:
+                continue
+            why = str(g.get("why") or "").strip()
+            messages.append({
+                "id": f"goal-{g.get('id') or secrets.token_hex(3)}",
+                "category": "Active Priority",
+                "title": title,
+                "body": why or "One of your current Life OS top priorities.",
+                "source": "priorities",
+                "color": "accent",
+            })
+
+    if cfg.get("includeMaintenanceGoals", True):
+        for g in goals:
+            if not isinstance(g, dict) or g.get("bucket") != "maintenance":
+                continue
+            title = str(g.get("title") or "").strip()
+            if not title:
+                continue
+            why = str(g.get("why") or "").strip()
+            messages.append({
+                "id": f"maint-{g.get('id') or secrets.token_hex(3)}",
+                "category": "Steady Habit",
+                "title": title,
+                "body": why or "Keep this steady without burning out.",
+                "source": "priorities",
+                "color": "green",
+            })
+
+    if include_personal and user:
+        member = get_member(hh, user)
+        if member:
+            state = load_json(get_member_state_file(member), {})
+            p_goals = state.get("goals") if isinstance(state.get("goals"), list) else []
+            for g in p_goals:
+                if not isinstance(g, dict):
+                    continue
+                status = str(g.get("status") or "").lower()
+                if status in ("done", "completed", "archived", "paused"):
+                    continue
+                title = str(g.get("title") or g.get("name") or "").strip()
+                if not title:
+                    continue
+                body = str(g.get("nextAction") or g.get("notes") or g.get("why") or "").strip()
+                messages.append({
+                    "id": f"personal-{g.get('id') or secrets.token_hex(3)}",
+                    "category": "Personal Goal",
+                    "title": title,
+                    "body": body or "Keep moving forward at a realistic pace.",
+                    "source": "personal",
+                    "color": "purple",
+                })
+
+    for m in cfg.get("messages", []):
+        if not m.get("enabled", True):
+            continue
+        messages.append({
+            "id": m["id"],
+            "category": m.get("category") or "Reminder",
+            "title": m.get("title") or "",
+            "body": m.get("body") or "",
+            "source": "custom",
+            "color": m.get("color") or "accent",
+        })
+
+    if not messages:
+        messages.append({
+            "id": "fallback-1",
+            "category": "Life OS",
+            "title": "Stay grounded in what matters today",
+            "body": "Add goals in Priority Goals or custom messages in Interstitial Settings.",
+            "source": "fallback",
+            "color": "accent",
+        })
+
+    chosen = secrets.choice(messages)
+    return {
+        "version": 1,
+        "householdName": str(hh.get("name") or "Life OS"),
+        "updatedAt": cfg.get("updatedAt") or priorities.get("updatedAt") or now_iso(),
+        "enabled": cfg.get("enabled", True),
+        "currentContext": str(priorities.get("currentContext") or "") if cfg.get("includeContextBanner", True) else "",
+        "theme": {
+            "mode": cfg.get("themeMode", "dark"),
+            "palettes": LIFEOS_THEME_TOKENS,
+        },
+        "durationSeconds": cfg.get("durationSeconds", 8),
+        "schedule": cfg.get("schedule", {}),
+        "count": len(messages),
+        "messages": messages,
+        "next": chosen,
+    }
 
 HOST = os.environ.get("DASHBOARD_HOST", "0.0.0.0")
 PORT = int(os.environ.get("DASHBOARD_PORT", "8765"))
@@ -2565,6 +2817,26 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             self._send_json(200, build_public_household(hh))
             return
 
+        if path == "/api/interstitial":
+            try:
+                qs = parse_qs(parsed.query)
+                include_personal = (qs.get("includePersonal") or ["0"])[0] == "1"
+                session_user = self._get_session_user(hh) if include_personal else None
+                self._send_json(
+                    200,
+                    build_interstitial_payload(hh, user=session_user, include_personal=include_personal),
+                )
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/interstitial/config":
+            try:
+                self._send_json(200, load_interstitial_config())
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
         if path == "/api/auth/profiles":
             auth_cfg = load_auth_config(hh)
             ordered_ids = [str(m["id"]) for m in (hh.get("members") or []) if isinstance(m, dict) and m.get("id")]
@@ -3737,6 +4009,20 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 atomic_write_json(HEALTH_FILE, health)
                 sync_member_weight_to_state(hh, user_id, health)
                 self._send_json(200, {"ok": True, "user": user_id, "stats": stats})
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/interstitial/config":
+            try:
+                raw = json.loads(self._read_body().decode("utf-8"))
+                if not isinstance(raw, dict):
+                    self._send_json(400, {"error": "Invalid JSON object"})
+                    return
+                cfg = _normalize_interstitial_config(raw)
+                cfg["updatedAt"] = now_iso()
+                atomic_write_json(INTERSTITIAL_FILE, cfg)
+                self._send_json(200, {"ok": True, "config": cfg})
             except Exception as exc:
                 self._send_json(500, {"error": str(exc)})
             return

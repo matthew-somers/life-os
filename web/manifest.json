@@ -52,6 +52,12 @@
       "short_name": "Meals",
       "url": "./meals.html",
       "icons": [{ "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Loading Tip",
+      "short_name": "Interstitial",
+      "url": "./interstitial.html",
+      "icons": [{ "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" }]
     }
   ]
 }

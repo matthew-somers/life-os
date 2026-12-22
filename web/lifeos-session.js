@@ -865,7 +865,6 @@
     const toMove = overflowIds
       .map(id => actions.querySelector(`#${id}`))
       .filter(Boolean);
-    if (!toMove.length) return;
 
     const wrap = document.createElement("div");
     wrap.id = "lifeosMoreWrap";
@@ -885,6 +884,17 @@
     menu.id = "lifeosMoreMenu";
     menu.className = "lifeos-more-menu";
     menu.setAttribute("role", "menu");
+
+    const interstitialBtn = document.createElement("button");
+    interstitialBtn.type = "button";
+    interstitialBtn.id = "lifeosInterstitialMenuBtn";
+    interstitialBtn.setAttribute("role", "menuitem");
+    interstitialBtn.textContent = "Interstitial";
+    interstitialBtn.title = "Open Life OS loading-screen reminders & phone setup";
+    interstitialBtn.addEventListener("click", () => {
+      window.location.href = "interstitial.html";
+    });
+    menu.appendChild(interstitialBtn);
 
     toMove.forEach(btn => {
       btn.setAttribute("role", "menuitem");

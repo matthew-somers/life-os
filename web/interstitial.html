@@ -1,0 +1,937 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Life OS — Interstitial</title>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#0d1117" id="themeColorMeta" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Life OS" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <style>
+    :root {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface-2: #1f2630;
+      --border: #2d3540;
+      --border-hover: #445060;
+      --text: #e6edf3;
+      --text-muted: #8b949e;
+      --accent: #58a6ff;
+      --accent-soft: rgba(88, 166, 255, 0.14);
+      --green: #3fb950;
+      --green-soft: rgba(63, 185, 80, 0.14);
+      --yellow: #d29922;
+      --yellow-soft: rgba(210, 153, 34, 0.15);
+      --red: #f85149;
+      --red-soft: rgba(248, 81, 73, 0.14);
+      --purple: #a371f7;
+      --purple-soft: rgba(163, 113, 247, 0.15);
+      --radius: 14px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      --card-color: var(--accent);
+      --card-soft: var(--accent-soft);
+    }
+
+    body.light {
+      --bg: #f6f8fa;
+      --surface: #ffffff;
+      --surface-2: #f0f3f6;
+      --border: #d0d7de;
+      --border-hover: #afb8c1;
+      --text: #1f2328;
+      --text-muted: #57606a;
+      --accent: #0969da;
+      --accent-soft: rgba(9, 105, 218, 0.1);
+      --green: #1a7f37;
+      --green-soft: rgba(26, 127, 55, 0.1);
+      --yellow: #9a6700;
+      --yellow-soft: rgba(154, 103, 0, 0.12);
+      --red: #cf222e;
+      --red-soft: rgba(207, 34, 46, 0.1);
+      --purple: #8250df;
+      --purple-soft: rgba(130, 80, 223, 0.12);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      height: 100%;
+      width: 100%;
+      overflow-x: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      display: flex;
+      flex-direction: column;
+      min-height: 100dvh;
+      padding: max(18px, env(safe-area-inset-top)) 18px max(22px, env(safe-area-inset-bottom));
+      position: relative;
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background: radial-gradient(circle at 50% 24%, var(--card-soft), transparent 62%);
+      opacity: 0.9;
+      transition: background 0.35s ease;
+    }
+
+    .topbar, .stage, .footer-bar {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      max-width: 540px;
+      margin: 0 auto;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-bottom: 12px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .pulse-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--card-color);
+      box-shadow: 0 0 10px var(--card-color);
+      animation: pulse 2.2s ease-in-out infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.85); }
+    }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    button, input, select, textarea {
+      font-family: inherit;
+      font-size: 13px;
+      color: var(--text);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 11px;
+      outline: none;
+      transition: border-color 0.15s, background 0.15s, opacity 0.15s;
+    }
+
+    button { cursor: pointer; font-weight: 550; }
+    button:hover { border-color: var(--border-hover); }
+    button.ghost { background: transparent; border-color: var(--border); color: var(--text-muted); }
+    button.ghost:hover { color: var(--text); }
+    button.primary { background: var(--card-color); color: #ffffff; border-color: transparent; }
+    button.primary:hover { opacity: 0.92; }
+    button.danger { color: var(--red); }
+    button.small { padding: 4px 9px; font-size: 12px; }
+
+    .stage {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 16px;
+      padding: 12px 0 18px;
+    }
+
+    .loading-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 28px 24px 24px;
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.28);
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      position: relative;
+      overflow: hidden;
+      animation: fadeUp 0.28s ease-out;
+    }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .loading-card::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 3px;
+      background: var(--card-color);
+    }
+
+    .card-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 650;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      font-family: var(--mono);
+      background: var(--card-soft);
+      color: var(--card-color);
+    }
+
+    .tip-counter {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .card-title {
+      font-size: clamp(22px, 6vw, 28px);
+      font-weight: 700;
+      line-height: 1.24;
+      letter-spacing: -0.02em;
+    }
+
+    .card-body {
+      font-size: 15.5px;
+      line-height: 1.55;
+      color: var(--text-muted);
+    }
+
+    .context-chip {
+      margin-top: 2px;
+      padding: 10px 12px;
+      border-radius: 9px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      font-size: 12.5px;
+      color: var(--text-muted);
+      line-height: 1.4;
+    }
+    .context-chip strong {
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    .progress-wrap {
+      margin-top: 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .progress-label {
+      display: flex;
+      justify-content: space-between;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .progress-track {
+      height: 6px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--card-color);
+      border-radius: 999px;
+      transition: width 0.1s linear;
+    }
+
+    .card-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 4px;
+    }
+    .card-actions button {
+      flex: 1;
+      padding: 10px 14px;
+      font-size: 14px;
+    }
+
+    .footer-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 11.5px;
+      color: var(--text-muted);
+      font-family: var(--mono);
+      padding-top: 6px;
+    }
+
+    .sync-dot {
+      display: inline-block;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      margin-right: 5px;
+      background: var(--green);
+      vertical-align: middle;
+    }
+    .sync-dot.offline { background: var(--yellow); }
+
+    /* Modal / Drawer */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.65);
+      z-index: 40;
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+      padding: 14px;
+    }
+    .modal-backdrop.open { display: flex; }
+
+    .modal {
+      width: 100%;
+      max-width: 560px;
+      max-height: 88dvh;
+      overflow-y: auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    .modal-header h2 { font-size: 16px; font-weight: 650; }
+
+    .tabs {
+      display: flex;
+      gap: 6px;
+    }
+    .tab-btn {
+      flex: 1;
+      background: transparent;
+      color: var(--text-muted);
+      border: 1px solid var(--border);
+      padding: 7px 10px;
+      font-size: 12.5px;
+    }
+    .tab-btn.active {
+      background: var(--surface-2);
+      color: var(--text);
+      border-color: var(--accent);
+    }
+
+    .pane { display: none; flex-direction: column; gap: 12px; }
+    .pane.active { display: flex; }
+
+    .field-row {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .field label {
+      font-size: 12px;
+      color: var(--text-muted);
+      font-weight: 550;
+    }
+
+    .check-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .check-row input { width: 16px; height: 16px; padding: 0; }
+
+    .msg-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .msg-item {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .msg-item-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .msg-item-title { font-weight: 600; font-size: 13.5px; }
+    .msg-item-body { font-size: 12.5px; color: var(--text-muted); }
+
+    .code-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      word-break: break-all;
+      color: var(--accent);
+    }
+
+    .setup-step {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 12px;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    .setup-step h3 { font-size: 13.5px; margin-bottom: 6px; }
+    .setup-step ol { padding-left: 18px; color: var(--text-muted); }
+    .setup-step li { margin-bottom: 4px; }
+
+    .toast {
+      position: fixed;
+      bottom: 22px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      z-index: 60;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s;
+    }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="pulse-dot"></span>
+      <span id="brandLabel">LIFE OS • LOADING TIP</span>
+    </div>
+    <div class="top-actions">
+      <button class="ghost small" id="settingsBtn" title="Configure messages & schedule">Settings</button>
+      <a href="family.html" style="text-decoration:none;"><button class="ghost small" type="button">Dashboard</button></a>
+    </div>
+  </header>
+
+  <main class="stage">
+    <section class="loading-card" id="loadingCard">
+      <div class="card-meta">
+        <span class="badge" id="cardBadge">Loading</span>
+        <span class="tip-counter" id="tipCounter">1 / 1</span>
+      </div>
+      <h1 class="card-title" id="cardTitle">Loading your Life OS focus…</h1>
+      <p class="card-body" id="cardBody">Syncing active priorities and reminders.</p>
+      <div class="context-chip" id="contextChip" style="display:none;"></div>
+
+      <div class="progress-wrap">
+        <div class="progress-label">
+          <span id="progressStatus">PAUSING TO RECENTER</span>
+          <span id="progressPct">0%</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill" id="progressFill"></div>
+        </div>
+      </div>
+
+      <div class="card-actions">
+        <button type="button" id="nextBtn">Next Tip</button>
+        <button type="button" class="primary" id="continueBtn">Continue</button>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer-bar">
+    <span id="syncLabel"><span class="sync-dot" id="syncDot"></span>Connecting…</span>
+    <span id="clockLabel"></span>
+  </footer>
+
+  <!-- Settings & Phone Setup Modal -->
+  <div class="modal-backdrop" id="settingsModal" aria-hidden="true">
+    <div class="modal" role="dialog" aria-label="Interstitial Settings">
+      <div class="modal-header">
+        <h2>Interstitial Settings</h2>
+        <button type="button" class="ghost small" id="closeSettingsBtn">Close</button>
+      </div>
+
+      <div class="tabs">
+        <button type="button" class="tab-btn active" data-tab="general">Schedule &amp; Theme</button>
+        <button type="button" class="tab-btn" data-tab="messages">Messages</button>
+        <button type="button" class="tab-btn" data-tab="phone">Phone Setup</button>
+      </div>
+
+      <!-- Tab 1: General -->
+      <div class="pane active" id="pane-general">
+        <div class="field-row">
+          <div class="field">
+            <label for="cfgTheme">Theme (synced with Life OS)</label>
+            <select id="cfgTheme">
+              <option value="dark">Dark (Life OS Default)</option>
+              <option value="light">Light (Life OS Light)</option>
+              <option value="auto">Auto (Follow Phone)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="cfgDuration">Loading Bar Duration (sec)</label>
+            <input type="number" id="cfgDuration" min="3" max="60" value="8" />
+          </div>
+        </div>
+
+        <div class="field-row">
+          <div class="field">
+            <label for="cfgCount">Triggers Per Day (Android)</label>
+            <input type="number" id="cfgCount" min="1" max="24" value="4" />
+          </div>
+          <div class="field">
+            <label for="cfgStart">Active Window (Start–End Hr)</label>
+            <div style="display:flex; gap:6px;">
+              <input type="number" id="cfgStart" min="0" max="23" value="9" style="width:50%;" />
+              <input type="number" id="cfgEnd" min="1" max="24" value="21" style="width:50%;" />
+            </div>
+          </div>
+        </div>
+
+        <label class="check-row"><input type="checkbox" id="cfgRandomize" checked /> Randomize trigger times within active window</label>
+        <label class="check-row"><input type="checkbox" id="cfgActiveGoals" checked /> Include Active Priorities from Life OS</label>
+        <label class="check-row"><input type="checkbox" id="cfgMaintGoals" checked /> Include Steady Habits (Maintenance goals)</label>
+        <label class="check-row"><input type="checkbox" id="cfgContext" checked /> Show current household context banner</label>
+
+        <button type="button" class="primary" id="saveGeneralBtn">Save Settings</button>
+      </div>
+
+      <!-- Tab 2: Messages -->
+      <div class="pane" id="pane-messages">
+        <div class="field-row">
+          <div class="field">
+            <label for="newCat">Category</label>
+            <input type="text" id="newCat" placeholder="Focus, Reset, Mindset…" value="Reminder" />
+          </div>
+          <div class="field">
+            <label for="newColor">Accent</label>
+            <select id="newColor">
+              <option value="accent">Blue (Accent)</option>
+              <option value="green">Green</option>
+              <option value="purple">Purple</option>
+              <option value="yellow">Yellow</option>
+              <option value="red">Red</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label for="newTitle">Title</label>
+          <input type="text" id="newTitle" placeholder="Short punchy reminder…" />
+        </div>
+        <div class="field">
+          <label for="newBody">Message</label>
+          <textarea id="newBody" rows="2" placeholder="Optional supporting note or cue…"></textarea>
+        </div>
+        <button type="button" class="primary" id="addMsgBtn">Add Custom Message</button>
+
+        <div class="msg-list" id="customMsgList"></div>
+      </div>
+
+      <!-- Tab 3: Phone Setup -->
+      <div class="pane" id="pane-phone">
+        <div class="setup-step">
+          <h3>Android (Standalone APK)</h3>
+          <ol>
+            <li>Install the <strong>Life OS Interstitial</strong> APK (built via GitHub Actions or Android Studio from <code>android/lifeos-interstitial</code>).</li>
+            <li>Paste this server URL into the app and tap <strong>Sync &amp; Schedule</strong>:</li>
+          </ol>
+          <div class="code-box" id="androidServerUrl" style="margin-top:8px;"></div>
+          <button type="button" class="small" style="margin-top:8px;" id="copyServerBtn">Copy Server URL</button>
+        </div>
+
+        <div class="setup-step">
+          <h3>iPhone (iOS Shortcuts Automation)</h3>
+          <ol>
+            <li>Open the built-in <strong>Shortcuts</strong> app → <strong>Automation</strong> → <strong>+</strong> → <strong>Time of Day</strong>.</li>
+            <li>Pick a time (add 3–4 automations for morning/midday/evening) and set to <strong>Run Immediately</strong> (or Notify When Run).</li>
+            <li>Add action <strong>Open URLs</strong> and paste this link:</li>
+          </ol>
+          <div class="code-box" id="iosPageUrl" style="margin-top:8px;"></div>
+          <button type="button" class="small" style="margin-top:8px;" id="copyIosBtn">Copy Interstitial URL</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const CACHE_KEY = "lifeos_interstitial_cache_v1";
+    const COLOR_MAP = {
+      accent: ["var(--accent)", "var(--accent-soft)"],
+      green: ["var(--green)", "var(--green-soft)"],
+      yellow: ["var(--yellow)", "var(--yellow-soft)"],
+      purple: ["var(--purple)", "var(--purple-soft)"],
+      red: ["var(--red)", "var(--red-soft)"],
+    };
+
+    let payload = null;
+    let config = null;
+    let currentIdx = 0;
+    let progressTimer = null;
+    let elapsedMs = 0;
+    let paused = false;
+
+    const params = new URLSearchParams(window.location.search);
+    const autoClose = params.get("autoclose") === "1";
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(el._t);
+      el._t = setTimeout(() => el.classList.remove("show"), 2200);
+    }
+
+    function applyTheme(mode) {
+      let useLight = false;
+      if (mode === "light") useLight = true;
+      else if (mode === "auto") useLight = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches;
+      document.body.classList.toggle("light", useLight);
+      const meta = document.getElementById("themeColorMeta");
+      if (meta) meta.setAttribute("content", useLight ? "#f6f8fa" : "#0d1117");
+    }
+
+    function updateClock() {
+      const now = new Date();
+      document.getElementById("clockLabel").textContent = now.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    }
+
+    function renderMessage(index) {
+      if (!payload || !Array.isArray(payload.messages) || !payload.messages.length) return;
+      currentIdx = ((index % payload.messages.length) + payload.messages.length) % payload.messages.length;
+      const msg = payload.messages[currentIdx];
+
+      const [cMain, cSoft] = COLOR_MAP[msg.color] || COLOR_MAP.accent;
+      document.documentElement.style.setProperty("--card-color", cMain);
+      document.documentElement.style.setProperty("--card-soft", cSoft);
+
+      const card = document.getElementById("loadingCard");
+      card.style.animation = "none";
+      void card.offsetWidth;
+      card.style.animation = "";
+
+      document.getElementById("brandLabel").textContent = `${(payload.householdName || "LIFE OS").toUpperCase()} • LOADING TIP`;
+      document.getElementById("cardBadge").textContent = msg.category || "Reminder";
+      document.getElementById("tipCounter").textContent = `${currentIdx + 1} / ${payload.messages.length}`;
+      document.getElementById("cardTitle").textContent = msg.title || "Stay grounded";
+      document.getElementById("cardBody").textContent = msg.body || "";
+
+      const ctxEl = document.getElementById("contextChip");
+      if (payload.currentContext) {
+        ctxEl.style.display = "block";
+        ctxEl.innerHTML = `<strong>Current Context:</strong> ${escapeHtml(payload.currentContext)}`;
+      } else {
+        ctxEl.style.display = "none";
+      }
+
+      startProgress();
+    }
+
+    function escapeHtml(str) {
+      return String(str || "").replace(/[&<>"']/g, (ch) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[ch]));
+    }
+
+    function startProgress() {
+      clearInterval(progressTimer);
+      elapsedMs = 0;
+      const totalMs = Math.max(3, Number(payload?.durationSeconds || 8)) * 1000;
+      const fill = document.getElementById("progressFill");
+      const pctEl = document.getElementById("progressPct");
+      const statusEl = document.getElementById("progressStatus");
+      fill.style.width = "0%";
+      pctEl.textContent = "0%";
+      statusEl.textContent = "PAUSING TO RECENTER";
+
+      progressTimer = setInterval(() => {
+        if (paused) return;
+        elapsedMs += 100;
+        const pct = Math.min(100, Math.round((elapsedMs / totalMs) * 100));
+        fill.style.width = `${pct}%`;
+        pctEl.textContent = `${pct}%`;
+        if (elapsedMs >= totalMs) {
+          clearInterval(progressTimer);
+          statusEl.textContent = "READY TO CONTINUE";
+          if (autoClose) {
+            try { window.close(); } catch {}
+          }
+        }
+      }, 100);
+    }
+
+    async function loadData() {
+      const syncLabel = document.getElementById("syncLabel");
+      try {
+        const res = await fetch("/api/interstitial", { cache: "no-store" });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        payload = await res.json();
+        try { localStorage.setItem(CACHE_KEY, JSON.stringify(payload)); } catch {}
+        syncLabel.innerHTML = `<span class="sync-dot"></span>Synced with Life OS (${payload.count} tips)`;
+      } catch (err) {
+        const cached = localStorage.getItem(CACHE_KEY);
+        if (cached) {
+          payload = JSON.parse(cached);
+          syncLabel.innerHTML = `<span class="sync-dot offline"></span>Offline cache (${payload.count} tips)`;
+        } else {
+          payload = {
+            householdName: "Life OS",
+            durationSeconds: 8,
+            theme: { mode: "dark" },
+            messages: [{
+              id: "offline-1",
+              category: "Offline",
+              title: "Protect your top priorities",
+              body: "Connect to your Life OS server once to sync goals and custom reminders.",
+              color: "accent",
+            }],
+          };
+          syncLabel.innerHTML = `<span class="sync-dot offline"></span>Offline default`;
+        }
+      }
+
+      applyTheme(payload?.theme?.mode || "dark");
+      const nextId = payload?.next?.id;
+      const startIdx = nextId ? Math.max(0, payload.messages.findIndex((m) => m.id === nextId)) : 0;
+      renderMessage(startIdx);
+    }
+
+    async function loadConfig() {
+      try {
+        const res = await fetch("/api/interstitial/config", { cache: "no-store" });
+        if (!res.ok) throw new Error("Failed");
+        config = await res.json();
+        populateSettingsUI();
+      } catch {
+        showToast("Could not load settings (offline)");
+      }
+    }
+
+    function populateSettingsUI() {
+      if (!config) return;
+      document.getElementById("cfgTheme").value = config.themeMode || "dark";
+      document.getElementById("cfgDuration").value = config.durationSeconds || 8;
+      document.getElementById("cfgCount").value = config.schedule?.countPerDay ?? 4;
+      document.getElementById("cfgStart").value = config.schedule?.startHour ?? 9;
+      document.getElementById("cfgEnd").value = config.schedule?.endHour ?? 21;
+      document.getElementById("cfgRandomize").checked = config.schedule?.randomize !== false;
+      document.getElementById("cfgActiveGoals").checked = config.includeActiveGoals !== false;
+      document.getElementById("cfgMaintGoals").checked = config.includeMaintenanceGoals !== false;
+      document.getElementById("cfgContext").checked = config.includeContextBanner !== false;
+
+      const list = document.getElementById("customMsgList");
+      const msgs = Array.isArray(config.messages) ? config.messages : [];
+      if (!msgs.length) {
+        list.innerHTML = `<div class="msg-item"><div class="msg-item-body">No custom messages yet. Add one above.</div></div>`;
+        return;
+      }
+      list.innerHTML = msgs.map((m, idx) => `
+        <div class="msg-item">
+          <div class="msg-item-top">
+            <span class="msg-item-title">${escapeHtml(m.title || "(Untitled)")}</span>
+            <div style="display:flex; gap:6px; align-items:center;">
+              <button type="button" class="small ghost" data-toggle="${idx}">${m.enabled !== false ? "On" : "Off"}</button>
+              <button type="button" class="small danger" data-del="${idx}">Delete</button>
+            </div>
+          </div>
+          <div class="msg-item-body">${escapeHtml(m.category || "Reminder")} — ${escapeHtml(m.body || "")}</div>
+        </div>
+      `).join("");
+
+      list.querySelectorAll("[data-toggle]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const i = Number(btn.dataset.toggle);
+          config.messages[i].enabled = config.messages[i].enabled === false;
+          await saveConfig("Updated message");
+        });
+      });
+      list.querySelectorAll("[data-del]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const i = Number(btn.dataset.del);
+          config.messages.splice(i, 1);
+          await saveConfig("Deleted message");
+        });
+      });
+    }
+
+    async function saveConfig(toastMsg = "Saved settings") {
+      try {
+        const res = await fetch("/api/interstitial/config", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(config),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Save failed");
+        config = data.config;
+        populateSettingsUI();
+        await loadData();
+        showToast(toastMsg);
+      } catch (err) {
+        showToast(err.message || "Save failed");
+      }
+    }
+
+    // Event bindings
+    document.getElementById("nextBtn").addEventListener("click", () => renderMessage(currentIdx + 1));
+    document.getElementById("continueBtn").addEventListener("click", () => {
+      if (window.history.length > 1) {
+        window.history.back();
+      } else {
+        try { window.close(); } catch {}
+        window.location.href = "family.html";
+      }
+    });
+
+    const modal = document.getElementById("settingsModal");
+    document.getElementById("settingsBtn").addEventListener("click", async () => {
+      paused = true;
+      modal.classList.add("open");
+      modal.setAttribute("aria-hidden", "false");
+      document.getElementById("androidServerUrl").textContent = window.location.origin;
+      document.getElementById("iosPageUrl").textContent = `${window.location.origin}/interstitial.html`;
+      await loadConfig();
+    });
+    document.getElementById("closeSettingsBtn").addEventListener("click", () => {
+      modal.classList.remove("open");
+      modal.setAttribute("aria-hidden", "true");
+      paused = false;
+    });
+    modal.addEventListener("click", (e) => {
+      if (e.target === modal) {
+        modal.classList.remove("open");
+        paused = false;
+      }
+    });
+
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+        document.querySelectorAll(".pane").forEach((p) => p.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById(`pane-${btn.dataset.tab}`).classList.add("active");
+      });
+    });
+
+    document.getElementById("saveGeneralBtn").addEventListener("click", async () => {
+      if (!config) return;
+      config.themeMode = document.getElementById("cfgTheme").value;
+      config.durationSeconds = Number(document.getElementById("cfgDuration").value) || 8;
+      config.schedule = {
+        countPerDay: Number(document.getElementById("cfgCount").value) || 4,
+        startHour: Number(document.getElementById("cfgStart").value) || 9,
+        endHour: Number(document.getElementById("cfgEnd").value) || 21,
+        randomize: document.getElementById("cfgRandomize").checked,
+      };
+      config.includeActiveGoals = document.getElementById("cfgActiveGoals").checked;
+      config.includeMaintenanceGoals = document.getElementById("cfgMaintGoals").checked;
+      config.includeContextBanner = document.getElementById("cfgContext").checked;
+      await saveConfig("Settings saved & synced");
+    });
+
+    document.getElementById("addMsgBtn").addEventListener("click", async () => {
+      if (!config) return;
+      const title = document.getElementById("newTitle").value.trim();
+      const body = document.getElementById("newBody").value.trim();
+      if (!title && !body) { showToast("Enter a title or message"); return; }
+      config.messages = Array.isArray(config.messages) ? config.messages : [];
+      config.messages.unshift({
+        id: `custom-${Date.now()}`,
+        category: document.getElementById("newCat").value.trim() || "Reminder",
+        title,
+        body,
+        color: document.getElementById("newColor").value || "accent",
+        enabled: true,
+      });
+      document.getElementById("newTitle").value = "";
+      document.getElementById("newBody").value = "";
+      await saveConfig("Custom message added");
+    });
+
+    document.getElementById("copyServerBtn").addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(window.location.origin);
+        showToast("Server URL copied");
+      } catch { showToast("Copy failed"); }
+    });
+    document.getElementById("copyIosBtn").addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(`${window.location.origin}/interstitial.html`);
+        showToast("Interstitial URL copied");
+      } catch { showToast("Copy failed"); }
+    });
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
+    }
+
+    updateClock();
+    setInterval(updateClock, 15000);
+    loadData();
+  </script>
+</body>
+</html>
