@@ -436,6 +436,9 @@ def _default_household() -> dict:
                 {"id": "health", "label": "Shared Health", "href": "/health.html", "enabled": True, "status": "active"},
             ],
         },
+        "ui": {
+            "maxNavCategories": 6,
+        },
         "legacyRedirects": {},
     }
 
@@ -453,6 +456,11 @@ def load_household() -> dict:
     hh.setdefault("shared", {})
     hh["shared"].setdefault("wallboard", {"enabled": True, "id": "family", "displayName": "Family Wallboard", "home": "/family.html"})
     hh["shared"].setdefault("modules", [])
+    ui = hh.get("ui")
+    if not isinstance(ui, dict):
+        ui = {}
+        hh["ui"] = ui
+    ui.setdefault("maxNavCategories", 6)
     hh.setdefault("legacyRedirects", {})
     return hh
 
@@ -529,7 +537,7 @@ def get_allowed_users_for_page(hh: dict, path: str) -> set[str] | None:
     return {mid for mid, m in members.items() if path in get_member_pages(m)}
 
 
-def build_public_household(hh: dict) -> dict:
+def build_public_household(hh: dict, current_user: str | None = None) -> dict:
     members = []
     for m in (hh.get("members") or []):
         if not isinstance(m, dict) or not m.get("id"):
@@ -557,6 +565,11 @@ def build_public_household(hh: dict) -> dict:
                     "page": d.get("page", "/child.html"),
                 }
             )
+    ui = hh.get("ui") if isinstance(hh.get("ui"), dict) else {}
+    nav_order_map = ui.get("navOrderByProfile") if isinstance(ui.get("navOrderByProfile"), dict) else {}
+    user_nav_order = nav_order_map.get(current_user) if current_user else None
+    if not isinstance(user_nav_order, list):
+        user_nav_order = []
     return {
         "version": hh.get("version", 1),
         "householdName": hh.get("householdName", "Family Life OS"),
@@ -564,6 +577,10 @@ def build_public_household(hh: dict) -> dict:
         "members": members,
         "dependents": deps,
         "shared": hh.get("shared") or {},
+        "ui": {
+            "maxNavCategories": ui.get("maxNavCategories", 6),
+            "navOrder": [str(x) for x in user_nav_order if isinstance(x, str) and x.strip()],
+        },
     }
 
 
@@ -2814,7 +2831,8 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             return
 
         if path == "/api/household":
-            self._send_json(200, build_public_household(hh))
+            cur_user = self._get_session_user(hh)
+            self._send_json(200, build_public_household(hh, cur_user))
             return
 
         if path == "/api/interstitial":
@@ -3697,6 +3715,66 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 fname = str(member.get("careLogFile") or "care_log.json")
                 atomic_write_json(get_member_file(member, fname), data)
                 self._send_json(200, {"ok": True, "updatedAt": data["updatedAt"]})
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/household/ui":
+            user = self._require_access(hh, get_all_profile_ids(hh), is_api=True)
+            if not user:
+                return
+            try:
+                body = json.loads(self._read_body().decode("utf-8"))
+                ui = hh.get("ui")
+                if not isinstance(ui, dict):
+                    ui = {}
+                    hh["ui"] = ui
+                if "maxNavCategories" not in body and "navOrder" not in body:
+                    self._send_json(400, {"error": "Provide maxNavCategories and/or navOrder"})
+                    return
+                if "maxNavCategories" in body:
+                    raw_max = body.get("maxNavCategories")
+                    try:
+                        max_cats = int(raw_max)
+                    except (TypeError, ValueError):
+                        self._send_json(400, {"error": "maxNavCategories must be an integer between 0 and 20"})
+                        return
+                    if max_cats < 0 or max_cats > 20:
+                        self._send_json(400, {"error": "maxNavCategories must be between 0 (all) and 20"})
+                        return
+                    ui["maxNavCategories"] = max_cats
+                nav_order_map = ui.get("navOrderByProfile")
+                if not isinstance(nav_order_map, dict):
+                    nav_order_map = {}
+                    ui["navOrderByProfile"] = nav_order_map
+                if "navOrder" in body:
+                    raw_order = body.get("navOrder")
+                    if raw_order is None or raw_order == []:
+                        nav_order_map.pop(user, None)
+                    elif isinstance(raw_order, list) and len(raw_order) <= 50:
+                        cleaned = []
+                        seen = set()
+                        for item in raw_order:
+                            s = str(item or "").strip()
+                            if not s or len(s) > 200 or s in seen:
+                                continue
+                            seen.add(s)
+                            cleaned.append(s)
+                        if cleaned:
+                            nav_order_map[user] = cleaned
+                        else:
+                            nav_order_map.pop(user, None)
+                    else:
+                        self._send_json(400, {"error": "navOrder must be a list of page paths (up to 50)"})
+                        return
+                atomic_write_json(HOUSEHOLD_FILE, hh)
+                self._send_json(200, {
+                    "ok": True,
+                    "ui": {
+                        "maxNavCategories": ui.get("maxNavCategories", 6),
+                        "navOrder": list(nav_order_map.get(user) or []),
+                    },
+                })
             except Exception as exc:
                 self._send_json(500, {"error": str(exc)})
             return

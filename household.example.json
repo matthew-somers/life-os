@@ -80,5 +80,8 @@
       { "id": "health", "label": "Shared Health", "href": "/health.html", "enabled": true, "status": "active" }
     ]
   },
+  "ui": {
+    "maxNavCategories": 6
+  },
   "legacyRedirects": {}
 }

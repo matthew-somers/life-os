@@ -355,6 +355,9 @@
         },
         modules
       },
+      ui: {
+        maxNavCategories: 6
+      },
       legacyRedirects: {}
     };
   }
@@ -379,8 +382,10 @@
     return Array.from(out).sort();
   }
 
-  function buildPublicHousehold(hh) {
-    if (!hh) return { version: 1, householdName: "Life OS", timezone: "UTC", members: [], dependents: [], shared: { modules: [] } };
+  function buildPublicHousehold(hh, profileId) {
+    if (!hh) return { version: 1, householdName: "Life OS", timezone: "UTC", members: [], dependents: [], shared: { modules: [] }, ui: { maxNavCategories: 6, navOrder: [] } };
+    const navOrderMap = (hh.ui && hh.ui.navOrderByProfile && typeof hh.ui.navOrderByProfile === "object") ? hh.ui.navOrderByProfile : {};
+    const userOrder = (profileId && Array.isArray(navOrderMap[profileId])) ? navOrderMap[profileId].filter(x => typeof x === "string" && x.trim()) : [];
     return {
       version: hh.version || 1,
       householdName: hh.householdName || "Family Life OS",
@@ -401,7 +406,11 @@
         mealsField: d.mealsField || "child",
         page: d.page || "/child.html"
       })),
-      shared: hh.shared || { modules: [] }
+      shared: hh.shared || { modules: [] },
+      ui: {
+        maxNavCategories: typeof (hh.ui && hh.ui.maxNavCategories) === "number" ? hh.ui.maxNavCategories : 6,
+        navOrder: userOrder
+      }
     };
   }
 
@@ -686,7 +695,7 @@
 
     /* --- Household & Auth --- */
     if (path === "/api/household" && method === "GET") {
-      return jsonResponse(200, buildPublicHousehold(hh));
+      return jsonResponse(200, buildPublicHousehold(hh, profile));
     }
 
     if (path === "/api/auth/profiles" && method === "GET") {
@@ -1036,6 +1045,52 @@
       const q = qs.get("q") || "";
       const hits = await runSearch(hh, user, member, q);
       return jsonResponse(200, { query: q, count: hits.length, results: hits });
+    }
+
+    /* --- Household UI Preferences --- */
+    if (path === "/api/household/ui" && method === "POST") {
+      if (!profile) return jsonResponse(403, { error: "Sign in required" });
+      const body = await readJsonBody(init);
+      if (!("maxNavCategories" in body) && !("navOrder" in body)) {
+        return jsonResponse(400, { error: "Provide maxNavCategories and/or navOrder" });
+      }
+      hh.ui = hh.ui && typeof hh.ui === "object" ? hh.ui : {};
+      if ("maxNavCategories" in body) {
+        const maxCats = Number(body.maxNavCategories);
+        if (!Number.isInteger(maxCats) || maxCats < 0 || maxCats > 20) {
+          return jsonResponse(400, { error: "maxNavCategories must be an integer between 0 (all) and 20" });
+        }
+        hh.ui.maxNavCategories = maxCats;
+      }
+      hh.ui.navOrderByProfile = hh.ui.navOrderByProfile && typeof hh.ui.navOrderByProfile === "object" ? hh.ui.navOrderByProfile : {};
+      if ("navOrder" in body) {
+        const rawOrder = body.navOrder;
+        if (rawOrder === null || (Array.isArray(rawOrder) && rawOrder.length === 0)) {
+          delete hh.ui.navOrderByProfile[profile];
+        } else if (Array.isArray(rawOrder) && rawOrder.length <= 50) {
+          const seen = new Set();
+          const cleaned = [];
+          rawOrder.forEach(x => {
+            const s = String(x || "").trim();
+            if (s && s.length <= 200 && !seen.has(s)) {
+              seen.add(s);
+              cleaned.push(s);
+            }
+          });
+          if (cleaned.length) hh.ui.navOrderByProfile[profile] = cleaned;
+          else delete hh.ui.navOrderByProfile[profile];
+        } else {
+          return jsonResponse(400, { error: "navOrder must be an array of page paths" });
+        }
+      }
+      await dbSet("system/household.json", hh);
+      return jsonResponse(200, {
+        ok: true,
+        ui: {
+          maxNavCategories: typeof hh.ui.maxNavCategories === "number" ? hh.ui.maxNavCategories : 6,
+          navOrder: hh.ui.navOrderByProfile[profile] || []
+        }
+      });
     }
 
     /* --- Household Modules (Pin / Archive) --- */

@@ -24,11 +24,23 @@
     return clean.startsWith("/") ? clean : "/" + clean;
   }
 
+  function normHrefKey(href) {
+    const clean = String(href || "").split("#")[0].trim();
+    if (!clean || clean.startsWith("http://") || clean.startsWith("https://")) return null;
+    return clean.startsWith("/") ? clean : "/" + clean;
+  }
+
   function pagePath() {
     const p = window.location.pathname || "/";
     if (p.endsWith("/")) return "/";
     const last = p.slice(p.lastIndexOf("/"));
     return last || "/";
+  }
+
+  function currentHrefKey() {
+    let p = pagePath();
+    if (p === "/") p = "/index.html";
+    return p + (window.location.search || "");
   }
 
   function relHref(href) {
@@ -323,6 +335,265 @@
       .lifeos-more-menu button.danger:hover {
         background: var(--red-soft, rgba(248, 81, 73, 0.14)) !important;
       }
+      nav.tabs[data-lifeos-nav] {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+        margin-bottom: 16px;
+      }
+      nav.tabs[data-lifeos-nav] .tab-btn {
+        background: transparent;
+        border: 1px solid transparent;
+        color: var(--text-muted, #8b949e);
+        padding: 7px 13px;
+        border-radius: 7px;
+        font-family: inherit;
+        font-size: 13px;
+        font-weight: 600;
+        line-height: 1.25;
+        text-decoration: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      nav.tabs[data-lifeos-nav] .tab-btn:hover {
+        color: var(--text, #e6edf3);
+        border-color: var(--border, #2d3540);
+      }
+      nav.tabs[data-lifeos-nav] .tab-btn.active {
+        background: var(--surface, #161b22);
+        border-color: var(--border, #2d3540);
+        color: var(--text, #e6edf3);
+      }
+      .lifeos-cat-more-wrap {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+      }
+      .lifeos-cat-more-btn {
+        letter-spacing: 0.06em;
+      }
+      .lifeos-cat-active-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--accent, #58a6ff);
+        flex-shrink: 0;
+      }
+      .lifeos-cat-more-menu {
+        display: none;
+        position: absolute;
+        top: calc(100% + 6px);
+        left: 0;
+        z-index: 940;
+        min-width: 220px;
+        max-width: calc(100vw - 24px);
+        padding: 6px;
+        border-radius: 10px;
+        background: var(--surface, #161b22);
+        border: 1px solid var(--border, #2d3540);
+        box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+        flex-direction: column;
+        gap: 2px;
+      }
+      .lifeos-cat-more-menu.open {
+        display: flex;
+      }
+      .lifeos-cat-more-sec {
+        font-size: 10.5px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--text-muted, #8b949e);
+        padding: 6px 10px 3px;
+      }
+      .lifeos-cat-more-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 8px 10px;
+        border-radius: 7px;
+        border: 1px solid transparent;
+        color: var(--text, #e6edf3);
+        text-decoration: none;
+        font-size: 13px;
+        font-weight: 500;
+        white-space: nowrap;
+      }
+      .lifeos-cat-more-item:hover {
+        background: var(--surface-2, #1f2630);
+        border-color: var(--border, #2d3540);
+      }
+      .lifeos-cat-more-item.active {
+        background: var(--accent-soft, rgba(88, 166, 255, 0.14));
+        border-color: var(--accent, #58a6ff);
+        color: var(--text, #e6edf3);
+        font-weight: 650;
+      }
+      .lifeos-cat-more-tag {
+        font-size: 10.5px;
+        color: var(--text-muted, #8b949e);
+        font-weight: 600;
+      }
+      .lifeos-cat-limit-row {
+        margin-top: 4px;
+        padding: 7px 8px 4px;
+        border-top: 1px solid var(--border, #2d3540);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 12px;
+        color: var(--text-muted, #8b949e);
+      }
+      .lifeos-cat-limit-controls {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+      }
+      .lifeos-cat-limit-controls button {
+        padding: 2px 7px !important;
+        font-size: 12px !important;
+        min-width: 24px;
+        border-radius: 5px !important;
+        background: var(--surface-2, #1f2630) !important;
+        border: 1px solid var(--border, #2d3540) !important;
+        color: var(--text, #e6edf3) !important;
+        cursor: pointer;
+        width: auto !important;
+        justify-content: center !important;
+        text-align: center !important;
+      }
+      .lifeos-cat-limit-controls button:hover {
+        border-color: var(--border-hover, #445060) !important;
+      }
+      .lifeos-cat-limit-val {
+        min-width: 24px;
+        text-align: center;
+        font-weight: 700;
+        color: var(--text, #e6edf3);
+        font-family: var(--mono, monospace);
+      }
+      .lifeos-cat-reorder-btn {
+        width: 100%;
+        text-align: left;
+        background: transparent !important;
+        border: 1px solid transparent !important;
+        border-radius: 7px;
+        padding: 7px 10px;
+        font-size: 12.5px;
+        font-weight: 600;
+        color: var(--accent, #58a6ff) !important;
+        cursor: pointer;
+        margin-top: 2px;
+      }
+      .lifeos-cat-reorder-btn:hover {
+        background: var(--surface-2, #1f2630) !important;
+        border-color: var(--border, #2d3540) !important;
+      }
+      .lifeos-reorder-modal {
+        background: var(--surface, #161b22);
+        border: 1px solid var(--border, #2d3540);
+        border-radius: 12px;
+        padding: 18px;
+        width: 100%;
+        max-width: 440px;
+        max-height: 85vh;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .lifeos-reorder-list {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+        overflow-y: auto;
+        max-height: 52vh;
+      }
+      .lifeos-reorder-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 7px 10px;
+        border-radius: 7px;
+        background: var(--bg, #0d1117);
+        border: 1px solid var(--border, #2d3540);
+        color: var(--text, #e6edf3);
+        font-size: 13px;
+        font-weight: 500;
+        cursor: grab;
+        user-select: none;
+      }
+      .lifeos-reorder-item.dragging {
+        opacity: 0.45;
+        border-color: var(--accent, #58a6ff);
+      }
+      .lifeos-reorder-item.drag-over {
+        border-color: var(--accent, #58a6ff);
+        box-shadow: 0 -2px 0 0 var(--accent, #58a6ff);
+      }
+      .lifeos-reorder-left {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+        flex: 1;
+      }
+      .lifeos-reorder-handle {
+        color: var(--text-muted, #8b949e);
+        font-size: 13px;
+        letter-spacing: -1px;
+        flex-shrink: 0;
+      }
+      .lifeos-reorder-label {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .lifeos-reorder-btns {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        flex-shrink: 0;
+      }
+      .lifeos-reorder-btns button {
+        padding: 2px 7px;
+        font-size: 12px;
+        min-width: 26px;
+        border-radius: 5px;
+        background: var(--surface-2, #1f2630);
+        border: 1px solid var(--border, #2d3540);
+        color: var(--text, #e6edf3);
+        cursor: pointer;
+      }
+      .lifeos-reorder-btns button:disabled {
+        opacity: 0.35;
+        cursor: default;
+      }
+      .lifeos-reorder-divider {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--text-muted, #8b949e);
+        padding: 4px 2px;
+      }
+      .lifeos-reorder-divider::before,
+      .lifeos-reorder-divider::after {
+        content: "";
+        flex: 1;
+        height: 1px;
+        background: var(--border, #2d3540);
+      }
       @media (display-mode: standalone) {
         body {
           padding-top: max(12px, env(safe-area-inset-top, 0px)) !important;
@@ -400,8 +671,462 @@
     }
   }
 
+  const NAV_MAX_STORAGE_KEY = "lifeos_nav_max_categories";
+  const DEFAULT_MAX_NAV_CATEGORIES = 6;
+  let _navState = { me: null, household: null };
+
+  function getMaxNavCategories(household) {
+    const cfg = household?.ui?.maxNavCategories;
+    if (typeof cfg === "number" && Number.isInteger(cfg) && cfg >= 0 && cfg <= 20) {
+      try { localStorage.setItem(NAV_MAX_STORAGE_KEY, String(cfg)); } catch {}
+      return cfg;
+    }
+    try {
+      const saved = localStorage.getItem(NAV_MAX_STORAGE_KEY);
+      if (saved !== null && saved !== "") {
+        const parsed = parseInt(saved, 10);
+        if (Number.isInteger(parsed) && parsed >= 0 && parsed <= 20) return parsed;
+      }
+    } catch {}
+    return DEFAULT_MAX_NAV_CATEGORIES;
+  }
+
+  function setMaxNavCategories(nextVal) {
+    const val = Math.max(0, Math.min(20, parseInt(nextVal, 10) || 0));
+    try { localStorage.setItem(NAV_MAX_STORAGE_KEY, String(val)); } catch {}
+    if (_navState.household) {
+      _navState.household.ui = _navState.household.ui || {};
+      _navState.household.ui.maxNavCategories = val;
+    }
+    if (_navState.me && _navState.household) {
+      renderStandardNav(_navState.me, _navState.household);
+      syncHeaderNavLimitControl();
+    }
+    fetch("/api/household/ui", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ maxNavCategories: val })
+    }).catch(() => {});
+  }
+
+  function navOrderStorageKey(me) {
+    return "lifeos_nav_order_" + String(me?.id || "default");
+  }
+
+  function getNavOrder(me, household) {
+    const cfg = household?.ui?.navOrder;
+    if (Array.isArray(cfg) && cfg.length) {
+      const cleaned = cfg.map(normHrefKey).filter(Boolean);
+      try { localStorage.setItem(navOrderStorageKey(me), JSON.stringify(cleaned)); } catch {}
+      return cleaned;
+    }
+    if (Array.isArray(cfg) && cfg.length === 0 && household?.ui && "navOrder" in household.ui) {
+      try { localStorage.removeItem(navOrderStorageKey(me)); } catch {}
+      return [];
+    }
+    try {
+      const raw = localStorage.getItem(navOrderStorageKey(me));
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed.map(normHrefKey).filter(Boolean);
+      }
+    } catch {}
+    return [];
+  }
+
+  function setNavOrder(orderKeys) {
+    const cleaned = Array.isArray(orderKeys) ? orderKeys.map(normHrefKey).filter(Boolean) : [];
+    const me = _navState.me;
+    const hh = _navState.household;
+    if (me) {
+      try {
+        if (cleaned.length) localStorage.setItem(navOrderStorageKey(me), JSON.stringify(cleaned));
+        else localStorage.removeItem(navOrderStorageKey(me));
+      } catch {}
+    }
+    if (hh) {
+      hh.ui = hh.ui || {};
+      hh.ui.navOrder = cleaned;
+    }
+    if (me && hh) {
+      renderStandardNav(me, hh);
+      syncHeaderNavLimitControl();
+    }
+    fetch("/api/household/ui", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ navOrder: cleaned })
+    }).catch(() => {});
+  }
+
+  function buildStandardNavItems(me, household, ignoreCustomOrder) {
+    const items = [];
+    const seen = new Set();
+    function addItem(hrefRaw, label, scope) {
+      const href = relHref(hrefRaw);
+      const key = normHrefKey(hrefRaw);
+      if (!href || !key || seen.has(key)) return;
+      seen.add(key);
+      items.push({ href, key, path: normPath(hrefRaw), label: String(label || href), scope });
+    }
+
+    const personalNav = (me && me.role !== "wallboard" && Array.isArray(me.nav)) ? me.nav : [];
+    if (personalNav.length) {
+      const homeNav = personalNav[0];
+      addItem(homeNav.href || me.home || "index.html", homeNav.label || "Dashboard", "personal");
+    }
+
+    const modules = (household?.shared?.modules || []).filter(m => m.enabled !== false && m.status !== "archived");
+    modules.forEach(mod => {
+      addItem(mod.href, mod.label, "shared");
+    });
+
+    personalNav.slice(1).forEach(n => {
+      addItem(n.href, n.label, "personal");
+    });
+
+    if (ignoreCustomOrder) return items;
+
+    const savedOrder = getNavOrder(me, household);
+    if (!savedOrder.length) return items;
+
+    const rank = new Map();
+    savedOrder.forEach((k, idx) => {
+      if (!rank.has(k)) rank.set(k, idx);
+    });
+    return items
+      .map((item, idx) => ({ item, idx, r: rank.has(item.key) ? rank.get(item.key) : 10000 + idx }))
+      .sort((a, b) => a.r - b.r || a.idx - b.idx)
+      .map(x => x.item);
+  }
+
+  function openNavReorderModal() {
+    if (document.getElementById("lifeosReorderBackdrop")) return;
+    const me = _navState.me;
+    const household = _navState.household;
+    if (!me || !household) return;
+
+    let draft = buildStandardNavItems(me, household, false).slice();
+    const maxCats = getMaxNavCategories(household);
+
+    const backdrop = document.createElement("div");
+    backdrop.className = "lifeos-pin-backdrop";
+    backdrop.id = "lifeosReorderBackdrop";
+    backdrop.innerHTML = `
+      <div class="lifeos-reorder-modal">
+        <div>
+          <h3 style="font-size:16px; margin-bottom:3px;">Reorder Category Tabs</h3>
+          <p style="font-size:12px; color:var(--text-muted, #8b949e);">
+            Drag rows or use ↑ / ↓ to arrange tabs for <strong>${esc(me.displayName || "your profile")}</strong>.
+            ${maxCats > 0 ? `Top ${maxCats} stay visible; the rest appear in <strong>...</strong>.` : "All tabs are currently visible."}
+          </p>
+        </div>
+        <ul class="lifeos-reorder-list" id="lifeosReorderList"></ul>
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:4px;">
+          <button type="button" id="lifeosReorderReset" style="font-size:12px;">Reset Default</button>
+          <div style="display:flex; gap:8px;">
+            <button type="button" id="lifeosReorderCancel">Cancel</button>
+            <button type="button" class="primary" id="lifeosReorderSave">Save Order</button>
+          </div>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(backdrop);
+
+    const listEl = backdrop.querySelector("#lifeosReorderList");
+    let dragFromIdx = null;
+
+    function renderList() {
+      listEl.innerHTML = "";
+      draft.forEach((item, idx) => {
+        if (maxCats > 0 && idx === maxCats) {
+          const div = document.createElement("li");
+          div.className = "lifeos-reorder-divider";
+          div.textContent = "Shown in ... overflow menu";
+          listEl.appendChild(div);
+        }
+        const li = document.createElement("li");
+        li.className = "lifeos-reorder-item";
+        li.draggable = true;
+        li.dataset.idx = String(idx);
+        li.innerHTML = `
+          <div class="lifeos-reorder-left">
+            <span class="lifeos-reorder-handle" title="Drag to reorder">⋮⋮</span>
+            <span class="lifeos-reorder-label">${esc(item.label)}</span>
+            ${item.scope === "personal" ? `<span class="lifeos-cat-more-tag">Private</span>` : ""}
+          </div>
+          <div class="lifeos-reorder-btns">
+            <button type="button" data-move="-1" ${idx === 0 ? "disabled" : ""} title="Move up">↑</button>
+            <button type="button" data-move="1" ${idx === draft.length - 1 ? "disabled" : ""} title="Move down">↓</button>
+          </div>
+        `;
+        li.querySelectorAll("[data-move]").forEach(btn => {
+          btn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            const delta = parseInt(btn.getAttribute("data-move"), 10);
+            const targetIdx = idx + delta;
+            if (targetIdx < 0 || targetIdx >= draft.length) return;
+            const [moved] = draft.splice(idx, 1);
+            draft.splice(targetIdx, 0, moved);
+            renderList();
+          });
+        });
+        li.addEventListener("dragstart", (e) => {
+          dragFromIdx = idx;
+          li.classList.add("dragging");
+          if (e.dataTransfer) {
+            e.dataTransfer.effectAllowed = "move";
+            e.dataTransfer.setData("text/plain", String(idx));
+          }
+        });
+        li.addEventListener("dragend", () => {
+          dragFromIdx = null;
+          listEl.querySelectorAll(".dragging, .drag-over").forEach(el => el.classList.remove("dragging", "drag-over"));
+        });
+        li.addEventListener("dragover", (e) => {
+          e.preventDefault();
+          if (dragFromIdx === null || dragFromIdx === idx) return;
+          listEl.querySelectorAll(".drag-over").forEach(el => el.classList.remove("drag-over"));
+          li.classList.add("drag-over");
+        });
+        li.addEventListener("drop", (e) => {
+          e.preventDefault();
+          if (dragFromIdx === null || dragFromIdx === idx) return;
+          const [moved] = draft.splice(dragFromIdx, 1);
+          draft.splice(idx, 0, moved);
+          dragFromIdx = null;
+          renderList();
+        });
+        listEl.appendChild(li);
+      });
+    }
+
+    renderList();
+
+    function close() {
+      document.removeEventListener("keydown", onEsc);
+      backdrop.remove();
+    }
+    function onEsc(e) {
+      if (e.key === "Escape") close();
+    }
+    document.addEventListener("keydown", onEsc);
+    backdrop.addEventListener("click", (e) => { if (e.target === backdrop) close(); });
+    backdrop.querySelector("#lifeosReorderCancel").onclick = close;
+    backdrop.querySelector("#lifeosReorderReset").onclick = () => {
+      draft = buildStandardNavItems(me, household, true).slice();
+      renderList();
+    };
+    backdrop.querySelector("#lifeosReorderSave").onclick = () => {
+      const defKeys = buildStandardNavItems(me, household, true).map(i => i.key);
+      const curKeys = draft.map(i => i.key);
+      const isDefault = defKeys.length === curKeys.length && defKeys.every((k, i) => k === curKeys[i]);
+      setNavOrder(isDefault ? [] : curKeys);
+      close();
+    };
+  }
+
+  function isNavItemActive(item) {
+    const curFull = currentHrefKey();
+    let curPath = pagePath();
+    if (curPath === "/") curPath = "/index.html";
+    if (item.key.includes("?")) {
+      return curFull === item.key;
+    }
+    return curPath === item.path;
+  }
+
+  function createLimitRowElement(maxCats, totalItems) {
+    const row = document.createElement("div");
+    row.className = "lifeos-cat-limit-row";
+    const labelText = maxCats === 0 ? "All" : String(maxCats);
+    row.innerHTML = `
+      <span>Max tabs</span>
+      <span class="lifeos-cat-limit-controls">
+        <button type="button" data-nav-step="-1" title="Show fewer category tabs">−</button>
+        <span class="lifeos-cat-limit-val">${esc(labelText)}</span>
+        <button type="button" data-nav-step="1" title="Show more category tabs">+</button>
+        <button type="button" data-nav-all="1" title="Show all category tabs without overflow">All</button>
+      </span>
+    `;
+    row.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const stepBtn = e.target.closest("[data-nav-step]");
+      if (stepBtn) {
+        const delta = parseInt(stepBtn.getAttribute("data-nav-step"), 10);
+        const cur = getMaxNavCategories(_navState.household);
+        if (cur === 0) {
+          const base = Math.max(1, Math.min(20, (totalItems || 8) - 1));
+          setMaxNavCategories(delta < 0 ? base : 0);
+        } else {
+          const next = cur + delta;
+          if (next < 1) return;
+          setMaxNavCategories(next > 20 ? 0 : next);
+        }
+        return;
+      }
+      if (e.target.closest("[data-nav-all]")) {
+        const cur = getMaxNavCategories(_navState.household);
+        setMaxNavCategories(cur === 0 ? DEFAULT_MAX_NAV_CATEGORIES : 0);
+      }
+    });
+    return row;
+  }
+
+  let _catMenuCleanup = null;
+
+  function renderStandardNav(me, household) {
+    const navEl = document.querySelector('nav.tabs[data-lifeos-nav]');
+    if (!navEl) return;
+    if (_catMenuCleanup) {
+      _catMenuCleanup();
+      _catMenuCleanup = null;
+    }
+
+    const items = buildStandardNavItems(me, household);
+    const maxCats = getMaxNavCategories(household);
+    const hasOverflow = maxCats > 0 && items.length > maxCats;
+    const visible = hasOverflow ? items.slice(0, maxCats) : items;
+    const overflow = hasOverflow ? items.slice(maxCats) : [];
+
+    navEl.innerHTML = "";
+    visible.forEach(item => {
+      const a = document.createElement("a");
+      a.href = item.href;
+      a.className = "tab-btn" + (isNavItemActive(item) ? " active" : "");
+      a.textContent = item.label;
+      navEl.appendChild(a);
+    });
+
+    if (overflow.length) {
+      const activeOverflow = overflow.find(isNavItemActive);
+      const wrap = document.createElement("div");
+      wrap.className = "lifeos-cat-more-wrap";
+
+      const trigger = document.createElement("button");
+      trigger.type = "button";
+      trigger.className = "tab-btn lifeos-cat-more-btn" + (activeOverflow ? " active" : "");
+      trigger.setAttribute("aria-haspopup", "menu");
+      trigger.setAttribute("aria-expanded", "false");
+      trigger.title = `More categories (${overflow.length})`;
+      if (activeOverflow) {
+        trigger.innerHTML = `<span class="lifeos-cat-active-dot"></span><span>${esc(activeOverflow.label)}</span><span style="opacity:0.7;">...</span>`;
+      } else {
+        trigger.textContent = "...";
+      }
+
+      const menu = document.createElement("div");
+      menu.className = "lifeos-cat-more-menu";
+      menu.setAttribute("role", "menu");
+
+      const sharedOverflow = overflow.filter(i => i.scope === "shared");
+      const personalOverflow = overflow.filter(i => i.scope === "personal");
+
+      function appendOverflowGroup(list, heading) {
+        if (!list.length) return;
+        if (heading) {
+          const sec = document.createElement("div");
+          sec.className = "lifeos-cat-more-sec";
+          sec.textContent = heading;
+          menu.appendChild(sec);
+        }
+        list.forEach(item => {
+          const a = document.createElement("a");
+          a.href = item.href;
+          a.className = "lifeos-cat-more-item" + (isNavItemActive(item) ? " active" : "");
+          a.setAttribute("role", "menuitem");
+          a.innerHTML = `<span>${esc(item.label)}</span>${item.scope === "personal" ? `<span class="lifeos-cat-more-tag">Private</span>` : ""}`;
+          menu.appendChild(a);
+        });
+      }
+
+      if (sharedOverflow.length && personalOverflow.length) {
+        appendOverflowGroup(sharedOverflow, "Shared");
+        appendOverflowGroup(personalOverflow, "Private");
+      } else {
+        appendOverflowGroup(overflow, "");
+      }
+
+      menu.appendChild(createLimitRowElement(maxCats, items.length));
+
+      const reorderBtn = document.createElement("button");
+      reorderBtn.type = "button";
+      reorderBtn.className = "lifeos-cat-reorder-btn";
+      reorderBtn.textContent = "Reorder tabs...";
+      reorderBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        setOpen(false);
+        openNavReorderModal();
+      });
+      menu.appendChild(reorderBtn);
+
+      wrap.appendChild(trigger);
+      wrap.appendChild(menu);
+      navEl.appendChild(wrap);
+
+      function setOpen(open) {
+        if (open) {
+          const rect = trigger.getBoundingClientRect();
+          const spaceRight = window.innerWidth - rect.left;
+          const flipRight = spaceRight < 240 && rect.right > 240;
+          menu.style.left = flipRight ? "auto" : "0";
+          menu.style.right = flipRight ? "0" : "auto";
+        }
+        menu.classList.toggle("open", open);
+        trigger.setAttribute("aria-expanded", open ? "true" : "false");
+      }
+
+      trigger.addEventListener("click", (e) => {
+        e.stopPropagation();
+        setOpen(!menu.classList.contains("open"));
+      });
+
+      const onDocClick = (e) => {
+        if (!wrap.contains(e.target)) setOpen(false);
+      };
+      const onDocKey = (e) => {
+        if (e.key === "Escape") setOpen(false);
+      };
+      document.addEventListener("click", onDocClick);
+      document.addEventListener("keydown", onDocKey);
+      _catMenuCleanup = () => {
+        document.removeEventListener("click", onDocClick);
+        document.removeEventListener("keydown", onDocKey);
+      };
+    }
+  }
+
+  function syncHeaderNavLimitControl() {
+    const menu = document.getElementById("lifeosMoreMenu");
+    if (!menu || !_navState.me || !_navState.household) return;
+    const existing = menu.querySelector("#lifeosHeaderNavLimit");
+    if (existing) existing.remove();
+    const existingReorder = menu.querySelector("#lifeosHeaderNavReorder");
+    if (existingReorder) existingReorder.remove();
+    if (!document.querySelector('nav.tabs[data-lifeos-nav]')) return;
+    const items = buildStandardNavItems(_navState.me, _navState.household);
+    const row = createLimitRowElement(getMaxNavCategories(_navState.household), items.length);
+    row.id = "lifeosHeaderNavLimit";
+    const reorderBtn = document.createElement("button");
+    reorderBtn.type = "button";
+    reorderBtn.id = "lifeosHeaderNavReorder";
+    reorderBtn.setAttribute("role", "menuitem");
+    reorderBtn.textContent = "Reorder tabs...";
+    reorderBtn.addEventListener("click", () => {
+      openNavReorderModal();
+    });
+    const dangerBtn = menu.querySelector("button.danger");
+    if (dangerBtn) {
+      menu.insertBefore(row, dangerBtn);
+      menu.insertBefore(reorderBtn, dangerBtn);
+    } else {
+      menu.appendChild(row);
+      menu.appendChild(reorderBtn);
+    }
+  }
+
   function syncNavAndLabels(me, household) {
-    const currentPath = pagePath();
+    _navState = { me, household };
     const modules = (household?.shared?.modules || []).filter(m => m.enabled !== false && m.status !== "archived");
     const enabledSharedPaths = new Set(modules.map(m => normPath(m.href)).filter(Boolean));
     const allowedPrivate = new Set((me.pages || []).map(normPath).filter(Boolean));
@@ -413,26 +1138,13 @@
       });
     });
 
-    // Rebuild shared <nav class="tabs" data-lifeos-nav="shared"> cleanly from household.json
-    const sharedNav = document.querySelector('nav.tabs[data-lifeos-nav="shared"]');
-    if (sharedNav) {
-      const links = [];
-      modules.forEach(mod => {
-        const href = (mod.href || "").replace(/^\//, "");
-        const np = normPath(mod.href);
-        const active = np === currentPath ? " active" : "";
-        links.push(`<a href="${esc(href)}" class="tab-btn${active}">${esc(mod.label)}</a>`);
-      });
-      if (me.role !== "wallboard" && Array.isArray(me.nav) && me.nav.length) {
-        const homeNav = me.nav[0];
-        const href = (homeNav.href || me.home || "").replace(/^\//, "");
-        links.push(`<a href="${esc(href)}" class="tab-btn">${esc(homeNav.label || `${me.displayName} Dashboard`)} →</a>`);
-      }
-      sharedNav.innerHTML = links.join("");
-    }
+    // Rebuild standardized <nav class="tabs" data-lifeos-nav="..."> cleanly from household.json + user nav
+    renderStandardNav(me, household);
+    syncHeaderNavLimitControl();
 
     // Filter any remaining static links on personal / specialty pages
     document.querySelectorAll("a[href]").forEach(a => {
+      if (a.closest('nav.tabs[data-lifeos-nav]')) return;
       const np = normPath(a.getAttribute("href"));
       if (!np) return;
       if (allPrivate.has(np) && !allowedPrivate.has(np)) {

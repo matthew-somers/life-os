@@ -529,21 +529,11 @@
       </div>
     </header>
 
-    <div class="tabs">
+    <nav class="tabs" data-lifeos-nav="shared"></nav>
+
+    <div class="tabs view-tabs" style="margin-top:-6px; margin-bottom:14px;">
       <button class="tab-btn active" data-tab="goals">Upcoming &amp; Goals</button>
       <button class="tab-btn" data-tab="schedule">Weekly Schedule</button>
-      <a href="family.html" class="tab-btn" style="text-decoration:none; display:inline-flex; align-items:center;">Family Today →</a>
-      <a href="priorities.html" class="tab-btn" style="text-decoration:none; display:inline-flex; align-items:center;">Priorities →</a>
-      <a href="child.html" class="tab-btn" style="text-decoration:none; display:inline-flex; align-items:center;"><span data-lifeos-child>Child</span>&nbsp;→</a>
-      <a href="meals.html" class="tab-btn" style="text-decoration:none; display:inline-flex; align-items:center;">Meals →</a>
-      <a href="sync.html" class="tab-btn" style="text-decoration:none; display:inline-flex; align-items:center;">Weekly Sync →</a>
-      <a href="conflicts.html" class="tab-btn" style="text-decoration:none; display:inline-flex; align-items:center;">Conflicts →</a>
-      <a href="finances.html" class="tab-btn" style="text-decoration:none; display:inline-flex; align-items:center;">Finances →</a>
-      <a href="history.html" class="tab-btn" style="text-decoration:none; display:inline-flex; align-items:center;">History &amp; Audit →</a>
-      <a href="stats.html" class="tab-btn" style="text-decoration:none; display:inline-flex; align-items:center;">Achievements &amp; Stats →</a>
-      <a href="health.html" class="tab-btn" style="text-decoration:none; display:inline-flex; align-items:center;">Health &amp; Sync →</a>
-      <a href="housing.html" class="tab-btn" style="text-decoration:none; display:inline-flex; align-items:center;">Housing Modeler →</a>
-      <a href="care-log.html" class="tab-btn" style="text-decoration:none; display:inline-flex; align-items:center;">Care &amp; Anecdote Log →</a>
     </div>
 
     <!-- KPI Strip -->
@@ -1250,9 +1240,9 @@
     }
 
     /* Event bindings */
-    document.querySelectorAll(".tab-btn").forEach(btn => {
+    document.querySelectorAll(".tab-btn[data-tab]").forEach(btn => {
       btn.onclick = () => {
-        document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+        document.querySelectorAll(".tab-btn[data-tab]").forEach(b => b.classList.remove("active"));
         btn.classList.add("active");
         const tab = btn.dataset.tab;
         document.getElementById("tab-goals").classList.toggle("hidden", tab !== "goals");
