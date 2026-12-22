@@ -1377,21 +1377,32 @@
   }
 
   /* ---------------- Backend Detection & Fetch Interception ---------------- */
+  function requestPersistentStorage() {
+    try {
+      if (navigator.storage && typeof navigator.storage.persist === "function") {
+        navigator.storage.persist().catch(() => {});
+      }
+    } catch {}
+  }
+
   function detectMode() {
     if (modePromise) return modePromise;
     modePromise = (async () => {
       const override = localStorage.getItem(MODE_OVERRIDE_KEY);
       if (override === "local") {
         resolvedMode = "local";
+        requestPersistentStorage();
         return "local";
       }
       if (window.location.protocol === "file:") {
         resolvedMode = "local";
+        requestPersistentStorage();
         return "local";
       }
       // GitHub Pages and static preview hosts never run server.py unless explicitly overridden.
       if (override !== "server" && /\.github\.io$/i.test(window.location.hostname)) {
         resolvedMode = "local";
+        requestPersistentStorage();
         return "local";
       }
       try {
@@ -1407,6 +1418,7 @@
         }
         // 404/405 or HTML response means static host without server.py
         resolvedMode = "local";
+        requestPersistentStorage();
         return "local";
       } catch {
         // Network error: check if this origin previously talked to a live server.py
@@ -1416,6 +1428,7 @@
           return "offline-server";
         }
         resolvedMode = "local";
+        requestPersistentStorage();
         return "local";
       }
     })();
@@ -1496,7 +1509,7 @@
       <div class="lifeos-pin-modal" style="max-width:440px;">
         <h3 style="font-size:16px;">On-Device Local Storage</h3>
         <p style="font-size:12.5px; color:var(--text-muted, #8b949e); line-height:1.45;">
-          Your Life OS data is stored <strong>100% locally on this device</strong> in browser IndexedDB (never sent to any cloud server). Export a JSON backup periodically so you can move phones or recover data anytime.
+          Your Life OS data is stored <strong>100% locally on this device</strong> in browser IndexedDB (never sent to any cloud server). Export a JSON backup periodically (to Files / iCloud Drive / local storage) so you can move phones or recover data anytime.
         </p>
         <div style="display:flex; flex-direction:column; gap:8px;">
           <button type="button" class="primary" id="lifeosLocalExportBtn">Download JSON Backup</button>

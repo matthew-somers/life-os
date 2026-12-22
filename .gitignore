@@ -18,6 +18,7 @@ profiles/*/
 data/
 *.log
 *.png
+!web/apple-touch-icon.png
 !web/icon-192.png
 !web/icon-512.png
 !web/icon-maskable-512.png

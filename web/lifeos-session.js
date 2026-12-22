@@ -323,11 +323,33 @@
       .lifeos-more-menu button.danger:hover {
         background: var(--red-soft, rgba(248, 81, 73, 0.14)) !important;
       }
+      @media (display-mode: standalone) {
+        body {
+          padding-top: max(12px, env(safe-area-inset-top, 0px)) !important;
+        }
+      }
+      .lifeos-ios-tip {
+        background: var(--surface, #161b22);
+        border: 1px solid var(--border, #2d3540);
+        border-left: 4px solid var(--accent, #58a6ff);
+        border-radius: 10px;
+        padding: 10px 14px;
+        margin-bottom: 14px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        font-size: 12.5px;
+        color: var(--text, #e6edf3);
+      }
       .lifeos-mobile-bar {
         display: none;
       }
       @media (max-width: 720px) {
         body { padding-bottom: 76px !important; }
+        input:not([type="checkbox"]):not([type="radio"]), select, textarea {
+          font-size: 16px !important;
+        }
         .lifeos-mobile-bar {
           position: fixed;
           left: 0;
@@ -490,7 +512,7 @@
     if (!document.querySelector('link[rel="apple-touch-icon"]')) {
       const icon = document.createElement("link");
       icon.rel = "apple-touch-icon";
-      icon.href = "icon-192.png";
+      icon.href = "apple-touch-icon.png";
       document.head.appendChild(icon);
     }
     if (!document.querySelector('meta[name="theme-color"]')) {
@@ -504,6 +526,49 @@
       m2.name = "apple-mobile-web-app-capable";
       m2.content = "yes";
       document.head.appendChild(m2);
+    }
+    if (!document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]')) {
+      const m3 = document.createElement("meta");
+      m3.name = "apple-mobile-web-app-status-bar-style";
+      m3.content = "black-translucent";
+      document.head.appendChild(m3);
+    }
+    if (!document.querySelector('meta[name="apple-mobile-web-app-title"]')) {
+      const m4 = document.createElement("meta");
+      m4.name = "apple-mobile-web-app-title";
+      m4.content = "Life OS";
+      document.head.appendChild(m4);
+    }
+  }
+
+  function isIosBrowserNotStandalone() {
+    const ua = navigator.userAgent || "";
+    const isIos = /iphone|ipad|ipod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    const isStandalone = Boolean(window.navigator.standalone) || (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches);
+    return isIos && !isStandalone;
+  }
+
+  function renderIosInstallHint(me) {
+    if (!isIosBrowserNotStandalone()) return;
+    if (localStorage.getItem("lifeos_ios_install_dismissed") === "1") return;
+    if (document.getElementById("lifeosIosTip")) return;
+    const page = pagePath();
+    if (page !== me.home && page !== "/family.html" && page !== "/") return;
+
+    const tip = document.createElement("div");
+    tip.id = "lifeosIosTip";
+    tip.className = "lifeos-ios-tip";
+    tip.innerHTML = `
+      <span><strong>Install on iPhone / iPad:</strong> Tap <strong>Share (↑)</strong> → <strong>Add to Home Screen</strong> for full-screen offline use and persistent local storage.</span>
+      <button type="button" class="lifeos-mini-btn" id="lifeosDismissIosTip">Dismiss</button>
+    `;
+    const anchor = document.querySelector("nav.tabs") || document.querySelector("header");
+    if (anchor && anchor.parentNode) {
+      anchor.parentNode.insertBefore(tip, anchor.nextSibling);
+      tip.querySelector("#lifeosDismissIosTip").onclick = () => {
+        try { localStorage.setItem("lifeos_ios_install_dismissed", "1"); } catch {}
+        tip.remove();
+      };
     }
   }
 
@@ -893,6 +958,7 @@
       syncNavAndLabels(me, household);
       renderProfilePill(me, household);
       renderMobileBar(me, household);
+      renderIosInstallHint(me);
       renderRecapBanner(me, household);
       return { me, household };
     } catch {

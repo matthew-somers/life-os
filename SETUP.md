@@ -111,34 +111,35 @@ Life OS separates personal lanes cleanly **without encrypting files on disk**, s
 
 ---
 
-## 4B. Android & Antigravity Mobile Setup (Phone-Only or Paired With Home PC)
+## 4B. Android, iOS & Antigravity Mobile Setup (Phone-Only or Paired With Home PC)
 
-The official **Google Antigravity** mobile app (Android 14+, Google Play) acts as a mobile mission-control client with two modes: **Remote Agents** (cloud sandbox connected to your GitHub fork) and **Remote Control** (paired to your desktop/CLI over encrypted WebRTC). Because it does not host a Python server directly on the phone OS, choose whichever workflow fits your setup:
+The official **Google Antigravity** mobile app (Android 14+ on Google Play, and iOS on the Apple App Store) acts as a mobile mission-control client with two modes: **Remote Agents** (cloud sandbox connected to your GitHub fork) and **Remote Control** (paired to your desktop/CLI over encrypted WebRTC). Because it does not host a Python server directly on the phone OS, choose whichever workflow fits your setup:
 
 ### Path 1 — Phone-Only, Zero PC (Fork + GitHub Pages + Offline PWA)
-Ideal for sharing this GitHub repo with friends who only have an Android phone and want a local app immediately:
+Ideal for sharing this GitHub repo with friends who only have an Android phone or iPhone/iPad and want a local app immediately:
 
 1. **Fork this repository on GitHub** (1 tap on the **Fork** button).
 2. **Enable GitHub Pages on your fork:**
    - Open your fork's **Settings → Pages**.
    - Choose **Source: GitHub Actions** (the included `.github/workflows/pages.yml` automatically publishes `./web` to `https://<your-username>.github.io/<repo>/` on every push), **or** choose **Deploy from a branch (`main` / `/ (root)`)** (root `index.html` redirects straight to `./web/index.html`).
-3. **Install it on your Android phone as a local app:**
-   - Open your fork's GitHub Pages URL in **Chrome on Android**.
+3. **Install it on your phone as a local app:**
+   - Open your fork's GitHub Pages URL in **Chrome (Android)** or **Safari (iPhone / iPad)**.
    - Complete the **30-second Quick Setup** (Solo or Couple/Household, optional child/dependent, optional first 30-day priority).
-   - Tap **Install App** (in the top bar or Chrome's menu → **Add to Home Screen / Install app**).
-   - **100% Private On-Device Storage:** Because `web/lifeos-local.js` automatically detects static hosting with no backend, all your goals, meals, finances, and history stay **strictly on your phone in browser IndexedDB**—never sent to GitHub or any cloud database—and work completely offline via `web/sw.js`.
-   - Tap the **Local** button in the header pill (or **Backup JSON** on `history.html`) anytime to export or restore a portable JSON backup file.
+   - **Android (Chrome):** Tap **Install** (in the top bar or Chrome's menu → **Install app / Add to Home Screen**).
+   - **iPhone / iPad (Safari):** Tap **Share (↑) → Add to Home Screen** (installing to the Home Screen also protects local IndexedDB storage from Safari's 7-day tab eviction).
+   - **100% Private On-Device Storage:** Because `web/lifeos-local.js` automatically detects static hosting with no backend, all your goals, meals, finances, and history stay **strictly on your phone in browser IndexedDB** (with `navigator.storage.persist()`)—never sent to GitHub or any cloud database—and work completely offline via `web/sw.js`.
+   - Tap the **Local** button in the header pill (or **Backup JSON** on `history.html`) anytime to export or restore a portable JSON backup file (saves cleanly to Files / iCloud Drive on iOS or Downloads on Android).
 4. **Customize your app from your phone with Antigravity Mobile:**
-   - Open **Google Antigravity** on Android, select **Remote** in the environment picker, and connect your forked GitHub repository.
-   - Ask Antigravity to build new custom pages, adjust trackers, or integrate upstream updates. Each time your changes push to `main`, GitHub Pages auto-redeploys and your installed Android PWA picks up the updated code on its next online open—while keeping all your on-device IndexedDB data intact!
+   - Open **Google Antigravity** on Android or iOS, select **Remote** in the environment picker, and connect your forked GitHub repository.
+   - Ask Antigravity to build new custom pages, adjust trackers, or integrate upstream updates. Each time your changes push to `main`, GitHub Pages auto-redeploys and your installed mobile PWA picks up the updated code on its next online open—while keeping all your on-device IndexedDB data intact!
 
 ### Path 2 — Home PC + Antigravity Remote Control + Phone PWA (Best for Couples / Families)
 Ideal when two partners want live shared household data + strict per-member private files on disk:
 
 1. Install Life OS on one home PC / Mac / mini-PC (see Sections 2–5) and keep `server.py` running.
 2. In **Antigravity Desktop**, go to **Settings → Application** and turn on **Enable Remote Control** (or run `agy --remote-control` in the CLI).
-3. Open **Antigravity on Android**, sign into the same Google account, and pair your home machine. You can now run coaching check-ins, create custom pages, and approve edits right from your phone while `LIFE_OS_DATA_DIR` stays safely on your home computer.
-4. On each partner's Android phone, open `http://<PC-LAN-or-Tailscale-IP>:8765/` in Chrome and tap **Install App / Add to Home Screen**.
+3. Open **Antigravity** on Android or iOS, sign into the same Google account, and pair your home machine. You can now run coaching check-ins, create custom pages, and approve edits right from your phone while `LIFE_OS_DATA_DIR` stays safely on your home computer.
+4. On each partner's phone, open `http://<PC-LAN-or-Tailscale-IP>:8765/` in Chrome (Android) or Safari (iOS) and install to the Home Screen.
 
 ---
 

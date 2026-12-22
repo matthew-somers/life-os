@@ -1,7 +1,7 @@
 /* Life OS Service Worker — offline app shell caching.
  * Never caches /api/* responses (handled by server.py or lifeos-local.js IndexedDB).
  */
-const CACHE_NAME = "lifeos-shell-v2";
+const CACHE_NAME = "lifeos-shell-v3";
 const APP_SHELL = [
   "./",
   "./login.html",
@@ -24,6 +24,7 @@ const APP_SHELL = [
   "./lifeos-session.js",
   "./manifest.json",
   "./icon.svg",
+  "./apple-touch-icon.png",
   "./icon-192.png",
   "./icon-512.png",
   "./icon-maskable-512.png"
@@ -67,7 +68,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  const isIcon = /\/icon(-192|-512|-maskable-512)?\.(png|svg)$/.test(url.pathname);
+  const isIcon = /\/(apple-touch-icon|icon(-192|-512|-maskable-512)?)\.(png|svg)$/.test(url.pathname);
   if (isIcon) {
     event.respondWith(
       caches.match(req).then((cached) => {
