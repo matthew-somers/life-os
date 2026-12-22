@@ -107,7 +107,9 @@ All personal and household data lives **outside this repository** in `LIFE_OS_DA
 
 ## Release History
 
-- **v1.2.2 (Current Release):**
+- **v1.3.0 (Current Release):**
+  - **Interstitial Daily Frequency Controls & Built-in Tip Packs:** Added daily trigger frequency sliders, quick presets (`1x`–`12x`, up to `24x/day`), and live interval previews to both `interstitial.html` and the Android companion app (with instant alarm rescheduling and optional local override), plus toggleable built-in **Generic** (*"Make good decisions"*, *"Stick to your plan"*, etc.) and **Funny** loading-screen tip packs.
+- **v1.2.2:**
   - **Signed Android Release APKs & Monotonic Versioning:** Updated `android/lifeos-interstitial/app/build.gradle.kts` and `.github/workflows/build-interstitial-apk.yml` to sign release APKs with a persistent keystore from GitHub Repository Secrets (with clean debug fallback on forks) and compute monotonic SemVer `versionCode` for in-place Android updates.
 - **v1.2.1:**
   - **Copy/Paste AI Onboarding & Sync for Mobile Chat Apps:** Added **Copy AI Setup Prompt** and **Paste AI Setup JSON** to Quick Setup (`login.html`) and the **Local** on-device storage modal (`lifeos-local.js`), so phone-only users can let Gemini, ChatGPT, or Claude interview them realistically and paste the resulting JSON straight into IndexedDB.
