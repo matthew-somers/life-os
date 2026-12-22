@@ -12,8 +12,23 @@ A lightweight, 100% local-first Android app that syncs with your Life OS server 
 
 ### Option 1: GitHub Actions (No Local Android SDK Needed)
 1. Push this repo to GitHub.
-2. Open **Actions → Build Android Interstitial APK → Run workflow**.
-3. Download the `lifeos-interstitial-debug-apk` artifact and install it on your Android phone.
+2. Open **Actions → Build Android Interstitial APK → Run workflow** (or push a `v*` tag to attach the raw APK to a GitHub Release).
+3. Download the APK artifact/release and install it on your Android phone.
+
+#### Recommended: Enable Persistent Release Signing (In-Place Updates & Fewer Play Protect Warnings)
+Without a persistent keystore, each GitHub Actions run signs a debug APK with a fresh random key, which prevents in-place updates and triggers Play Protect more often. To sign release APKs with one consistent key:
+
+1. Generate a personal keystore once (keep the `.jks` file outside Git — `*.jks` is gitignored):
+   ```bash
+   keytool -genkeypair -v -keystore lifeos-release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias lifeos
+   base64 -w 0 lifeos-release.jks   # macOS: base64 -i lifeos-release.jks | tr -d '\n'
+   ```
+2. In your GitHub repo, go to **Settings → Secrets and variables → Actions** and add 4 secrets:
+   - `ANDROID_KEYSTORE_BASE64` — the single-line base64 output from step 1
+   - `ANDROID_KEYSTORE_PASSWORD` — your keystore password
+   - `ANDROID_KEY_ALIAS` — `lifeos` (or whatever alias you chose)
+   - `ANDROID_KEY_PASSWORD` — your key password
+3. Next time a `v*` tag or workflow runs, GitHub Actions automatically builds a signed release APK (`assembleRelease`) with a monotonic `versionCode` derived from the tag so future releases install cleanly as in-place updates.
 
 ### Option 2: Android Studio (Local)
 1. Open `android/lifeos-interstitial/` in Android Studio.

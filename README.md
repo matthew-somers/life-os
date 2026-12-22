@@ -107,7 +107,9 @@ All personal and household data lives **outside this repository** in `LIFE_OS_DA
 
 ## Release History
 
-- **v1.2.1 (Current Release):**
+- **v1.2.2 (Current Release):**
+  - **Signed Android Release APKs & Monotonic Versioning:** Updated `android/lifeos-interstitial/app/build.gradle.kts` and `.github/workflows/build-interstitial-apk.yml` to sign release APKs with a persistent keystore from GitHub Repository Secrets (with clean debug fallback on forks) and compute monotonic SemVer `versionCode` for in-place Android updates.
+- **v1.2.1:**
   - **Copy/Paste AI Onboarding & Sync for Mobile Chat Apps:** Added **Copy AI Setup Prompt** and **Paste AI Setup JSON** to Quick Setup (`login.html`) and the **Local** on-device storage modal (`lifeos-local.js`), so phone-only users can let Gemini, ChatGPT, or Claude interview them realistically and paste the resulting JSON straight into IndexedDB.
 - **v1.0.1:**
   - **Apple iPhone / iPad (iOS Safari) PWA Polish:** Added opaque `180×180` `apple-touch-icon.png`, `black-translucent` status bar + `viewport-fit=cover` safe-area top padding for notch/Dynamic Island devices, `>= 16px` mobile form inputs to prevent Safari auto-zoom, dismissible iOS Safari **Share (↑) → Add to Home Screen** install hint, and automatic `navigator.storage.persist()` requests in on-device local mode.

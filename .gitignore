@@ -9,6 +9,8 @@ venv/
 .env
 .env.*
 .lifeos.local.json
+*.jks
+*.keystore
 
 # Generated per-member profile workspaces (keep shared templates tracked)
 profiles/*/
