@@ -396,6 +396,70 @@
     }
     .check-row input { width: 16px; height: 16px; padding: 0; }
 
+    .freq-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .freq-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .freq-label {
+      font-size: 12px;
+      color: var(--text-muted);
+      font-weight: 550;
+    }
+    .freq-value {
+      font-family: var(--mono);
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--accent);
+    }
+    .freq-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .freq-controls input[type="range"] {
+      flex: 1;
+      padding: 0;
+      border: none;
+      background: transparent;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+    .freq-presets {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .freq-chip {
+      padding: 4px 10px;
+      font-size: 11.5px;
+      font-family: var(--mono);
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+    }
+    .freq-chip.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .freq-hint {
+      font-size: 11.5px;
+      font-family: var(--mono);
+      color: var(--text-muted);
+    }
+
     .msg-list {
       display: flex;
       flex-direction: column;
@@ -537,23 +601,40 @@
           </div>
         </div>
 
-        <div class="field-row">
-          <div class="field">
-            <label for="cfgCount">Triggers Per Day (Android)</label>
-            <input type="number" id="cfgCount" min="1" max="24" value="4" />
+        <div class="freq-box">
+          <div class="freq-header">
+            <span class="freq-label">How Often Per Day</span>
+            <span class="freq-value" id="cfgCountLabel">4x / day</span>
           </div>
-          <div class="field">
-            <label for="cfgStart">Active Window (Start–End Hr)</label>
-            <div style="display:flex; gap:6px;">
-              <input type="number" id="cfgStart" min="0" max="23" value="9" style="width:50%;" />
-              <input type="number" id="cfgEnd" min="1" max="24" value="21" style="width:50%;" />
-            </div>
+          <div class="freq-controls">
+            <button type="button" class="small" id="cfgCountDec" aria-label="Decrease triggers per day">−</button>
+            <input type="range" id="cfgCount" min="1" max="24" step="1" value="4" />
+            <button type="button" class="small" id="cfgCountInc" aria-label="Increase triggers per day">+</button>
+          </div>
+          <div class="freq-presets" id="freqPresets">
+            <button type="button" class="freq-chip" data-count="1">1x</button>
+            <button type="button" class="freq-chip" data-count="2">2x</button>
+            <button type="button" class="freq-chip" data-count="4">4x</button>
+            <button type="button" class="freq-chip" data-count="6">6x</button>
+            <button type="button" class="freq-chip" data-count="8">8x</button>
+            <button type="button" class="freq-chip" data-count="12">12x</button>
+          </div>
+          <div class="freq-hint" id="cfgFreqHint">~every 3 hrs between 9:00–21:00</div>
+        </div>
+
+        <div class="field">
+          <label for="cfgStart">Active Window (Start–End Hr)</label>
+          <div style="display:flex; gap:6px;">
+            <input type="number" id="cfgStart" min="0" max="23" value="9" style="width:50%;" />
+            <input type="number" id="cfgEnd" min="1" max="24" value="21" style="width:50%;" />
           </div>
         </div>
 
         <label class="check-row"><input type="checkbox" id="cfgRandomize" checked /> Randomize trigger times within active window</label>
         <label class="check-row"><input type="checkbox" id="cfgActiveGoals" checked /> Include Active Priorities from Life OS</label>
         <label class="check-row"><input type="checkbox" id="cfgMaintGoals" checked /> Include Steady Habits (Maintenance goals)</label>
+        <label class="check-row"><input type="checkbox" id="cfgGenericTips" checked /> Include generic reminders ("Make good decisions", "Stick to your plan", …)</label>
+        <label class="check-row"><input type="checkbox" id="cfgFunnyTips" checked /> Include funny loading tips</label>
         <label class="check-row"><input type="checkbox" id="cfgContext" checked /> Show current household context banner</label>
 
         <button type="button" class="primary" id="saveGeneralBtn">Save Settings</button>
@@ -742,13 +823,29 @@
             householdName: "Life OS",
             durationSeconds: 8,
             theme: { mode: "dark" },
-            messages: [{
-              id: "offline-1",
-              category: "Offline",
-              title: "Protect your top priorities",
-              body: "Connect to your Life OS server once to sync goals and custom reminders.",
-              color: "accent",
-            }],
+            messages: [
+              {
+                id: "offline-1",
+                category: "Mindset",
+                title: "Make good decisions",
+                body: "Pause for two seconds before reacting or saying yes. Future you is watching.",
+                color: "accent",
+              },
+              {
+                id: "offline-2",
+                category: "Execution",
+                title: "Stick to your plan",
+                body: "You already decided what matters today. Don't renegotiate with yourself mid-scroll.",
+                color: "green",
+              },
+              {
+                id: "offline-3",
+                category: "Posture Check",
+                title: "De-shrimp your spine",
+                body: "Uncurl from the shrimp position immediately. Your future chiropractor will be disappointed.",
+                color: "red",
+              },
+            ],
           };
           syncLabel.innerHTML = `<span class="sync-dot offline"></span>Offline default`;
         }
@@ -771,16 +868,36 @@
       }
     }
 
+    function updateFreqUI(countVal) {
+      const clamped = Math.max(1, Math.min(24, Number(countVal) || 4));
+      document.getElementById("cfgCount").value = String(clamped);
+      document.getElementById("cfgCountLabel").textContent = `${clamped}x / day`;
+      document.querySelectorAll("#freqPresets .freq-chip").forEach((chip) => {
+        chip.classList.toggle("active", Number(chip.dataset.count) === clamped);
+      });
+      const startHr = Math.max(0, Math.min(23, Number(document.getElementById("cfgStart").value) || 0));
+      const rawEnd = Number(document.getElementById("cfgEnd").value);
+      const endHr = Math.max(startHr + 1, Math.min(24, Number.isFinite(rawEnd) ? rawEnd : 21));
+      const avgMin = Math.round(((endHr - startHr) * 60) / clamped);
+      const intervalStr = avgMin >= 60
+        ? (avgMin % 60 === 0 ? `${avgMin / 60} hr${avgMin === 60 ? "" : "s"}` : `${(avgMin / 60).toFixed(1)} hrs`)
+        : `${avgMin} min`;
+      document.getElementById("cfgFreqHint").textContent =
+        `~every ${intervalStr} between ${String(startHr).padStart(2, "0")}:00–${String(endHr).padStart(2, "0")}:00`;
+    }
+
     function populateSettingsUI() {
       if (!config) return;
       document.getElementById("cfgTheme").value = config.themeMode || "dark";
       document.getElementById("cfgDuration").value = config.durationSeconds || 8;
-      document.getElementById("cfgCount").value = config.schedule?.countPerDay ?? 4;
       document.getElementById("cfgStart").value = config.schedule?.startHour ?? 9;
       document.getElementById("cfgEnd").value = config.schedule?.endHour ?? 21;
+      updateFreqUI(config.schedule?.countPerDay ?? 4);
       document.getElementById("cfgRandomize").checked = config.schedule?.randomize !== false;
       document.getElementById("cfgActiveGoals").checked = config.includeActiveGoals !== false;
       document.getElementById("cfgMaintGoals").checked = config.includeMaintenanceGoals !== false;
+      document.getElementById("cfgGenericTips").checked = config.includeGenericTips !== false;
+      document.getElementById("cfgFunnyTips").checked = config.includeFunnyTips !== false;
       document.getElementById("cfgContext").checked = config.includeContextBanner !== false;
 
       const list = document.getElementById("customMsgList");
@@ -877,18 +994,33 @@
       });
     });
 
+    document.getElementById("cfgCount").addEventListener("input", (e) => updateFreqUI(e.target.value));
+    document.getElementById("cfgStart").addEventListener("input", () => updateFreqUI(document.getElementById("cfgCount").value));
+    document.getElementById("cfgEnd").addEventListener("input", () => updateFreqUI(document.getElementById("cfgCount").value));
+    document.getElementById("cfgCountDec").addEventListener("click", () => {
+      updateFreqUI(Number(document.getElementById("cfgCount").value) - 1);
+    });
+    document.getElementById("cfgCountInc").addEventListener("click", () => {
+      updateFreqUI(Number(document.getElementById("cfgCount").value) + 1);
+    });
+    document.querySelectorAll("#freqPresets .freq-chip").forEach((chip) => {
+      chip.addEventListener("click", () => updateFreqUI(chip.dataset.count));
+    });
+
     document.getElementById("saveGeneralBtn").addEventListener("click", async () => {
       if (!config) return;
       config.themeMode = document.getElementById("cfgTheme").value;
       config.durationSeconds = Number(document.getElementById("cfgDuration").value) || 8;
       config.schedule = {
-        countPerDay: Number(document.getElementById("cfgCount").value) || 4,
-        startHour: Number(document.getElementById("cfgStart").value) || 9,
+        countPerDay: Math.max(1, Math.min(24, Number(document.getElementById("cfgCount").value) || 4)),
+        startHour: Number(document.getElementById("cfgStart").value) || 0,
         endHour: Number(document.getElementById("cfgEnd").value) || 21,
         randomize: document.getElementById("cfgRandomize").checked,
       };
       config.includeActiveGoals = document.getElementById("cfgActiveGoals").checked;
       config.includeMaintenanceGoals = document.getElementById("cfgMaintGoals").checked;
+      config.includeGenericTips = document.getElementById("cfgGenericTips").checked;
+      config.includeFunnyTips = document.getElementById("cfgFunnyTips").checked;
       config.includeContextBanner = document.getElementById("cfgContext").checked;
       await saveConfig("Settings saved & synced");
     });

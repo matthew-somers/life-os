@@ -126,6 +126,109 @@ LIFEOS_THEME_TOKENS = {
 }
 
 
+INTERSTITIAL_GENERIC_MESSAGES: list[dict] = [
+    {
+        "id": "generic-good-decisions",
+        "category": "Mindset",
+        "title": "Make good decisions",
+        "body": "Pause for two seconds before reacting or saying yes. Future you is watching.",
+        "source": "generic",
+        "color": "accent",
+    },
+    {
+        "id": "generic-stick-to-plan",
+        "category": "Execution",
+        "title": "Stick to your plan",
+        "body": "You already decided what matters today. Don't renegotiate with yourself mid-scroll.",
+        "source": "generic",
+        "color": "green",
+    },
+    {
+        "id": "generic-hydrate-posture",
+        "category": "Reset",
+        "title": "Drink water & unclench",
+        "body": "Drop your shoulders, relax your jaw, and take a sip of water before the next thing.",
+        "source": "generic",
+        "color": "green",
+    },
+    {
+        "id": "generic-next-right-thing",
+        "category": "Focus",
+        "title": "Do the next right thing",
+        "body": "You don't need to solve the whole week right now—just handle the next small step.",
+        "source": "generic",
+        "color": "accent",
+    },
+    {
+        "id": "generic-close-loop",
+        "category": "Momentum",
+        "title": "Finish one open loop",
+        "body": "Closing one lingering 2-minute task frees more mental RAM than starting three new ones.",
+        "source": "generic",
+        "color": "purple",
+    },
+    {
+        "id": "generic-protect-sleep",
+        "category": "Pacing",
+        "title": "Protect tonight's energy",
+        "body": "Tomorrow's mood starts with the boundaries you hold today.",
+        "source": "generic",
+        "color": "purple",
+    },
+]
+
+INTERSTITIAL_FUNNY_MESSAGES: list[dict] = [
+    {
+        "id": "funny-hydration-buff",
+        "category": "Loading Tip",
+        "title": "Hydration buff expired",
+        "body": "Drinking coffee does not count as water. Your character is currently taking mild dehydration damage.",
+        "source": "funny",
+        "color": "yellow",
+    },
+    {
+        "id": "funny-side-quest",
+        "category": "Side Quest",
+        "title": "Was this a planned quest?",
+        "body": "If you opened your phone for one thing and forgot what it was, congratulations—you wandered into a side quest.",
+        "source": "funny",
+        "color": "yellow",
+    },
+    {
+        "id": "funny-shrimp-posture",
+        "category": "Posture Check",
+        "title": "De-shrimp your spine",
+        "body": "Uncurl from the shrimp position immediately. Your future chiropractor will be disappointed.",
+        "source": "funny",
+        "color": "red",
+    },
+    {
+        "id": "funny-mental-tabs",
+        "category": "System Alert",
+        "title": "Too many mental tabs open",
+        "body": "Your brain is running at 94% RAM and nobody knows where the music is coming from. Pick one tab.",
+        "source": "funny",
+        "color": "purple",
+    },
+    {
+        "id": "funny-raid-boss",
+        "category": "Boss Fight",
+        "title": "That 5-minute task isn't a raid boss",
+        "body": "You've been gearing up to answer that one message for three days. Just send it.",
+        "source": "funny",
+        "color": "red",
+    },
+    {
+        "id": "funny-future-you",
+        "category": "Co-op Mode",
+        "title": "Stop sabotaging Future You",
+        "body": "Future You is tired of cleaning up Past You's \"I'll do it in the morning\" promises.",
+        "source": "funny",
+        "color": "accent",
+    },
+]
+
+
 def default_interstitial_config() -> dict:
     return {
         "version": 1,
@@ -135,6 +238,8 @@ def default_interstitial_config() -> dict:
         "durationSeconds": 8,
         "includeActiveGoals": True,
         "includeMaintenanceGoals": True,
+        "includeGenericTips": True,
+        "includeFunnyTips": True,
         "includeContextBanner": True,
         "schedule": {
             "countPerDay": 4,
@@ -188,6 +293,8 @@ def _normalize_interstitial_config(raw: dict | None) -> dict:
     out["durationSeconds"] = max(3, min(60, dur))
     out["includeActiveGoals"] = bool(raw.get("includeActiveGoals", True))
     out["includeMaintenanceGoals"] = bool(raw.get("includeMaintenanceGoals", True))
+    out["includeGenericTips"] = bool(raw.get("includeGenericTips", True))
+    out["includeFunnyTips"] = bool(raw.get("includeFunnyTips", True))
     out["includeContextBanner"] = bool(raw.get("includeContextBanner", True))
 
     sched_in = raw.get("schedule") if isinstance(raw.get("schedule"), dict) else {}
@@ -317,6 +424,27 @@ def build_interstitial_payload(hh: dict, user: str | None = None, include_person
             "source": "custom",
             "color": m.get("color") or "accent",
         })
+
+    seen_ids = {m["id"] for m in messages}
+    seen_titles = {str(m.get("title") or "").strip().lower() for m in messages if m.get("title")}
+
+    if cfg.get("includeGenericTips", True):
+        for m in INTERSTITIAL_GENERIC_MESSAGES:
+            title_key = m["title"].strip().lower()
+            if m["id"] in seen_ids or title_key in seen_titles:
+                continue
+            seen_ids.add(m["id"])
+            seen_titles.add(title_key)
+            messages.append(dict(m))
+
+    if cfg.get("includeFunnyTips", True):
+        for m in INTERSTITIAL_FUNNY_MESSAGES:
+            title_key = m["title"].strip().lower()
+            if m["id"] in seen_ids or title_key in seen_titles:
+                continue
+            seen_ids.add(m["id"])
+            seen_titles.add(title_key)
+            messages.append(dict(m))
 
     if not messages:
         messages.append({

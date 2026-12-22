@@ -76,6 +76,22 @@ data class InterstitialPayload(
 
         val DEFAULT_MESSAGES = listOf(
             InterstitialMessage(
+                id = "generic-good-decisions",
+                category = "Mindset",
+                title = "Make good decisions",
+                body = "Pause for two seconds before reacting or saying yes. Future you is watching.",
+                color = "accent",
+                source = "generic"
+            ),
+            InterstitialMessage(
+                id = "generic-stick-to-plan",
+                category = "Execution",
+                title = "Stick to your plan",
+                body = "You already decided what matters today. Don't renegotiate with yourself mid-scroll.",
+                color = "green",
+                source = "generic"
+            ),
+            InterstitialMessage(
                 id = "default-focus",
                 category = "Focus",
                 title = "Protect your top priorities",
@@ -88,6 +104,30 @@ data class InterstitialPayload(
                 title = "Take one slow breath",
                 body = "Drop your shoulders, unclench your jaw, and check in with your actual energy right now.",
                 color = "green"
+            ),
+            InterstitialMessage(
+                id = "funny-hydration-buff",
+                category = "Loading Tip",
+                title = "Hydration buff expired",
+                body = "Drinking coffee does not count as water. Your character is currently taking mild dehydration damage.",
+                color = "yellow",
+                source = "funny"
+            ),
+            InterstitialMessage(
+                id = "funny-side-quest",
+                category = "Side Quest",
+                title = "Was this a planned quest?",
+                body = "If you opened your phone for one thing and forgot what it was, congratulations—you wandered into a side quest.",
+                color = "yellow",
+                source = "funny"
+            ),
+            InterstitialMessage(
+                id = "funny-shrimp-posture",
+                category = "Posture Check",
+                title = "De-shrimp your spine",
+                body = "Uncurl from the shrimp position immediately. Your future chiropractor will be disappointed.",
+                color = "red",
+                source = "funny"
             )
         )
 

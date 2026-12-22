@@ -13,6 +13,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,11 +29,15 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,6 +52,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -75,9 +81,22 @@ fun MainSetupScreen(onPreview: () -> Unit) {
     var payload by remember { mutableStateOf(store.loadPayload()) }
     var serverUrl by remember { mutableStateOf(store.serverUrl) }
     var enabled by remember { mutableStateOf(store.enabled) }
+    var countPerDay by remember { mutableIntStateOf(store.effectiveCountPerDay(payload)) }
+    var hasLocalOverride by remember { mutableStateOf(store.countPerDayOverride in 1..24) }
     var nextTriggerMs by remember { mutableLongStateOf(store.nextTriggerMillis) }
     var statusText by remember { mutableStateOf("Ready to sync with Life OS") }
     var syncing by remember { mutableStateOf(false) }
+
+    fun applyFrequency(newCount: Int, isOverride: Boolean = true) {
+        val clamped = newCount.coerceIn(1, 24)
+        countPerDay = clamped
+        store.countPerDayOverride = if (isOverride) clamped else 0
+        hasLocalOverride = isOverride
+        if (enabled) {
+            nextTriggerMs = InterstitialScheduler.scheduleNext(context) ?: 0L
+        }
+        statusText = "Updated frequency to ${clamped}x/day"
+    }
 
     val colors = rememberLifeOsColors(payload)
 
@@ -185,11 +204,18 @@ fun MainSetupScreen(onPreview: () -> Unit) {
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text("Automatic Daily Triggers", color = colors.text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                             val sched = payload.schedule
+                            val windowMin = ((sched.endHour - sched.startHour).coerceAtLeast(1) * 60)
+                            val avgMin = (windowMin / countPerDay.coerceAtLeast(1)).coerceAtLeast(15)
+                            val intervalText = if (avgMin >= 60) {
+                                if (avgMin % 60 == 0) "${avgMin / 60}h" else String.format(Locale.US, "%.1fh", avgMin / 60.0)
+                            } else {
+                                "${avgMin}m"
+                            }
                             Text(
-                                "${sched.countPerDay}x/day • ${sched.startHour}:00–${sched.endHour}:00 • ${if (sched.randomize) "Randomized" else "Evenly spaced"}",
+                                "${countPerDay}x/day (~every $intervalText) • ${sched.startHour}:00–${sched.endHour}:00",
                                 color = colors.textMuted,
                                 fontSize = 12.sp
                             )
@@ -209,6 +235,93 @@ fun MainSetupScreen(onPreview: () -> Unit) {
                         )
                     }
 
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = colors.surface2,
+                        border = BorderStroke(1.dp, colors.border)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Triggers Per Day",
+                                    color = colors.textMuted,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    if (hasLocalOverride && countPerDay != payload.schedule.countPerDay) {
+                                        TextButton(
+                                            onClick = { applyFrequency(payload.schedule.countPerDay, isOverride = false) },
+                                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                            modifier = Modifier.height(24.dp)
+                                        ) {
+                                            Text(
+                                                "Reset (${payload.schedule.countPerDay}x)",
+                                                color = colors.textMuted,
+                                                fontSize = 11.sp
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = "${countPerDay}x / day",
+                                        color = colors.accent,
+                                        fontSize = 13.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+
+                            Slider(
+                                value = countPerDay.toFloat(),
+                                onValueChange = { countPerDay = it.roundToInt().coerceIn(1, 24) },
+                                onValueChangeFinished = { applyFrequency(countPerDay, isOverride = true) },
+                                valueRange = 1f..24f,
+                                steps = 22,
+                                colors = SliderDefaults.colors(
+                                    thumbColor = colors.accent,
+                                    activeTrackColor = colors.accent,
+                                    inactiveTrackColor = colors.border
+                                )
+                            )
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                listOf(2, 4, 6, 8, 12).forEach { preset ->
+                                    val selected = countPerDay == preset
+                                    OutlinedButton(
+                                        onClick = { applyFrequency(preset, isOverride = true) },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(32.dp),
+                                        contentPadding = PaddingValues(0.dp),
+                                        border = BorderStroke(1.dp, if (selected) colors.accent else colors.border),
+                                        colors = ButtonDefaults.outlinedButtonColors(
+                                            containerColor = if (selected) colors.accent.copy(alpha = 0.16f) else Color.Transparent,
+                                            contentColor = if (selected) colors.accent else colors.textMuted
+                                        )
+                                    ) {
+                                        Text("${preset}x", fontSize = 11.5.sp, fontFamily = FontFamily.Monospace)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -223,6 +336,8 @@ fun MainSetupScreen(onPreview: () -> Unit) {
                                     syncing = false
                                     res.onSuccess { fresh ->
                                         payload = fresh
+                                        countPerDay = store.effectiveCountPerDay(fresh)
+                                        hasLocalOverride = store.countPerDayOverride in 1..24
                                         nextTriggerMs = if (store.enabled) {
                                             InterstitialScheduler.scheduleNext(context) ?: 0L
                                         } else {

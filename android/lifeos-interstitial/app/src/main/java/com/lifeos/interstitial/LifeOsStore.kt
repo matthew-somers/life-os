@@ -25,6 +25,18 @@ class LifeOsStore(context: Context) {
         get() = prefs.getInt(KEY_LAST_INDEX, -1)
         set(value) = prefs.edit().putInt(KEY_LAST_INDEX, value).apply()
 
+    var countPerDayOverride: Int
+        get() = prefs.getInt(KEY_COUNT_OVERRIDE, 0)
+        set(value) {
+            val clean = if (value in 1..24) value else 0
+            prefs.edit().putInt(KEY_COUNT_OVERRIDE, clean).apply()
+        }
+
+    fun effectiveCountPerDay(payload: InterstitialPayload): Int {
+        val ov = countPerDayOverride
+        return if (ov in 1..24) ov else payload.schedule.countPerDay.coerceIn(1, 24)
+    }
+
     fun savePayloadJson(rawJson: String) {
         prefs.edit()
             .putString(KEY_PAYLOAD_JSON, rawJson)
@@ -55,5 +67,6 @@ class LifeOsStore(context: Context) {
         private const val KEY_NEXT_TRIGGER = "next_trigger_ms"
         private const val KEY_LAST_SYNCED = "last_synced_ms"
         private const val KEY_LAST_INDEX = "last_index"
+        private const val KEY_COUNT_OVERRIDE = "count_per_day_override"
     }
 }

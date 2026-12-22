@@ -24,7 +24,10 @@ object InterstitialScheduler {
             return null
         }
 
-        val triggerAt = computeNextTriggerMillis(payload.schedule)
+        val effectiveSchedule = payload.schedule.copy(
+            countPerDay = store.effectiveCountPerDay(payload)
+        )
+        val triggerAt = computeNextTriggerMillis(effectiveSchedule)
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val intent = Intent(context, InterstitialAlarmReceiver::class.java)
         val pending = PendingIntent.getBroadcast(
@@ -82,9 +85,11 @@ object InterstitialScheduler {
         val endMinutes = endHour * 60
 
         val nextMinuteOfDay: Int? = if (curMinutes < endMinutes - 5) {
-            val base = maxOf(curMinutes + 10, startMinutes)
+            val base = maxOf(curMinutes, startMinutes)
             val jitter = if (schedule.randomize) {
-                Random.nextInt(from = (slotMinutes * 0.55).toInt().coerceAtLeast(5), until = (slotMinutes * 1.25).toInt().coerceAtLeast(15))
+                val minJ = (slotMinutes * 0.65).toInt().coerceAtLeast(5)
+                val maxJ = (slotMinutes * 1.35).toInt().coerceAtLeast(minJ + 1)
+                Random.nextInt(from = minJ, until = maxJ)
             } else {
                 slotMinutes
             }
