@@ -1444,7 +1444,8 @@
       <span class="lifeos-user-dot ${esc(dotCls)}"></span>
       <span>${esc(me.displayName)}</span>
       <button type="button" class="lifeos-mini-btn" id="lifeosBtnInstall" style="display:${deferredInstallPrompt ? "inline-flex" : "none"}; border-color:var(--green, #3fb950); color:var(--green, #3fb950);" title="Install Life OS as an app on this device">Install</button>
-      ${isLocal ? `<button type="button" class="lifeos-mini-btn" id="lifeosBtnLocal" title="100% on-device storage — Export or Import JSON backup">Local</button>` : ""}
+      <button type="button" class="lifeos-mini-btn" id="lifeosBtnSync" style="display:none;" title="Offline cache & home server sync status"></button>
+      ${isLocal ? `<button type="button" class="lifeos-mini-btn" id="lifeosBtnLocal" title="On-device storage, backups & Home Server Sync Bridge">Local</button>` : ""}
       <button type="button" class="lifeos-mini-btn" id="lifeosBtnJump" title="Search pages, goals, milestones, and records (Ctrl+K)">Search</button>
       ${me.role !== "wallboard" ? `<button type="button" class="lifeos-mini-btn" id="lifeosBtnPin" title="Set or remove optional login PIN">PIN</button>` : ""}
       <button type="button" class="lifeos-mini-btn" id="lifeosBtnSwitch" title="Switch profile">Switch</button>
@@ -1464,6 +1465,64 @@
     const localBtn = pill.querySelector("#lifeosBtnLocal");
     if (localBtn && window.LIFEOS_LOCAL) {
       localBtn.onclick = () => window.LIFEOS_LOCAL.openBackupModal();
+    }
+
+    const syncBtn = pill.querySelector("#lifeosBtnSync");
+    if (syncBtn && window.LIFEOS_LOCAL && typeof window.LIFEOS_LOCAL.getSyncStatus === "function") {
+      const renderSyncPill = (st) => {
+        if (!st) return;
+        if (st.mode === "local") {
+          if (st.bridge) {
+            syncBtn.style.display = "inline-flex";
+            syncBtn.style.borderColor = st.syncing ? "var(--accent, #58a6ff)" : "var(--green, #3fb950)";
+            syncBtn.style.color = st.syncing ? "var(--accent, #58a6ff)" : "var(--green, #3fb950)";
+            syncBtn.textContent = st.syncing ? "Syncing…" : "Server";
+            syncBtn.title = `Connected to ${st.bridge.serverUrl} — click to sync`;
+          } else {
+            syncBtn.style.display = "none";
+          }
+          return;
+        }
+        if (st.syncing) {
+          syncBtn.style.display = "inline-flex";
+          syncBtn.style.borderColor = "var(--accent, #58a6ff)";
+          syncBtn.style.color = "var(--accent, #58a6ff)";
+          syncBtn.textContent = "Syncing…";
+        } else if (st.needsAuth && st.pendingCount > 0) {
+          syncBtn.style.display = "inline-flex";
+          syncBtn.style.borderColor = "var(--yellow, #d29922)";
+          syncBtn.style.color = "var(--yellow, #d29922)";
+          syncBtn.textContent = `Sign in (${st.pendingCount})`;
+        } else if (st.offline) {
+          syncBtn.style.display = "inline-flex";
+          syncBtn.style.borderColor = "var(--yellow, #d29922)";
+          syncBtn.style.color = "var(--yellow, #d29922)";
+          syncBtn.textContent = st.pendingCount > 0 ? `Offline · ${st.pendingCount}` : "Offline";
+        } else if (st.pendingCount > 0) {
+          syncBtn.style.display = "inline-flex";
+          syncBtn.style.borderColor = "var(--accent, #58a6ff)";
+          syncBtn.style.color = "var(--accent, #58a6ff)";
+          syncBtn.textContent = `Sync (${st.pendingCount})`;
+        } else {
+          syncBtn.style.display = "none";
+        }
+      };
+      syncBtn.onclick = () => {
+        const st = window.LIFEOS_LOCAL.getSyncStatus();
+        if (st && st.mode === "local") window.LIFEOS_LOCAL.openBackupModal();
+        else window.LIFEOS_LOCAL.openSyncStatusModal();
+      };
+      renderSyncPill(window.LIFEOS_LOCAL.getSyncStatus());
+      window.addEventListener("lifeos:sync-state", (e) => renderSyncPill(e.detail));
+      window.addEventListener("lifeos:outbox-flushed", (e) => {
+        const n = e && e.detail ? e.detail.flushed : 0;
+        if (!n) return;
+        syncBtn.style.display = "inline-flex";
+        syncBtn.style.borderColor = "var(--green, #3fb950)";
+        syncBtn.style.color = "var(--green, #3fb950)";
+        syncBtn.textContent = `Synced ${n} ✓`;
+        setTimeout(() => renderSyncPill(window.LIFEOS_LOCAL.getSyncStatus()), 2800);
+      });
     }
     pill.querySelector("#lifeosBtnJump").onclick = () => openQuickJump(me, household);
     const pinBtn = pill.querySelector("#lifeosBtnPin");

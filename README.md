@@ -107,7 +107,9 @@ All personal and household data lives **outside this repository** in `LIFE_OS_DA
 
 ## Release History
 
-- **v1.3.0 (Current Release):**
+- **v2.0.0 (Current Release):**
+  - **Offline-First Phone PWA, Auto-Sync Outbox & Phone-to-Server Bridge:** Added per-member IndexedDB read-through caching, background pre-warming, optimistic offline writes with an auto-flushing outbox (`lifeos-local.js`), header sync status pill (`lifeos-session.js`), stale-while-revalidate Service Worker (`sw.js`) with fast failover timeouts, early `<head>` loading of `lifeos-local.js` across all pages, privacy-scoped `/api/sync/bundle` + Bearer auth in `server.py` for phone-only → home server syncing, and dynamic PWA icons using `shared/assets/reminder.png` with automatic compass fallback.
+- **v1.3.0:**
   - **Interstitial Daily Frequency Controls & Built-in Tip Packs:** Added daily trigger frequency sliders, quick presets (`1x`–`12x`, up to `24x/day`), and live interval previews to both `interstitial.html` and the Android companion app (with instant alarm rescheduling and optional local override), plus toggleable built-in **Generic** (*"Make good decisions"*, *"Stick to your plan"*, etc.) and **Funny** loading-screen tip packs.
 - **v1.2.2:**
   - **Signed Android Release APKs & Monotonic Versioning:** Updated `android/lifeos-interstitial/app/build.gradle.kts` and `.github/workflows/build-interstitial-apk.yml` to sign release APKs with a persistent keystore from GitHub Repository Secrets (with clean debug fallback on forks) and compute monotonic SemVer `versionCode` for in-place Android updates.

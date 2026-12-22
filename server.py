@@ -12,6 +12,7 @@ import json
 import os
 import re
 import secrets
+import struct
 import tempfile
 import time
 import urllib.error
@@ -1782,6 +1783,100 @@ def run_global_search(hh: dict, user: str, member: dict | None, query: str, limi
     return hits[:limit]
 
 
+_REMINDER_ICON_CACHE: dict[tuple[int, int, bool], tuple[bytes, int, int]] = {}
+
+
+def _detect_image_size(data: bytes, fallback: int) -> tuple[int, int]:
+    try:
+        # PNG IHDR: 8-byte signature + 4-byte len + 'IHDR' + 4-byte width + 4-byte height
+        if len(data) >= 24 and data[:8] == b"\x89PNG\r\n\x1a\n" and data[12:16] == b"IHDR":
+            w, h = struct.unpack(">II", data[16:24])
+            if w > 0 and h > 0:
+                return w, h
+    except Exception:
+        pass
+    return fallback, fallback
+
+
+def _get_reminder_icon(target_size: int, maskable: bool = False) -> tuple[bytes, int, int] | None:
+    """Returns (png_bytes, width, height) from shared/assets/reminder.png if present, else None."""
+    if not REMINDER_IMG.exists():
+        return None
+    try:
+        mtime_ns = REMINDER_IMG.stat().st_mtime_ns
+    except Exception:
+        return None
+
+    cache_key = (mtime_ns, target_size, maskable)
+    cached = _REMINDER_ICON_CACHE.get(cache_key)
+    if cached is not None:
+        return cached
+
+    raw = REMINDER_IMG.read_bytes()
+    out_bytes = raw
+    out_w, out_h = _detect_image_size(raw, target_size)
+
+    try:
+        from PIL import Image  # optional; pure-stdlib fallback below if unavailable
+
+        with Image.open(io.BytesIO(raw)) as img:
+            img = img.convert("RGBA")
+            w, h = img.size
+            side = min(w, h)
+            left = (w - side) // 2
+            top = (h - side) // 2
+            cropped = img.crop((left, top, left + side, top + side))
+            if maskable:
+                inner = int(target_size * 0.8)
+                resized = cropped.resize((inner, inner), Image.LANCZOS)
+                canvas = Image.new("RGBA", (target_size, target_size), (13, 17, 23, 255))
+                off = (target_size - inner) // 2
+                canvas.paste(resized, (off, off), resized)
+                final_img = canvas
+            else:
+                final_img = cropped.resize((target_size, target_size), Image.LANCZOS)
+            buf = io.BytesIO()
+            final_img.save(buf, format="PNG", optimize=True)
+            out_bytes = buf.getvalue()
+            out_w, out_h = target_size, target_size
+    except Exception:
+        pass
+
+    if len(_REMINDER_ICON_CACHE) > 16:
+        _REMINDER_ICON_CACHE.clear()
+    _REMINDER_ICON_CACHE[cache_key] = (out_bytes, out_w, out_h)
+    return out_bytes, out_w, out_h
+
+
+def _build_dynamic_manifest() -> bytes | None:
+    manifest_file = WEB_DIR / "manifest.json"
+    if not manifest_file.exists():
+        return None
+    if not REMINDER_IMG.exists():
+        return manifest_file.read_bytes()
+    try:
+        manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
+        mtime_tag = int(REMINDER_IMG.stat().st_mtime)
+        icon_192 = _get_reminder_icon(192, False)
+        icon_512 = _get_reminder_icon(512, False)
+        icon_mask = _get_reminder_icon(512, True)
+        sz_192 = f"{icon_192[1]}x{icon_192[2]}" if icon_192 else "192x192"
+        sz_512 = f"{icon_512[1]}x{icon_512[2]}" if icon_512 else "512x512"
+        sz_mask = f"{icon_mask[1]}x{icon_mask[2]}" if icon_mask else "512x512"
+        # Omit icon.svg when reminder.png is active so Android/Firefox pick the reminder image instead of the default compass SVG
+        manifest["icons"] = [
+            {"src": f"./icon-192.png?v={mtime_tag}", "sizes": sz_192, "type": "image/png", "purpose": "any"},
+            {"src": f"./icon-512.png?v={mtime_tag}", "sizes": sz_512, "type": "image/png", "purpose": "any"},
+            {"src": f"./icon-maskable-512.png?v={mtime_tag}", "sizes": sz_mask, "type": "image/png", "purpose": "maskable"},
+        ]
+        for sc in manifest.get("shortcuts") or []:
+            if isinstance(sc, dict):
+                sc["icons"] = [{"src": f"./icon-192.png?v={mtime_tag}", "sizes": sz_192, "type": "image/png"}]
+        return json.dumps(manifest, indent=2, ensure_ascii=False).encode("utf-8")
+    except Exception:
+        return manifest_file.read_bytes()
+
+
 def build_scoped_backup_zip(hh: dict, member: dict | None) -> bytes:
     """Builds a privacy-scoped ZIP archive (shared/ + household.json + ONLY signed-in member's private dir)."""
     buf = io.BytesIO()
@@ -1800,6 +1895,244 @@ def build_scoped_backup_zip(hh: dict, member: dict | None) -> bytes:
                     if fp.is_file() and fp.name not in ("steam_config.json",) and not fp.name.endswith(".tmp"):
                         zf.write(fp, arcname=str(fp.relative_to(DATA_DIR)))
     return buf.getvalue()
+
+
+def _item_merge_key(item, key_fields: tuple[str, ...]) -> str | None:
+    if not isinstance(item, dict):
+        return f"val:{json.dumps(item, sort_keys=True, ensure_ascii=False)}"
+    for field in key_fields:
+        if "+" in field:
+            parts = [str(item.get(p) or "").strip().lower() for p in field.split("+")]
+            if all(parts):
+                return f"{field}:{'|'.join(parts)}"
+        else:
+            val = item.get(field)
+            if val is not None and str(val).strip():
+                return f"{field}:{str(val).strip().lower()}"
+    return None
+
+
+def _merge_list_by_keys(existing_list, incoming_list, key_fields: tuple[str, ...] = ("id", "title", "name", "item", "text")) -> list:
+    base = list(existing_list) if isinstance(existing_list, list) else []
+    inc = list(incoming_list) if isinstance(incoming_list, list) else []
+    if not inc:
+        return base
+    if not base:
+        return inc
+    index_by_key: dict[str, int] = {}
+    for idx, item in enumerate(base):
+        k = _item_merge_key(item, key_fields)
+        if k:
+            index_by_key[k] = idx
+    for item in inc:
+        k = _item_merge_key(item, key_fields)
+        if k and k in index_by_key:
+            cur = base[index_by_key[k]]
+            if isinstance(cur, dict) and isinstance(item, dict):
+                cur_ts = str(cur.get("updatedAt") or cur.get("timestamp") or cur.get("date") or "")
+                inc_ts = str(item.get("updatedAt") or item.get("timestamp") or item.get("date") or "")
+                if inc_ts and (not cur_ts or inc_ts > cur_ts):
+                    merged = dict(cur)
+                    merged.update(item)
+                    base[index_by_key[k]] = merged
+            continue
+        base.append(item)
+        if k:
+            index_by_key[k] = len(base) - 1
+    return base
+
+
+def _merge_sync_json(rel_key: str, existing: dict, incoming: dict) -> dict:
+    """Conservatively merges an incoming phone JSON file into an existing server JSON file."""
+    if not isinstance(existing, dict) or not existing:
+        return dict(incoming) if isinstance(incoming, dict) else {}
+    if not isinstance(incoming, dict) or not incoming:
+        return dict(existing)
+
+    out = json.loads(json.dumps(existing))
+    fname = rel_key.rsplit("/", 1)[-1]
+
+    list_rules: dict[str, list[tuple[str, tuple[str, ...]]]] = {
+        "state.json": [
+            ("goals", ("id", "title")),
+            ("weeklyHabits", ("id", "label")),
+            ("milestones", ("id", "date+text", "text")),
+        ],
+        "meals.json": [
+            ("groceryList", ("id", "item")),
+            ("recipes", ("id", "name", "title")),
+            ("days", ("day", "id")),
+        ],
+        "priorities.json": [
+            ("goals", ("id", "title")),
+        ],
+        "sync.json": [
+            ("nextAgenda", ("id", "text")),
+            ("activeAgreements", ("id", "title", "summary")),
+            ("pastSyncs", ("id", "date")),
+        ],
+        "child.json": [
+            ("milestones", ("id", "date+title", "title")),
+            ("growth", ("id", "date")),
+            ("schedule", ("id", "time+label", "label")),
+        ],
+        "care_log.json": [
+            ("entries", ("id", "timestamp+type", "timestamp+note")),
+        ],
+        "conflicts.json": [
+            ("conflicts", ("id", "title")),
+        ],
+        "finances.json": [
+            ("accounts", ("id", "name")),
+            ("bills", ("id", "name")),
+            ("goals", ("id", "title", "name")),
+            ("snapshots", ("id", "month", "date")),
+        ],
+        "history.json": [
+            ("entries", ("id", "timestamp+summary", "timestamp")),
+        ],
+    }
+
+    if fname in list_rules:
+        for field, keys in list_rules[fname]:
+            if field in incoming:
+                out[field] = _merge_list_by_keys(out.get(field), incoming.get(field), keys)
+        for k, v in incoming.items():
+            if k not in out or out[k] in (None, "", []):
+                out[k] = v
+        out["updatedAt"] = max(str(out.get("updatedAt") or ""), str(incoming.get("updatedAt") or ""), now_iso())
+        return out
+
+    # Generic dict merge for custom pages / housing / etc.
+    ex_ts = str(existing.get("updatedAt") or "")
+    inc_ts = str(incoming.get("updatedAt") or "")
+    if inc_ts and (not ex_ts or inc_ts > ex_ts):
+        merged = dict(existing)
+        merged.update(incoming)
+        return merged
+    for k, v in incoming.items():
+        if k not in out or out[k] in (None, "", []):
+            out[k] = v
+    return out
+
+
+def build_scoped_sync_bundle(hh: dict, user: str, member: dict | None) -> dict:
+    """Returns a privacy-scoped JSON bundle (shared/* + household.json + ONLY signed-in member's JSON files)."""
+    files: dict[str, object] = {}
+    shared_dir = DATA_DIR / "shared"
+    if shared_dir.exists():
+        for fp in sorted(shared_dir.rglob("*.json")):
+            if fp.is_file() and not fp.name.endswith(".tmp"):
+                rel = str(fp.relative_to(DATA_DIR)).replace("\\", "/")
+                try:
+                    files[rel] = load_json(fp, {})
+                except Exception:
+                    pass
+    files["system/household.json"] = build_public_household(hh, user)
+    member_dir_rel = None
+    if member:
+        member_dir_rel = str(member.get("dataDir") or member["id"]).strip("/")
+        m_dir = (DATA_DIR / member_dir_rel).resolve()
+        if m_dir.exists() and DATA_DIR in m_dir.parents:
+            for fp in sorted(m_dir.rglob("*.json")):
+                if fp.is_file() and fp.name not in ("steam_config.json",) and not fp.name.endswith(".tmp"):
+                    rel = str(fp.relative_to(DATA_DIR)).replace("\\", "/")
+                    try:
+                        files[rel] = load_json(fp, {})
+                    except Exception:
+                        pass
+    return {
+        "format": "lifeos-local-backup-v1",
+        "exportedAt": now_iso(),
+        "user": user,
+        "memberDataDir": member_dir_rel,
+        "files": files,
+    }
+
+
+def import_scoped_sync_bundle(hh: dict, user: str, member: dict | None, payload: dict) -> dict:
+    """Imports/merges a phone sync bundle strictly within shared/ and the signed-in member's private directory."""
+    if not isinstance(payload, dict) or not isinstance(payload.get("files"), dict):
+        raise ValueError("Invalid sync bundle: expected { files: {...} }")
+    strategy = str(payload.get("strategy") or "merge").strip().lower()
+    if strategy not in ("merge", "overwrite"):
+        strategy = "merge"
+
+    raw_files: dict = payload.get("files") or {}
+    source_member_dir = str(payload.get("sourceMemberDataDir") or "").strip("/")
+    target_member_dir = str(member.get("dataDir") or member["id"]).strip("/") if member else None
+
+    applied: list[str] = []
+    skipped: list[str] = []
+
+    for raw_key, value in raw_files.items():
+        if not isinstance(raw_key, str) or not isinstance(value, dict):
+            skipped.append(str(raw_key))
+            continue
+        key = raw_key.replace("\\", "/").lstrip("/")
+        if ".." in key or not key.endswith(".json") or len(key) > 160:
+            skipped.append(key)
+            continue
+        # Never overwrite system config/auth/household or activity log wholesale from phone sync
+        if key.startswith("system/") or key == "shared/activity.json":
+            skipped.append(key)
+            continue
+
+        dest_rel: str | None = None
+        if key.startswith("shared/"):
+            dest_rel = key
+        elif target_member_dir:
+            prefix_target = f"{target_member_dir}/"
+            prefix_source = f"{source_member_dir}/" if source_member_dir else ""
+            if key.startswith(prefix_target):
+                dest_rel = key
+            elif prefix_source and key.startswith(prefix_source):
+                dest_rel = f"{target_member_dir}/{key[len(prefix_source):]}"
+
+        if not dest_rel:
+            skipped.append(key)
+            continue
+
+        fname = dest_rel.rsplit("/", 1)[-1]
+        if fname in ("steam_config.json", "auth_config.json", "sync_config.json"):
+            skipped.append(key)
+            continue
+
+        target_path = (DATA_DIR / dest_rel).resolve()
+        if DATA_DIR not in target_path.parents:
+            skipped.append(key)
+            continue
+
+        if strategy == "overwrite" or not target_path.exists():
+            final_data = value
+        else:
+            existing = load_json(target_path, {})
+            final_data = _merge_sync_json(dest_rel, existing, value)
+
+        atomic_write_json(target_path, final_data)
+        applied.append(dest_rel)
+
+    if applied:
+        try:
+            append_activity(
+                hh,
+                user,
+                "phone-sync",
+                "family",
+                "/family.html",
+                f"Synced {len(applied)} file(s) from phone ({strategy})",
+                applied[:6],
+            )
+        except Exception:
+            pass
+
+    return {
+        "ok": True,
+        "strategy": strategy,
+        "applied": applied,
+        "skipped": skipped,
+        "syncedAt": now_iso(),
+    }
 
 
 def fetch_steam_summary(member: dict, force_refresh: bool = False) -> dict:
@@ -2850,7 +3183,8 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             self.send_header("Vary", "Origin")
         else:
             self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-LifeOS-Client-Sync")
+        self.send_header("Access-Control-Allow-Private-Network", "true")
         for hk, hv in (extra_headers or []):
             self.send_header(hk, hv)
         self.end_headers()
@@ -2864,6 +3198,13 @@ class DashboardHandler(SimpleHTTPRequestHandler):
         self.end_headers()
 
     def _get_session_user(self, hh: dict | None = None) -> str | None:
+        auth_hdr = (self.headers.get("Authorization") or "").strip()
+        if auth_hdr.lower().startswith("bearer "):
+            bearer = auth_hdr[7:].strip()
+            if bearer:
+                uid = verify_session(bearer, load_auth_config(hh))
+                if uid:
+                    return uid
         raw_cookie = self.headers.get("Cookie")
         if not raw_cookie:
             return None
@@ -2920,8 +3261,9 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             self.send_header("Vary", "Origin")
         else:
             self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-LifeOS-Client-Sync")
+        self.send_header("Access-Control-Allow-Private-Network", "true")
         self.end_headers()
 
     def do_GET(self):
@@ -2945,6 +3287,38 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             self.wfile.write(data)
             return
 
+        if path == "/manifest.json":
+            data = _build_dynamic_manifest()
+            if data is None:
+                self.send_error(404, "manifest.json not found")
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "application/manifest+json; charset=utf-8")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-cache")
+            self.end_headers()
+            self.wfile.write(data)
+            return
+
+        if path in ("/icon-192.png", "/icon-512.png", "/icon-maskable-512.png", "/apple-touch-icon.png"):
+            size_map = {
+                "/icon-192.png": (192, False),
+                "/icon-512.png": (512, False),
+                "/icon-maskable-512.png": (512, True),
+                "/apple-touch-icon.png": (180, False),
+            }
+            req_size, is_maskable = size_map[path]
+            rem_icon = _get_reminder_icon(req_size, is_maskable)
+            if rem_icon is not None:
+                data = rem_icon[0]
+                self.send_response(200)
+                self.send_header("Content-Type", "image/png")
+                self.send_header("Content-Length", str(len(data)))
+                self.send_header("Cache-Control", "no-cache")
+                self.end_headers()
+                self.wfile.write(data)
+                return
+
         if path == "/reminder.png":
             if not REMINDER_IMG.exists():
                 self.send_error(404, "reminder.png not found in shared assets")
@@ -2956,6 +3330,10 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             self.send_header("Cache-Control", "no-cache")
             self.end_headers()
             self.wfile.write(data)
+            return
+
+        if path == "/api/ping":
+            self._send_json(200, {"ok": True, "server": "life-os", "ts": now_iso()})
             return
 
         if path == "/api/household":
@@ -3317,6 +3695,17 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 self._send_json(400, {"error": str(exc)})
             return
 
+        if path == "/api/sync/bundle":
+            user = self._require_access(hh, all_profiles, is_api=True)
+            if not user:
+                return
+            try:
+                member = get_member(hh, user)
+                self._send_json(200, build_scoped_sync_bundle(hh, user, member))
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
         if path == "/api/backup":
             user = self._require_access(hh, all_profiles, is_api=True)
             if not user:
@@ -3515,14 +3904,17 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                     return
                 token = sign_session(profile_id, auth_cfg["secret"])
                 cookie_hdr = f"{SESSION_COOKIE_NAME}={token}; Max-Age={SESSION_MAX_AGE}; Path=/; HttpOnly; SameSite=Lax"
+                resp_payload = {
+                    "ok": True,
+                    "user": profile_id,
+                    "displayName": info.get("displayName", profile_id.title()),
+                    "home": info.get("home", "/family.html"),
+                }
+                if body.get("includeToken"):
+                    resp_payload["sessionToken"] = token
                 self._send_json(
                     200,
-                    {
-                        "ok": True,
-                        "user": profile_id,
-                        "displayName": info.get("displayName", profile_id.title()),
-                        "home": info.get("home", "/family.html"),
-                    },
+                    resp_payload,
                     extra_headers=[("Set-Cookie", cookie_hdr)],
                 )
             except Exception as exc:
@@ -4253,6 +4645,21 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                         cfg["users"][user_id]["sharing"][k] = bool(sharing[k])
                 atomic_write_json(CONFIG_FILE, cfg)
                 self._send_json(200, {"ok": True, "sharing": cfg["users"][user_id]["sharing"]})
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/sync/bundle":
+            user = self._require_access(hh, all_profiles, is_api=True)
+            if not user:
+                return
+            try:
+                body = json.loads(self._read_body().decode("utf-8"))
+                member = get_member(hh, user)
+                result = import_scoped_sync_bundle(hh, user, member, body)
+                self._send_json(200, result)
+            except ValueError as exc:
+                self._send_json(400, {"error": str(exc)})
             except Exception as exc:
                 self._send_json(500, {"error": str(exc)})
             return

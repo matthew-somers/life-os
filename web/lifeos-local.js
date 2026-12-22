@@ -14,6 +14,13 @@
   const SESSION_KEY = "lifeos_local_session_user";
   const SEEN_SERVER_KEY = "lifeos_seen_server_origin";
   const MODE_OVERRIDE_KEY = "lifeos_storage_mode";
+  const SRV_PREFIX = "__srv__::";
+  const SRV_SESSION_KEY = "__srv__::session";
+  const SRV_OUTBOX_KEY = "__srv__::outbox";
+  const SRV_CACHE_PREFIX = "__srv__::cache::";
+  const BRIDGE_CONFIG_KEY = "lifeos_server_bridge_v1";
+  const PREWARM_STAMP_KEY = "lifeos_srv_prewarm_ts";
+  const BRIDGE_AUTOSYNC_STAMP_KEY = "lifeos_bridge_autosync_ts";
 
   const SHARED_PAGES = new Set([
     "/family.html",
@@ -31,6 +38,14 @@
   let resolvedMode = "unknown"; // "server" | "local" | "offline-server"
   let modePromise = null;
   let dbPromise = null;
+  let currentServerUser = null;
+  let cachedOutboxCount = 0;
+  let syncBusy = false;
+  let syncNeedsAuth = false;
+  let lastSyncOkAt = null;
+  let lastSyncError = null;
+  let reconnectTimer = null;
+  let watcherStarted = false;
 
   function nowIso() {
     return new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
@@ -146,15 +161,66 @@
     });
   }
 
-  async function dbGetAllEntries() {
+  async function dbDelete(key) {
+    const db = await openDb();
+    if (!db) {
+      try { localStorage.removeItem(LS_FALLBACK_PREFIX + key); } catch {}
+      return;
+    }
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(STORE_NAME, "readwrite");
+        tx.objectStore(STORE_NAME).delete(key);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+      } catch {
+        resolve();
+      }
+    });
+  }
+
+  async function dbDeleteByPrefix(prefix) {
+    const db = await openDb();
+    if (!db) {
+      const keys = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith(LS_FALLBACK_PREFIX + prefix)) keys.push(k);
+      }
+      keys.forEach(k => localStorage.removeItem(k));
+      return;
+    }
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(STORE_NAME, "readwrite");
+        const store = tx.objectStore(STORE_NAME);
+        const req = store.openCursor();
+        req.onsuccess = () => {
+          const cur = req.result;
+          if (cur) {
+            if (String(cur.key).startsWith(prefix)) cur.delete();
+            cur.continue();
+          }
+        };
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+      } catch {
+        resolve();
+      }
+    });
+  }
+
+  async function dbGetAllEntries(includeInternal) {
     const db = await openDb();
     if (!db) {
       const out = {};
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i);
         if (k && k.startsWith(LS_FALLBACK_PREFIX)) {
+          const bare = k.slice(LS_FALLBACK_PREFIX.length);
+          if (!includeInternal && bare.startsWith(SRV_PREFIX)) continue;
           try {
-            out[k.slice(LS_FALLBACK_PREFIX.length)] = JSON.parse(localStorage.getItem(k));
+            out[bare] = JSON.parse(localStorage.getItem(k));
           } catch {}
         }
       }
@@ -169,7 +235,10 @@
         req.onsuccess = () => {
           const cur = req.result;
           if (cur) {
-            out[String(cur.key)] = clone(cur.value);
+            const k = String(cur.key);
+            if (includeInternal || !k.startsWith(SRV_PREFIX)) {
+              out[k] = clone(cur.value);
+            }
             cur.continue();
           } else {
             resolve(out);
@@ -1577,6 +1646,520 @@
     return jsonResponse(404, { error: "Not found in local mode: " + path });
   }
 
+  /* ---------------- Server Offline Cache, Outbox & Phone->Server Bridge ---------------- */
+  const PUBLIC_CACHE_PATHS = new Set([
+    "/api/household",
+    "/api/interstitial",
+    "/api/interstitial/config"
+  ]);
+
+  const WHOLE_DOC_PATHS = new Set([
+    "/api/member/state",
+    "/api/member/housing",
+    "/api/member/care-log",
+    "/api/shared/meals",
+    "/api/shared/priorities",
+    "/api/shared/sync",
+    "/api/shared/child",
+    "/api/shared/finances",
+    "/api/shared/conflicts",
+    "/api/shared/custom-page",
+    "/api/interstitial/config",
+    "/api/health-prefs"
+  ]);
+
+  const NON_CACHEABLE_GET_PATHS = new Set([
+    "/api/ping",
+    "/api/backup",
+    "/api/auth/profiles",
+    "/api/sync/bundle",
+    "/api/health-sync"
+  ]);
+
+  function fetchWithTimeout(url, init, timeoutMs) {
+    const ms = timeoutMs || 5000;
+    const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const merged = ctrl ? Object.assign({}, init || {}, { signal: ctrl.signal }) : init;
+    let timer = null;
+    const timeoutPromise = new Promise((_, reject) => {
+      timer = setTimeout(() => {
+        if (ctrl) {
+          try { ctrl.abort(); } catch {}
+        }
+        reject(new TypeError("Request timed out"));
+      }, ms);
+    });
+    return Promise.race([realFetch(url, merged), timeoutPromise]).finally(() => {
+      if (timer) clearTimeout(timer);
+    });
+  }
+
+  function getBridgeConfig() {
+    try {
+      const raw = localStorage.getItem(BRIDGE_CONFIG_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      return (parsed && parsed.serverUrl && parsed.token) ? parsed : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function saveBridgeConfig(cfg) {
+    try {
+      if (!cfg) localStorage.removeItem(BRIDGE_CONFIG_KEY);
+      else localStorage.setItem(BRIDGE_CONFIG_KEY, JSON.stringify(cfg));
+    } catch {}
+    emitSyncState();
+  }
+
+  function getSyncStatus() {
+    const bridge = getBridgeConfig();
+    return {
+      mode: resolvedMode,
+      offline: resolvedMode === "offline-server",
+      pendingCount: cachedOutboxCount,
+      syncing: syncBusy,
+      needsAuth: syncNeedsAuth,
+      lastSyncOkAt,
+      lastSyncError,
+      bridge: bridge ? {
+        serverUrl: bridge.serverUrl,
+        profileId: bridge.profileId,
+        displayName: bridge.displayName,
+        lastSyncAt: bridge.lastSyncAt || null,
+        autoSync: bridge.autoSync !== false
+      } : null
+    };
+  }
+
+  function emitSyncState() {
+    try {
+      window.dispatchEvent(new CustomEvent("lifeos:sync-state", { detail: getSyncStatus() }));
+    } catch {}
+  }
+
+  function cacheKeyFor(user, pathWithQuery) {
+    const basePath = pathWithQuery.split("?")[0];
+    if (PUBLIC_CACHE_PATHS.has(basePath)) {
+      return `${SRV_CACHE_PREFIX}__public__::${pathWithQuery}`;
+    }
+    return `${SRV_CACHE_PREFIX}${user || "__anon__"}::${pathWithQuery}`;
+  }
+
+  async function saveServerCache(user, pathWithQuery, payload) {
+    const basePath = pathWithQuery.split("?")[0];
+    if (NON_CACHEABLE_GET_PATHS.has(basePath)) return;
+    await dbSet(cacheKeyFor(user, pathWithQuery), {
+      body: payload,
+      cachedAt: nowIso(),
+      user: PUBLIC_CACHE_PATHS.has(basePath) ? "__public__" : (user || "__anon__")
+    });
+  }
+
+  async function readServerCache(user, pathWithQuery) {
+    const rec = await dbGet(cacheKeyFor(user, pathWithQuery), null);
+    if (rec && rec.body !== undefined) return rec;
+    return null;
+  }
+
+  async function clearUserServerCache(user) {
+    await dbDelete(SRV_SESSION_KEY);
+    if (user) {
+      await dbDeleteByPrefix(`${SRV_CACHE_PREFIX}${user}::`);
+    }
+    currentServerUser = null;
+    emitSyncState();
+  }
+
+  async function loadOutbox() {
+    const list = await dbGet(SRV_OUTBOX_KEY, []);
+    const arr = Array.isArray(list) ? list : [];
+    cachedOutboxCount = currentServerUser
+      ? arr.filter(x => !x.user || x.user === currentServerUser).length
+      : arr.length;
+    return arr;
+  }
+
+  async function saveOutbox(list) {
+    const arr = Array.isArray(list) ? list : [];
+    await dbSet(SRV_OUTBOX_KEY, arr);
+    cachedOutboxCount = currentServerUser
+      ? arr.filter(x => !x.user || x.user === currentServerUser).length
+      : arr.length;
+    emitSyncState();
+  }
+
+  async function extractBodyText(init) {
+    if (!init || init.body == null) return "";
+    if (typeof init.body === "string") return init.body;
+    if (typeof Blob !== "undefined" && init.body instanceof Blob) {
+      try { return await init.body.text(); } catch { return ""; }
+    }
+    try { return JSON.stringify(init.body); } catch { return ""; }
+  }
+
+  async function enqueueOutbox(pathWithQuery, method, init) {
+    const basePath = pathWithQuery.split("?")[0];
+    const bodyText = await extractBodyText(init);
+    const list = await loadOutbox();
+    const user = currentServerUser || null;
+    const entry = {
+      id: "ob-" + randHex(5),
+      user,
+      path: pathWithQuery,
+      method,
+      bodyText,
+      createdAt: nowIso(),
+      attempts: 0,
+      lastError: null
+    };
+
+    if (WHOLE_DOC_PATHS.has(basePath)) {
+      const idx = list.findIndex(x => x.user === user && x.path === pathWithQuery && x.method === method);
+      if (idx >= 0) {
+        list[idx] = entry;
+      } else {
+        list.push(entry);
+      }
+      // Optimistically update the cached GET response so offline reloads reflect the edit immediately
+      if (bodyText) {
+        try {
+          const parsed = JSON.parse(bodyText);
+          if (parsed && typeof parsed === "object") {
+            if (!parsed.updatedAt) parsed.updatedAt = nowIso();
+            await saveServerCache(user, pathWithQuery, parsed);
+          }
+        } catch {}
+      }
+    } else {
+      list.push(entry);
+    }
+
+    await saveOutbox(list);
+    startReconnectWatcher();
+    return entry;
+  }
+
+  async function pingHomeServer() {
+    try {
+      const res = await fetchWithTimeout("/api/ping", { cache: "no-store" }, 800);
+      if (!res.ok) return false;
+      const data = await res.json().catch(() => null);
+      return Boolean(data && data.ok);
+    } catch {
+      return false;
+    }
+  }
+
+  async function flushOutbox(opts) {
+    if (syncBusy) return { ok: false, busy: true };
+    const all = await loadOutbox();
+    const mine = all.filter(x => !x.user || !currentServerUser || x.user === currentServerUser);
+    if (!mine.length && resolvedMode === "server") {
+      return { ok: true, flushed: 0, remaining: 0 };
+    }
+
+    syncBusy = true;
+    lastSyncError = null;
+    emitSyncState();
+
+    let flushed = 0;
+    try {
+      const alive = await pingHomeServer();
+      if (!alive) {
+        resolvedMode = "offline-server";
+        window.LIFEOS_SERVER_OFFLINE = true;
+        return { ok: false, offline: true, flushed: 0, remaining: mine.length };
+      }
+
+      resolvedMode = "server";
+      window.LIFEOS_SERVER_OFFLINE = false;
+      syncNeedsAuth = false;
+
+      const remaining = [];
+      let aborted = false;
+
+      for (let i = 0; i < all.length; i++) {
+        const item = all[i];
+        if (aborted || (item.user && currentServerUser && item.user !== currentServerUser)) {
+          remaining.push(item);
+          continue;
+        }
+        try {
+          const headers = { "X-LifeOS-Client-Sync": "outbox" };
+          if (item.bodyText) headers["Content-Type"] = "application/json";
+          const res = await fetchWithTimeout(item.path, {
+            method: item.method,
+            headers,
+            body: item.bodyText || undefined
+          }, 8000);
+
+          if (res.ok) {
+            flushed += 1;
+            continue;
+          }
+          if (res.status === 401) {
+            syncNeedsAuth = true;
+            lastSyncError = "Sign in to sync pending offline edits.";
+            remaining.push(item);
+            aborted = true;
+            continue;
+          }
+          if (res.status >= 500 || res.status === 408 || res.status === 429) {
+            item.attempts = (item.attempts || 0) + 1;
+            item.lastError = `HTTP ${res.status}`;
+            remaining.push(item);
+            aborted = true;
+            continue;
+          }
+          // Non-retryable 4xx: drop to avoid blocking the queue permanently
+          lastSyncError = `Skipped ${item.path} (HTTP ${res.status})`;
+        } catch (err) {
+          item.attempts = (item.attempts || 0) + 1;
+          item.lastError = String(err && err.message ? err.message : "Network error");
+          remaining.push(item);
+          resolvedMode = "offline-server";
+          window.LIFEOS_SERVER_OFFLINE = true;
+          aborted = true;
+        }
+      }
+
+      await saveOutbox(remaining);
+      if (!aborted) {
+        lastSyncOkAt = nowIso();
+        if (flushed > 0 && !(opts && opts.silent)) {
+          window.dispatchEvent(new CustomEvent("lifeos:outbox-flushed", { detail: { flushed } }));
+        }
+      }
+      return { ok: !aborted, flushed, remaining: remaining.length, needsAuth: syncNeedsAuth };
+    } finally {
+      syncBusy = false;
+      emitSyncState();
+    }
+  }
+
+  function prewarmServerCache(me) {
+    if (!me || !me.authenticated || !me.user) return;
+    try {
+      const last = Number(localStorage.getItem(PREWARM_STAMP_KEY) || "0");
+      if (Date.now() - last < 5 * 60 * 1000) return;
+      localStorage.setItem(PREWARM_STAMP_KEY, String(Date.now()));
+    } catch {}
+
+    const urls = [
+      "/api/household",
+      "/api/activity",
+      "/api/shared/meals",
+      "/api/shared/priorities",
+      "/api/shared/sync",
+      "/api/shared/child",
+      "/api/shared/finances",
+      "/api/shared/conflicts"
+    ];
+    if (me.role !== "wallboard") {
+      urls.push("/api/member/state", "/api/health");
+    }
+
+    setTimeout(async () => {
+      if (resolvedMode !== "server") return;
+      for (const u of urls) {
+        if (resolvedMode !== "server") break;
+        try {
+          const r = await realFetch(u, { cache: "no-store" });
+          const ct = (r.headers.get("content-type") || "").toLowerCase();
+          if (r.ok && ct.includes("application/json")) {
+            const payload = await r.json();
+            await saveServerCache(me.user, u, payload);
+          }
+        } catch {}
+      }
+    }, 1200);
+  }
+
+  function startReconnectWatcher() {
+    if (watcherStarted) return;
+    watcherStarted = true;
+
+    const trySync = () => {
+      if (resolvedMode === "offline-server" || cachedOutboxCount > 0) {
+        flushOutbox({ silent: false }).catch(() => {});
+      } else if (resolvedMode === "local") {
+        maybeAutoSyncBridge().catch(() => {});
+      }
+    };
+
+    window.addEventListener("online", trySync);
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") trySync();
+    });
+
+    reconnectTimer = setInterval(() => {
+      if (document.visibilityState === "hidden") return;
+      if (resolvedMode === "offline-server" || cachedOutboxCount > 0) {
+        flushOutbox({ silent: false }).catch(() => {});
+      }
+    }, 30000);
+  }
+
+  /* ---------------- Phone-Only -> Home Server Sync Bridge ---------------- */
+  function normalizeServerUrl(raw) {
+    let s = String(raw || "").trim().replace(/\/+$/, "");
+    if (!s) return "";
+    if (!/^https?:\/\//i.test(s)) {
+      s = "http://" + s;
+    }
+    return s;
+  }
+
+  async function testServerBridge(rawUrl) {
+    const serverUrl = normalizeServerUrl(rawUrl);
+    if (!serverUrl) throw new Error("Enter your home server URL (e.g. http://192.168.1.50:8765)");
+    const res = await fetchWithTimeout(`${serverUrl}/api/auth/profiles`, { cache: "no-store" }, 5000);
+    if (!res.ok) throw new Error(`Server returned HTTP ${res.status}`);
+    const data = await res.json();
+    if (!data || !Array.isArray(data.profiles)) {
+      throw new Error("URL did not return Life OS profiles");
+    }
+    return {
+      ok: true,
+      serverUrl,
+      householdName: data.householdName || "Family Life OS",
+      profiles: data.profiles
+    };
+  }
+
+  async function connectServerBridge(rawUrl, profileId, pin) {
+    const serverUrl = normalizeServerUrl(rawUrl);
+    if (!serverUrl) throw new Error("Server URL is required");
+    if (!profileId) throw new Error("Select a profile on the server");
+    const res = await fetchWithTimeout(`${serverUrl}/api/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ profile: profileId, pin: pin || "", includeToken: true })
+    }, 7000);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok || !data.sessionToken) {
+      throw new Error(data.error || `Login failed (HTTP ${res.status})`);
+    }
+    const cfg = {
+      serverUrl,
+      profileId: data.user || profileId,
+      displayName: data.displayName || profileId,
+      token: data.sessionToken,
+      lastSyncAt: null,
+      lastDirection: null,
+      autoSync: true
+    };
+    saveBridgeConfig(cfg);
+    startReconnectWatcher();
+    return cfg;
+  }
+
+  async function pushLocalToServer(opts) {
+    const cfg = getBridgeConfig();
+    if (!cfg) throw new Error("No home server connected");
+    const strategy = (opts && opts.strategy) || "merge";
+    const files = await dbGetAllEntries(false);
+    const localHh = files["system/household.json"];
+    const firstMember = localHh && Array.isArray(localHh.members) && localHh.members[0];
+    const sourceMemberDataDir = firstMember ? String(firstMember.dataDir || firstMember.id || "") : "";
+
+    const res = await fetchWithTimeout(`${cfg.serverUrl}/api/sync/bundle`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${cfg.token}`
+      },
+      body: JSON.stringify({
+        format: "lifeos-local-backup-v1",
+        strategy,
+        sourceMemberDataDir,
+        files
+      })
+    }, 12000);
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401) {
+      throw new Error("Server session expired — reconnect with your PIN.");
+    }
+    if (!res.ok || !data.ok) {
+      throw new Error(data.error || `Push failed (HTTP ${res.status})`);
+    }
+    cfg.lastSyncAt = data.syncedAt || nowIso();
+    cfg.lastDirection = "push";
+    saveBridgeConfig(cfg);
+    return data;
+  }
+
+  async function pullServerToLocal() {
+    const cfg = getBridgeConfig();
+    if (!cfg) throw new Error("No home server connected");
+    const res = await fetchWithTimeout(`${cfg.serverUrl}/api/sync/bundle`, {
+      headers: { "Authorization": `Bearer ${cfg.token}` },
+      cache: "no-store"
+    }, 12000);
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401) {
+      throw new Error("Server session expired — reconnect with your PIN.");
+    }
+    if (!res.ok || !data || typeof data.files !== "object") {
+      throw new Error(data.error || `Pull failed (HTTP ${res.status})`);
+    }
+    const entries = Object.entries(data.files);
+    for (const [k, v] of entries) {
+      if (typeof k === "string" && k.length < 160 && !k.includes("..") && !k.startsWith(SRV_PREFIX)) {
+        await dbSet(k, v);
+      }
+    }
+    if (data.user) {
+      localStorage.setItem(SESSION_KEY, data.user);
+    }
+    cfg.lastSyncAt = nowIso();
+    cfg.lastDirection = "pull";
+    saveBridgeConfig(cfg);
+    return { ok: true, count: entries.length, user: data.user || cfg.profileId };
+  }
+
+  async function syncBridgeNow(opts) {
+    if (syncBusy) return { ok: false, busy: true };
+    const cfg = getBridgeConfig();
+    if (!cfg) throw new Error("No home server connected");
+    syncBusy = true;
+    lastSyncError = null;
+    emitSyncState();
+    try {
+      const pushed = await pushLocalToServer({ strategy: (opts && opts.strategy) || "merge" });
+      const pulled = await pullServerToLocal();
+      lastSyncOkAt = nowIso();
+      return { ok: true, pushed, pulled };
+    } catch (err) {
+      lastSyncError = String(err && err.message ? err.message : "Sync failed");
+      throw err;
+    } finally {
+      syncBusy = false;
+      emitSyncState();
+    }
+  }
+
+  async function maybeAutoSyncBridge() {
+    if (resolvedMode !== "local" || syncBusy) return false;
+    const cfg = getBridgeConfig();
+    if (!cfg || cfg.autoSync === false) return false;
+    try {
+      const last = Number(localStorage.getItem(BRIDGE_AUTOSYNC_STAMP_KEY) || "0");
+      if (Date.now() - last < 2 * 60 * 1000) return false;
+      localStorage.setItem(BRIDGE_AUTOSYNC_STAMP_KEY, String(Date.now()));
+    } catch {}
+    try {
+      const ping = await fetchWithTimeout(`${cfg.serverUrl}/api/ping`, { cache: "no-store" }, 800);
+      if (!ping.ok) return false;
+      await syncBridgeNow({ strategy: "merge", silent: true });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   /* ---------------- Backend Detection & Fetch Interception ---------------- */
   function requestPersistentStorage() {
     try {
@@ -1593,43 +2176,73 @@
       if (override === "local") {
         resolvedMode = "local";
         requestPersistentStorage();
+        startReconnectWatcher();
+        setTimeout(() => maybeAutoSyncBridge().catch(() => {}), 1500);
         return "local";
       }
       if (window.location.protocol === "file:") {
         resolvedMode = "local";
         requestPersistentStorage();
+        startReconnectWatcher();
         return "local";
       }
       // GitHub Pages and static preview hosts never run server.py unless explicitly overridden.
       if (override !== "server" && /\.github\.io$/i.test(window.location.hostname)) {
         resolvedMode = "local";
         requestPersistentStorage();
+        startReconnectWatcher();
+        setTimeout(() => maybeAutoSyncBridge().catch(() => {}), 1500);
         return "local";
       }
       try {
-        const res = await realFetch("/api/auth/me", { cache: "no-store" });
+        const seenBefore = localStorage.getItem(SEEN_SERVER_KEY) === window.location.origin;
+        const res = await fetchWithTimeout("/api/auth/me", { cache: "no-store" }, seenBefore ? 600 : 1200);
         const ct = (res.headers.get("content-type") || "").toLowerCase();
         if (res.ok && ct.includes("application/json")) {
           const data = await res.clone().json();
           if (data && typeof data.authenticated === "boolean") {
             try { localStorage.setItem(SEEN_SERVER_KEY, window.location.origin); } catch {}
             resolvedMode = "server";
+            window.LIFEOS_SERVER_OFFLINE = false;
+            requestPersistentStorage();
+            if (data.authenticated && data.user) {
+              currentServerUser = data.user;
+              await dbSet(SRV_SESSION_KEY, data);
+              await loadOutbox();
+              if (cachedOutboxCount > 0) {
+                setTimeout(() => flushOutbox({ silent: false }).catch(() => {}), 400);
+              }
+              prewarmServerCache(data);
+            }
+            startReconnectWatcher();
+            emitSyncState();
             return "server";
           }
         }
         // 404/405 or HTML response means static host without server.py
         resolvedMode = "local";
         requestPersistentStorage();
+        startReconnectWatcher();
+        setTimeout(() => maybeAutoSyncBridge().catch(() => {}), 1500);
         return "local";
       } catch {
         // Network error: check if this origin previously talked to a live server.py
         if (localStorage.getItem(SEEN_SERVER_KEY) === window.location.origin) {
           resolvedMode = "offline-server";
           window.LIFEOS_SERVER_OFFLINE = true;
+          const cachedSession = await dbGet(SRV_SESSION_KEY, null);
+          if (cachedSession && cachedSession.authenticated && cachedSession.user) {
+            currentServerUser = cachedSession.user;
+          }
+          await loadOutbox();
+          startReconnectWatcher();
+          emitSyncState();
           return "offline-server";
         }
         resolvedMode = "local";
         requestPersistentStorage();
+        startReconnectWatcher();
+        setTimeout(() => maybeAutoSyncBridge().catch(() => {}), 1500);
         return "local";
       }
     })();
@@ -1645,6 +2258,43 @@
     }
   }
 
+  async function handleOfflineServerApi(urlObj, method, init) {
+    const pathWithQuery = urlObj.pathname + (urlObj.search || "");
+    const basePath = urlObj.pathname;
+
+    if (method === "GET") {
+      if (basePath === "/api/auth/me") {
+        const cachedSession = await dbGet(SRV_SESSION_KEY, null);
+        if (cachedSession && cachedSession.authenticated) {
+          return jsonResponse(200, Object.assign({}, cachedSession, { offlineCached: true }));
+        }
+        throw new TypeError("Home Life OS server is unreachable");
+      }
+      const cached = await readServerCache(currentServerUser, pathWithQuery);
+      if (cached) {
+        return jsonResponse(200, cached.body);
+      }
+      return jsonResponse(503, { error: "Not cached offline yet — connect to your home server once to cache this page.", offline: true });
+    }
+
+    if (basePath === "/api/auth/logout") {
+      await clearUserServerCache(currentServerUser);
+      return jsonResponse(200, { ok: true, offline: true });
+    }
+    if (basePath === "/api/auth/login" || basePath === "/api/auth/pin") {
+      return jsonResponse(503, { error: "Home Life OS server is offline right now.", offline: true });
+    }
+
+    // Queue write into outbox and return optimistic OK
+    await enqueueOutbox(pathWithQuery, method, init);
+    return jsonResponse(200, {
+      ok: true,
+      offlineQueued: true,
+      updatedAt: nowIso(),
+      queuedAt: nowIso()
+    });
+  }
+
   window.fetch = async function lifeosFetch(input, init) {
     const urlObj = extractUrl(input);
     const isApi = urlObj && urlObj.origin === window.location.origin && urlObj.pathname.startsWith("/api/");
@@ -1652,13 +2302,55 @@
       return realFetch(input, init);
     }
     const mode = await detectMode();
-    if (mode === "server") {
-      return realFetch(input, init);
-    }
-    if (mode === "offline-server") {
-      throw new TypeError("Home Life OS server is unreachable");
-    }
     const method = ((init && init.method) || (typeof input === "object" && input && input.method) || "GET").toUpperCase();
+    const pathWithQuery = urlObj.pathname + (urlObj.search || "");
+    const basePath = urlObj.pathname;
+
+    if (mode === "server") {
+      if (basePath === "/api/auth/logout" && method === "POST") {
+        await clearUserServerCache(currentServerUser);
+        try { return await fetchWithTimeout(input, init, 1500); } catch { return jsonResponse(200, { ok: true }); }
+      }
+      const isSlowEndpoint = basePath === "/api/member/steam" || basePath === "/api/backup" || basePath === "/api/sync/bundle" || basePath === "/api/health-import";
+      try {
+        const res = isSlowEndpoint ? await realFetch(input, init) : await fetchWithTimeout(input, init, 1500);
+        const ct = (res.headers.get("content-type") || "").toLowerCase();
+        if (method === "GET" && res.ok && ct.includes("application/json")) {
+          res.clone().json().then(async (payload) => {
+            if (basePath === "/api/auth/me") {
+              if (payload && payload.authenticated && payload.user) {
+                currentServerUser = payload.user;
+                await dbSet(SRV_SESSION_KEY, payload);
+              }
+            } else {
+              await saveServerCache(currentServerUser, pathWithQuery, payload);
+            }
+          }).catch(() => {});
+        } else if (basePath === "/api/auth/login" && method === "POST" && res.ok) {
+          res.clone().json().then(async (payload) => {
+            if (payload && payload.ok && payload.user) {
+              currentServerUser = payload.user;
+              syncNeedsAuth = false;
+              await loadOutbox();
+              if (cachedOutboxCount > 0) flushOutbox({ silent: false }).catch(() => {});
+            }
+          }).catch(() => {});
+        }
+        return res;
+      } catch (err) {
+        // Server went offline mid-session — seamlessly switch to offline-server cache/outbox!
+        resolvedMode = "offline-server";
+        window.LIFEOS_SERVER_OFFLINE = true;
+        startReconnectWatcher();
+        emitSyncState();
+        return handleOfflineServerApi(urlObj, method, init);
+      }
+    }
+
+    if (mode === "offline-server") {
+      return handleOfflineServerApi(urlObj, method, init);
+    }
+
     return handleLocalApi(urlObj, method, init);
   };
 
@@ -1794,6 +2486,112 @@
     return out;
   }
 
+  function formatShortTime(iso) {
+    if (!iso) return "never";
+    try {
+      const d = new Date(iso);
+      return d.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+    } catch {
+      return iso;
+    }
+  }
+
+  function escHtml(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    }[c]));
+  }
+
+  async function openSyncStatusModal() {
+    if (document.getElementById("lifeosSyncModalBackdrop")) return;
+    if (!document.getElementById("lifeos-session-styles") && !document.getElementById("lifeos-local-modal-styles")) {
+      const st = document.createElement("style");
+      st.id = "lifeos-local-modal-styles";
+      st.textContent = `
+        .lifeos-pin-backdrop { position:fixed; inset:0; background:rgba(0,0,0,0.55); display:flex; align-items:center; justify-content:center; z-index:9999; padding:16px; }
+        .lifeos-pin-modal { background:var(--surface,#161b22); border:1px solid var(--border,#2d3540); border-radius:12px; padding:20px; width:100%; max-width:440px; display:flex; flex-direction:column; gap:12px; color:var(--text,#e6edf3); }
+      `;
+      document.head.appendChild(st);
+    }
+
+    const outbox = await loadOutbox();
+    const mine = outbox.filter(x => !x.user || !currentServerUser || x.user === currentServerUser);
+    const st = getSyncStatus();
+
+    const backdrop = document.createElement("div");
+    backdrop.className = "lifeos-pin-backdrop";
+    backdrop.id = "lifeosSyncModalBackdrop";
+
+    const listHtml = mine.length
+      ? `<ul style="margin:0; padding-left:18px; font-size:12px; color:var(--text-muted,#8b949e); max-height:140px; overflow-y:auto;">${mine.map(item =>
+          `<li><code>${escHtml(item.method)} ${escHtml(item.path)}</code> <span style="opacity:.75;">(${escHtml(formatShortTime(item.createdAt))})</span>${item.lastError ? ` — <span style="color:var(--red,#f85149);">${escHtml(item.lastError)}</span>` : ""}</li>`
+        ).join("")}</ul>`
+      : `<div style="font-size:12.5px; color:var(--text-muted,#8b949e);">No pending offline edits. All changes are synced with your home server.</div>`;
+
+    backdrop.innerHTML = `
+      <div class="lifeos-pin-modal" style="max-width:460px;">
+        <h3 style="font-size:16px; margin:0;">Home Server Sync Status</h3>
+        <div style="font-size:12.5px; color:var(--text-muted,#8b949e); line-height:1.45;">
+          Status: <strong style="color:${st.offline ? "var(--yellow,#d29922)" : "var(--green,#3fb950)"};">${st.offline ? "Offline (using cached data)" : "Connected to home server"}</strong><br/>
+          Pending offline edits: <strong>${mine.length}</strong>${st.lastSyncOkAt ? ` · Last synced: ${escHtml(formatShortTime(st.lastSyncOkAt))}` : ""}
+        </div>
+        ${st.needsAuth ? `<div style="font-size:12.5px; color:var(--yellow,#d29922);">Your server session expired while offline. Sign in again to flush pending edits.</div>` : ""}
+        ${listHtml}
+        <div id="lifeosSyncModalMsg" style="font-size:12px; min-height:16px;"></div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end;">
+          ${mine.length ? `<button type="button" id="lifeosSyncClearBtn" style="color:var(--red,#f85149); margin-right:auto;">Discard Pending</button>` : ""}
+          ${st.needsAuth ? `<button type="button" class="primary" id="lifeosSyncLoginBtn">Sign In</button>` : ""}
+          <button type="button" class="primary" id="lifeosSyncNowBtn">${st.syncing ? "Syncing…" : "Sync Now"}</button>
+          <button type="button" id="lifeosSyncCloseBtn">Close</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(backdrop);
+
+    const msg = backdrop.querySelector("#lifeosSyncModalMsg");
+    backdrop.querySelector("#lifeosSyncCloseBtn").onclick = () => backdrop.remove();
+    backdrop.onclick = (e) => { if (e.target === backdrop) backdrop.remove(); };
+
+    const loginBtn = backdrop.querySelector("#lifeosSyncLoginBtn");
+    if (loginBtn) {
+      loginBtn.onclick = () => {
+        const next = encodeURIComponent(window.location.pathname + window.location.search);
+        window.location.href = `login.html?next=${next}`;
+      };
+    }
+
+    const clearBtn = backdrop.querySelector("#lifeosSyncClearBtn");
+    if (clearBtn) {
+      clearBtn.onclick = async () => {
+        if (!confirm("Discard pending offline edits for this profile? This cannot be undone.")) return;
+        const all = await loadOutbox();
+        const kept = all.filter(x => x.user && currentServerUser && x.user !== currentServerUser);
+        await saveOutbox(kept);
+        backdrop.remove();
+      };
+    }
+
+    backdrop.querySelector("#lifeosSyncNowBtn").onclick = async () => {
+      msg.style.color = "var(--text-muted,#8b949e)";
+      msg.textContent = "Checking home server…";
+      const out = await flushOutbox({ silent: false });
+      if (out && out.offline) {
+        msg.style.color = "var(--yellow,#d29922)";
+        msg.textContent = "Home server is still unreachable. Will auto-sync when it comes back online.";
+      } else if (out && out.needsAuth) {
+        msg.style.color = "var(--yellow,#d29922)";
+        msg.textContent = "Server is back! Please sign in to flush your pending edits.";
+      } else if (out && out.ok) {
+        msg.style.color = "var(--green,#3fb950)";
+        msg.textContent = out.flushed > 0 ? `Synced ${out.flushed} edit(s)! Refreshing…` : "Connected & up to date!";
+        setTimeout(() => { backdrop.remove(); if (out.flushed > 0) window.location.reload(); }, 700);
+      } else {
+        msg.style.color = "var(--red,#f85149)";
+        msg.textContent = lastSyncError || "Sync could not complete.";
+      }
+    };
+  }
+
   function openLocalDataModal() {
     if (document.getElementById("lifeosLocalDataBackdrop")) return;
     if (!document.getElementById("lifeos-session-styles") && !document.getElementById("lifeos-local-modal-styles")) {
@@ -1805,15 +2603,56 @@
       `;
       document.head.appendChild(st);
     }
+    const bridge = getBridgeConfig();
     const backdrop = document.createElement("div");
     backdrop.className = "lifeos-pin-backdrop";
     backdrop.id = "lifeosLocalDataBackdrop";
+
+    const bridgeHtml = bridge ? `
+      <div style="padding:10px 12px; border-radius:8px; background:var(--bg,#0d1117); border:1px solid var(--border,#2d3540); display:flex; flex-direction:column; gap:8px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+          <strong style="font-size:13px; color:var(--green,#3fb950);">Home Server Sync Connected</strong>
+          <button type="button" id="lifeosBridgeDisconnectBtn" style="font-size:11px; padding:2px 7px; color:var(--red,#f85149);">Disconnect</button>
+        </div>
+        <div style="font-size:12px; color:var(--text-muted,#8b949e); line-height:1.4;">
+          Server: <code>${escHtml(bridge.serverUrl)}</code><br/>
+          Profile: <strong>${escHtml(bridge.displayName || bridge.profileId)}</strong> · Last synced: ${escHtml(formatShortTime(bridge.lastSyncAt))}
+        </div>
+        <label style="display:flex; align-items:center; gap:7px; font-size:12px; color:var(--text,#e6edf3); cursor:pointer;">
+          <input type="checkbox" id="lifeosBridgeAutoChk" ${bridge.autoSync !== false ? "checked" : ""} />
+          Auto-sync automatically when home server is reachable
+        </label>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <button type="button" class="primary" id="lifeosBridgeSyncNowBtn" style="flex:1;">Sync Now (Merge)</button>
+          <button type="button" id="lifeosBridgePushBtn">Push</button>
+          <button type="button" id="lifeosBridgePullBtn">Pull</button>
+        </div>
+      </div>
+    ` : `
+      <div style="padding:10px 12px; border-radius:8px; background:var(--bg,#0d1117); border:1px solid var(--border,#2d3540); display:flex; flex-direction:column; gap:8px;">
+        <strong style="font-size:13px;">Sync with a Home Life OS Server</strong>
+        <div style="font-size:12px; color:var(--text-muted,#8b949e); line-height:1.4;">
+          Connect this phone to a home <code>server.py</code> (LAN IP or Tailscale URL) to sync your data automatically whenever the server is reachable.
+        </div>
+        <div style="display:flex; gap:6px;">
+          <input type="text" id="lifeosBridgeUrlInp" placeholder="http://192.168.1.50:8765 or https://home.ts.net" style="flex:1; font-size:12.5px;" />
+          <button type="button" id="lifeosBridgeTestBtn">Check</button>
+        </div>
+        <div id="lifeosBridgeLoginWrap" style="display:none; flex-direction:column; gap:6px;">
+          <select id="lifeosBridgeProfileSel" style="font-size:12.5px;"></select>
+          <input type="password" id="lifeosBridgePinInp" placeholder="Optional PIN (leave blank if none)" style="font-size:12.5px;" />
+          <button type="button" class="primary" id="lifeosBridgeConnectBtn">Connect &amp; Sync</button>
+        </div>
+      </div>
+    `;
+
     backdrop.innerHTML = `
       <div class="lifeos-pin-modal" style="max-width:460px; max-height:90vh; overflow-y:auto;">
         <h3 style="font-size:16px;">On-Device Local Storage</h3>
         <p style="font-size:12.5px; color:var(--text-muted, #8b949e); line-height:1.45;">
-          Your Life OS data is stored <strong>100% locally on this device</strong> in browser IndexedDB (never sent to any cloud server). Export a JSON backup periodically (to Files / iCloud Drive / local storage) so you can move phones or recover data anytime.
+          Your Life OS data is stored <strong>100% locally on this device</strong> in browser IndexedDB (never sent to any cloud server). Export a JSON backup periodically or connect to a home Life OS server below.
         </p>
+        ${bridgeHtml}
         <div style="display:flex; flex-direction:column; gap:8px;">
           <button type="button" id="lifeosLocalCopyAiBtn" style="border-color:var(--purple, #a371f7); color:var(--purple, #a371f7);">Copy AI Setup / Sync Prompt (Gemini / ChatGPT / Claude)</button>
           <button type="button" id="lifeosLocalTogglePasteBtn">Paste AI JSON Output…</button>
@@ -1838,6 +2677,97 @@
     const msg = backdrop.querySelector("#lifeosLocalModalMsg");
     backdrop.querySelector("#lifeosLocalCloseBtn").onclick = () => backdrop.remove();
     backdrop.onclick = (e) => { if (e.target === backdrop) backdrop.remove(); };
+
+    // Wire Home Server Sync Bridge controls
+    if (bridge) {
+      backdrop.querySelector("#lifeosBridgeAutoChk").onchange = (e) => {
+        const cur = getBridgeConfig();
+        if (cur) {
+          cur.autoSync = Boolean(e.target.checked);
+          saveBridgeConfig(cur);
+        }
+      };
+      backdrop.querySelector("#lifeosBridgeDisconnectBtn").onclick = () => {
+        if (!confirm("Disconnect this phone from the home server? Your local data stays on this device.")) return;
+        saveBridgeConfig(null);
+        backdrop.remove();
+        openLocalDataModal();
+      };
+      backdrop.querySelector("#lifeosBridgeSyncNowBtn").onclick = async () => {
+        msg.style.color = "var(--text-muted,#8b949e)";
+        msg.textContent = "Syncing with home server…";
+        try {
+          const out = await syncBridgeNow({ strategy: "merge" });
+          msg.style.color = "var(--green,#3fb950)";
+          msg.textContent = `Synced! Pushed ${(out.pushed && out.pushed.applied || []).length} file(s), pulled ${(out.pulled && out.pulled.count) || 0} file(s). Reloading…`;
+          setTimeout(() => window.location.reload(), 700);
+        } catch (err) {
+          msg.style.color = "var(--red,#f85149)";
+          msg.textContent = err.message || "Sync failed";
+        }
+      };
+      backdrop.querySelector("#lifeosBridgePushBtn").onclick = async () => {
+        msg.style.color = "var(--text-muted,#8b949e)";
+        msg.textContent = "Pushing local data to home server…";
+        try {
+          const out = await pushLocalToServer({ strategy: "merge" });
+          msg.style.color = "var(--green,#3fb950)";
+          msg.textContent = `Pushed ${(out.applied || []).length} file(s) to home server.`;
+        } catch (err) {
+          msg.style.color = "var(--red,#f85149)";
+          msg.textContent = err.message || "Push failed";
+        }
+      };
+      backdrop.querySelector("#lifeosBridgePullBtn").onclick = async () => {
+        msg.style.color = "var(--text-muted,#8b949e)";
+        msg.textContent = "Pulling data from home server…";
+        try {
+          const out = await pullServerToLocal();
+          msg.style.color = "var(--green,#3fb950)";
+          msg.textContent = `Pulled ${out.count} file(s) from home server! Reloading…`;
+          setTimeout(() => window.location.reload(), 700);
+        } catch (err) {
+          msg.style.color = "var(--red,#f85149)";
+          msg.textContent = err.message || "Pull failed";
+        }
+      };
+    } else {
+      const urlInp = backdrop.querySelector("#lifeosBridgeUrlInp");
+      const loginWrap = backdrop.querySelector("#lifeosBridgeLoginWrap");
+      const profSel = backdrop.querySelector("#lifeosBridgeProfileSel");
+      const pinInp = backdrop.querySelector("#lifeosBridgePinInp");
+      backdrop.querySelector("#lifeosBridgeTestBtn").onclick = async () => {
+        msg.style.color = "var(--text-muted,#8b949e)";
+        msg.textContent = "Checking server…";
+        try {
+          const info = await testServerBridge(urlInp.value);
+          urlInp.value = info.serverUrl;
+          profSel.innerHTML = info.profiles.map(p =>
+            `<option value="${escHtml(p.id)}">${escHtml(p.displayName || p.id)}${p.hasPin ? " (PIN)" : ""}</option>`
+          ).join("");
+          loginWrap.style.display = "flex";
+          msg.style.color = "var(--green,#3fb950)";
+          msg.textContent = `Found "${info.householdName}"! Choose your profile and tap Connect & Sync.`;
+        } catch (err) {
+          msg.style.color = "var(--red,#f85149)";
+          msg.textContent = err.message || "Could not reach server. Make sure you're on home Wi-Fi or Tailscale.";
+        }
+      };
+      backdrop.querySelector("#lifeosBridgeConnectBtn").onclick = async () => {
+        msg.style.color = "var(--text-muted,#8b949e)";
+        msg.textContent = "Connecting and syncing…";
+        try {
+          await connectServerBridge(urlInp.value, profSel.value, pinInp.value);
+          const out = await syncBridgeNow({ strategy: "merge" });
+          msg.style.color = "var(--green,#3fb950)";
+          msg.textContent = `Connected & synced (${(out.pulled && out.pulled.count) || 0} files)! Reloading…`;
+          setTimeout(() => window.location.reload(), 700);
+        } catch (err) {
+          msg.style.color = "var(--red,#f85149)";
+          msg.textContent = err.message || "Connection failed";
+        }
+      };
+    }
     backdrop.querySelector("#lifeosLocalCopyAiBtn").onclick = async () => {
       try {
         const { ok } = await copyAiSetupPrompt();
@@ -1899,6 +2829,15 @@
     detectMode,
     isLocalMode: async () => (await detectMode()) === "local",
     modeSync: () => resolvedMode,
+    getSyncStatus,
+    flushOutbox,
+    openSyncStatusModal,
+    getBridgeConfig,
+    testServerBridge,
+    connectServerBridge,
+    pushLocalToServer,
+    pullServerToLocal,
+    syncBridgeNow,
     downloadBackup: downloadLocalBackup,
     importBackupFile: importLocalBackupFile,
     buildAiSetupPrompt,
