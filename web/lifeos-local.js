@@ -688,6 +688,152 @@
       return jsonResponse(200, { ok: true, count: entries.length });
     }
 
+    if (path === "/api/local/import-ai" && method === "POST") {
+      const body = await readJsonBody(init);
+      if (!body || typeof body !== "object") {
+        return jsonResponse(400, { error: "Expected a JSON object from your AI chat" });
+      }
+      // Accept full backup JSON directly if pasted
+      if (body.format === "lifeos-local-backup-v1" && body.files && typeof body.files === "object") {
+        await dbClearAll();
+        const entries = Object.entries(body.files);
+        for (const [k, v] of entries) {
+          if (typeof k === "string" && k.length < 160 && !k.includes("..")) {
+            await dbSet(k, v);
+          }
+        }
+        const restoredHh = await loadHousehold();
+        const primary = restoredHh && restoredHh.members && restoredHh.members[0];
+        if (primary) localStorage.setItem(SESSION_KEY, primary.id);
+        return jsonResponse(200, { ok: true, user: primary ? primary.id : null, home: primary ? (primary.dashboard || "/index.html") : "/index.html" });
+      }
+
+      // Compact AI setup payload (lifeos-local-setup-v1)
+      const mode = (body.mode === "household" || String(body.partnerName || "").trim()) ? "household" : "solo";
+      const newHh = defaultHouseholdFromSetup({
+        mode,
+        primaryName: body.primaryName || (hh && hh.members && hh.members[0] && hh.members[0].displayName) || "Me",
+        partnerName: body.partnerName || "",
+        childName: body.childName || "",
+        householdName: body.householdName || ""
+      });
+      await dbSet("system/household.json", newHh);
+      const authCfg = await loadAuthConfig(newHh);
+      await dbSet("system/auth_config.json", authCfg);
+
+      const primary = newHh.members[0];
+      const stKey = `${primary.dataDir || primary.id}/state.json`;
+      const existingSt = await dbGet(stKey, defaultMemberState(""));
+      const rawGoals = Array.isArray(body.personalGoals) ? body.personalGoals : [];
+      const goals = rawGoals.map(g => {
+        if (typeof g === "string") {
+          return { id: "g-" + randHex(3), title: g.trim(), lane: "Focus", tier: "Tier 1", status: "In Progress", notes: "", tasks: [] };
+        }
+        const tasks = Array.isArray(g.tasks)
+          ? g.tasks.map(t => typeof t === "string"
+              ? { id: "t-" + randHex(3), text: t.trim(), done: false }
+              : { id: t.id || ("t-" + randHex(3)), text: String(t.text || "").trim(), done: Boolean(t.done) })
+            .filter(t => t.text)
+          : [];
+        return {
+          id: g.id || ("g-" + randHex(3)),
+          title: String(g.title || "Goal").trim(),
+          lane: String(g.lane || "Focus").trim(),
+          tier: String(g.tier || "Tier 1").trim(),
+          status: String(g.status || "In Progress").trim(),
+          notes: String(g.notes || "").trim(),
+          tasks
+        };
+      }).filter(g => g.title);
+
+      const rawHabits = Array.isArray(body.weeklyHabits) ? body.weeklyHabits : [];
+      const weeklyHabits = rawHabits.map(h => typeof h === "string"
+        ? { id: "h-" + randHex(3), label: h.trim(), target: 3, done: 0 }
+        : { id: h.id || ("h-" + randHex(3)), label: String(h.label || h.name || "").trim(), target: Number(h.target || 3), done: Number(h.done || 0) }
+      ).filter(h => h.label);
+
+      const rawUpcoming = Array.isArray(body.upcomingTasks) ? body.upcomingTasks : [];
+      const upcomingTasks = rawUpcoming.map(u => typeof u === "string"
+        ? { id: "u-" + randHex(3), text: u.trim(), due: "", category: "Focus", done: false }
+        : { id: u.id || ("u-" + randHex(3)), text: String(u.text || "").trim(), due: String(u.due || "").trim(), category: String(u.category || "Focus").trim(), done: Boolean(u.done) }
+      ).filter(u => u.text);
+
+      await dbSet(stKey, {
+        ...existingSt,
+        version: 2,
+        updatedAt: nowIso(),
+        goals: goals.length ? goals : (existingSt.goals || []),
+        weeklyHabits: weeklyHabits.length ? weeklyHabits : (existingSt.weeklyHabits || []),
+        upcomingTasks: upcomingTasks.length ? upcomingTasks : (existingSt.upcomingTasks || [])
+      });
+
+      for (let i = 1; i < newHh.members.length; i++) {
+        const m = newHh.members[i];
+        const mk = `${m.dataDir || m.id}/state.json`;
+        if (!(await dbHas(mk))) await dbSet(mk, defaultMemberState(""));
+      }
+
+      const rawPrios = Array.isArray(body.priorities) ? body.priorities : [];
+      const prioGoals = rawPrios.map((p, idx) => {
+        if (typeof p === "string") {
+          return { id: "pg-" + randHex(3), title: p.trim(), bucket: idx < 3 ? "active" : "parked", owner: primary.displayName, why: "", nextAction: "", updatedAt: nowIso() };
+        }
+        return {
+          id: p.id || ("pg-" + randHex(3)),
+          title: String(p.title || "").trim(),
+          bucket: ["active", "maintenance", "parked", "archived"].includes(p.bucket) ? p.bucket : (idx < 3 ? "active" : "parked"),
+          owner: String(p.owner || primary.displayName).trim(),
+          why: String(p.why || "").trim(),
+          nextAction: String(p.nextAction || "").trim(),
+          updatedAt: nowIso()
+        };
+      }).filter(p => p.title);
+
+      const existingPrios = await dbGet("shared/priorities.json", { version: 1, maxActive: 3, currentContext: "", goals: [] });
+      await dbSet("shared/priorities.json", {
+        version: 1,
+        updatedAt: nowIso(),
+        maxActive: Number(body.maxActive || existingPrios.maxActive || 3),
+        currentContext: String(body.currentContext || body.contextNote || existingPrios.currentContext || "").trim(),
+        goals: prioGoals.length ? prioGoals : (existingPrios.goals || [])
+      });
+
+      if (Array.isArray(body.groceries) && body.groceries.length) {
+        const meals = await dbGet("shared/meals.json", { version: 1, days: [], recipes: [], groceryList: [] });
+        const added = body.groceries.map(g => typeof g === "string"
+          ? { id: "gr-" + randHex(3), item: g.trim(), store: "Grocery", checked: false }
+          : { id: g.id || ("gr-" + randHex(3)), item: String(g.item || g.name || "").trim(), store: String(g.store || "Grocery").trim(), checked: Boolean(g.checked) }
+        ).filter(g => g.item);
+        meals.groceryList = [...added, ...(meals.groceryList || [])];
+        meals.updatedAt = nowIso();
+        await dbSet("shared/meals.json", meals);
+      }
+
+      if (!(await dbHas("shared/finances.json"))) {
+        await dbSet("shared/finances.json", defaultFinances());
+      }
+      if (newHh.dependents.length && !(await dbHas("shared/child.json"))) {
+        await dbSet("shared/child.json", {
+          version: 1,
+          childName: newHh.dependents[0].displayName,
+          dailyRhythm: [],
+          monthlyExpectations: [],
+          games: [],
+          wordAndMilestoneLog: [],
+          growthLog: [],
+          caregiverNotes: []
+        });
+      }
+
+      localStorage.setItem(SESSION_KEY, primary.id);
+      return jsonResponse(200, {
+        ok: true,
+        user: primary.id,
+        displayName: primary.displayName,
+        home: primary.dashboard || "/index.html"
+      });
+    }
+
     if (path === "/api/local/reset" && method === "POST") {
       await dbClearAll();
       return jsonResponse(200, { ok: true });
@@ -1546,6 +1692,108 @@
     return out;
   }
 
+  function extractJsonFromText(rawText) {
+    const text = String(rawText || "").trim();
+    if (!text) throw new Error("Paste the JSON output from your AI chat first.");
+    const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
+    const candidate = fenced ? fenced[1].trim() : text;
+    try {
+      return JSON.parse(candidate);
+    } catch {
+      const first = candidate.indexOf("{");
+      const last = candidate.lastIndexOf("}");
+      if (first >= 0 && last > first) {
+        return JSON.parse(candidate.slice(first, last + 1));
+      }
+      throw new Error("Could not find valid JSON in pasted text. Ask your AI for a single ```json code block.");
+    }
+  }
+
+  async function copyTextToClipboard(text) {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch {}
+    }
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    let ok = false;
+    try { ok = document.execCommand("copy"); } catch {}
+    ta.remove();
+    return ok;
+  }
+
+  async function buildAiSetupPrompt() {
+    const hh = await loadHousehold();
+    const prios = await dbGet("shared/priorities.json", null);
+    let currentSummary = "";
+    if (hh && hh.members && hh.members.length) {
+      const m = hh.members[0];
+      const st = await dbGet(`${m.dataDir || m.id}/state.json`, { goals: [] });
+      const activeP = (prios && prios.goals ? prios.goals : []).filter(g => g.bucket === "active").map(g => g.title);
+      const pGoals = (st.goals || []).map(g => `${g.title} [${g.status || "In Progress"}]`);
+      currentSummary = `\nCurrent local setup (update or refine this):\n- Space: ${hh.householdName || "Life OS"} (${hh.members.map(x => x.displayName).join(", ")})\n- Active priorities: ${activeP.length ? activeP.join("; ") : "none yet"}\n- Personal goals: ${pGoals.length ? pGoals.join("; ") : "none yet"}\n`;
+    }
+
+    return [
+      "You are helping me set up my 100% local Life OS app on my phone.",
+      "Core rule: BE REALISTIC with my actual energy, sleep, caregiving load, work hours, and budget—never idealized fantasy schedules. Cap active priorities at 1–3 and park the rest.",
+      currentSummary,
+      "Please interview me in 2 short rounds (2–4 concise questions per round):",
+      "Round 1: Ask whether this is Solo or Couple/Household, names (and optional child/dependent), and my real weekly constraints/energy right now.",
+      "Round 2: Help me narrow down 1–3 realistic 30-day priorities, 1–3 small weekly habits, and any quick starter tasks or groceries.",
+      "",
+      "After I confirm, output ONLY ONE fenced ```json code block matching this exact schema so I can paste it straight into my Life OS app:",
+      "```json",
+      JSON.stringify({
+        format: "lifeos-local-setup-v1",
+        mode: "solo",
+        householdName: "My Life OS",
+        primaryName: "Your Name",
+        partnerName: "",
+        childName: "",
+        currentContext: "1-2 sentences on real energy and weekly bandwidth",
+        priorities: [
+          { title: "Top realistic 30-day priority", bucket: "active", why: "Why it matters now", nextAction: "One concrete 15-min next step" }
+        ],
+        personalGoals: [
+          { title: "Personal goal", lane: "Focus", status: "In Progress", notes: "Realistic scope", tasks: ["First small step"] }
+        ],
+        weeklyHabits: [
+          { label: "Walk 20 min", target: 4 }
+        ],
+        groceries: [
+          { item: "Example grocery item", store: "Grocery" }
+        ]
+      }, null, 2),
+      "```"
+    ].join("\n");
+  }
+
+  async function copyAiSetupPrompt() {
+    const prompt = await buildAiSetupPrompt();
+    const ok = await copyTextToClipboard(prompt);
+    return { ok, prompt };
+  }
+
+  async function importAiText(rawText) {
+    const parsed = extractJsonFromText(rawText);
+    const res = await fetch("/api/local/import-ai", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(parsed)
+    });
+    const out = await res.json();
+    if (!res.ok) throw new Error(out.error || "Could not apply AI setup JSON");
+    return out;
+  }
+
   function openLocalDataModal() {
     if (document.getElementById("lifeosLocalDataBackdrop")) return;
     if (!document.getElementById("lifeos-session-styles") && !document.getElementById("lifeos-local-modal-styles")) {
@@ -1561,15 +1809,21 @@
     backdrop.className = "lifeos-pin-backdrop";
     backdrop.id = "lifeosLocalDataBackdrop";
     backdrop.innerHTML = `
-      <div class="lifeos-pin-modal" style="max-width:440px;">
+      <div class="lifeos-pin-modal" style="max-width:460px; max-height:90vh; overflow-y:auto;">
         <h3 style="font-size:16px;">On-Device Local Storage</h3>
         <p style="font-size:12.5px; color:var(--text-muted, #8b949e); line-height:1.45;">
           Your Life OS data is stored <strong>100% locally on this device</strong> in browser IndexedDB (never sent to any cloud server). Export a JSON backup periodically (to Files / iCloud Drive / local storage) so you can move phones or recover data anytime.
         </p>
         <div style="display:flex; flex-direction:column; gap:8px;">
+          <button type="button" id="lifeosLocalCopyAiBtn" style="border-color:var(--purple, #a371f7); color:var(--purple, #a371f7);">Copy AI Setup / Sync Prompt (Gemini / ChatGPT / Claude)</button>
+          <button type="button" id="lifeosLocalTogglePasteBtn">Paste AI JSON Output…</button>
+          <div id="lifeosLocalPasteWrap" style="display:none; flex-direction:column; gap:8px; padding:10px; border-radius:8px; background:var(--bg, #0d1117); border:1px solid var(--border, #2d3540);">
+            <textarea id="lifeosLocalPasteInp" rows="5" placeholder="Paste the JSON block from Gemini, ChatGPT, or Claude here..." style="width:100%; font-family:monospace; font-size:12.5px; resize:vertical;"></textarea>
+            <button type="button" class="primary" id="lifeosLocalApplyPasteBtn">Apply Pasted AI JSON</button>
+          </div>
           <button type="button" class="primary" id="lifeosLocalExportBtn">Download JSON Backup</button>
           <label style="display:flex; align-items:center; justify-content:center; padding:8px 12px; border-radius:7px; border:1px solid var(--border, #2d3540); background:var(--surface-2, #1f2630); cursor:pointer; font-size:13px; font-weight:600;">
-            Import JSON Backup
+            Import JSON Backup File
             <input type="file" id="lifeosLocalImportInp" accept="application/json,.json" style="display:none;" />
           </label>
           <button type="button" id="lifeosLocalResetBtn" style="color:var(--red, #f85149);">Reset Local Device Data</button>
@@ -1584,6 +1838,33 @@
     const msg = backdrop.querySelector("#lifeosLocalModalMsg");
     backdrop.querySelector("#lifeosLocalCloseBtn").onclick = () => backdrop.remove();
     backdrop.onclick = (e) => { if (e.target === backdrop) backdrop.remove(); };
+    backdrop.querySelector("#lifeosLocalCopyAiBtn").onclick = async () => {
+      try {
+        const { ok } = await copyAiSetupPrompt();
+        msg.style.color = "var(--green, #3fb950)";
+        msg.textContent = ok ? "Copied! Paste into Gemini, ChatGPT, or Claude, then paste the JSON back here." : "Prompt ready—clipboard blocked by browser.";
+      } catch (e) {
+        msg.style.color = "var(--red, #f85149)";
+        msg.textContent = "Copy failed: " + e.message;
+      }
+    };
+    backdrop.querySelector("#lifeosLocalTogglePasteBtn").onclick = () => {
+      const w = backdrop.querySelector("#lifeosLocalPasteWrap");
+      const show = w.style.display === "none";
+      w.style.display = show ? "flex" : "none";
+      if (show) backdrop.querySelector("#lifeosLocalPasteInp").focus();
+    };
+    backdrop.querySelector("#lifeosLocalApplyPasteBtn").onclick = async () => {
+      try {
+        await importAiText(backdrop.querySelector("#lifeosLocalPasteInp").value);
+        msg.style.color = "var(--green, #3fb950)";
+        msg.textContent = "Applied AI JSON! Reloading...";
+        setTimeout(() => window.location.reload(), 600);
+      } catch (err) {
+        msg.style.color = "var(--red, #f85149)";
+        msg.textContent = err.message || "Could not parse pasted JSON";
+      }
+    };
     backdrop.querySelector("#lifeosLocalExportBtn").onclick = async () => {
       try {
         await downloadLocalBackup();
@@ -1620,6 +1901,9 @@
     modeSync: () => resolvedMode,
     downloadBackup: downloadLocalBackup,
     importBackupFile: importLocalBackupFile,
+    buildAiSetupPrompt,
+    copyAiSetupPrompt,
+    importAiText,
     openBackupModal: openLocalDataModal
   };
 })();
