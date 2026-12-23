@@ -20,7 +20,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from http.cookies import SimpleCookie
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -54,6 +54,11 @@ CONFLICTS_FILE = DATA_DIR / "shared" / "conflicts.json"
 PRIORITIES_FILE = DATA_DIR / "shared" / "priorities.json"
 INTERSTITIAL_FILE = DATA_DIR / "shared" / "interstitial.json"
 FINANCES_FILE = DATA_DIR / "shared" / "finances.json"
+HOUSE_FILE = DATA_DIR / "shared" / "house.json"
+MAINTENANCE_FILE = DATA_DIR / "shared" / "maintenance.json"
+CONTACTS_FILE = DATA_DIR / "shared" / "contacts.json"
+MEDIA_FILE = DATA_DIR / "shared" / "media.json"
+DIARY_FILE = DATA_DIR / "shared" / "diary.json"
 CUSTOM_PAGES_DIR = DATA_DIR / "shared" / "custom_pages"
 ACTIVITY_FILE = DATA_DIR / "shared" / "activity.json"
 SHARED_HISTORY_FILE = DATA_DIR / "shared" / "history.json"
@@ -67,18 +72,26 @@ LAST_WEBHOOK_FILE = DATA_DIR / "system" / "last_webhook_payload.json"
 
 SESSION_COOKIE_NAME = "lifeos_session"
 SESSION_MAX_AGE = 60 * 60 * 24 * 365  # 1 year per browser profile / device
+ADMIN_COOKIE_NAME = "lifeos_admin"
+ADMIN_SESSION_MAX_AGE = 60 * 60  # 1 hour per unlocked admin session
 
 SHARED_PAGES = {
     "/family.html",
     "/priorities.html",
     "/child.html",
     "/meals.html",
+    "/house.html",
+    "/maintenance.html",
+    "/contacts.html",
+    "/media.html",
+    "/diary.html",
     "/sync.html",
     "/conflicts.html",
     "/finances.html",
     "/health.html",
     "/history.html",
     "/goal-page.html",
+    "/admin.html",
 }
 PUBLIC_STATIC = {
     "/login.html",
@@ -552,7 +565,6 @@ def _default_household() -> dict:
                 "nav": [
                     {"href": "index.html", "label": "Dashboard"},
                     {"href": "stats.html", "label": "Stats"},
-                    {"href": "housing.html", "label": "Housing"},
                     {"href": "care-log.html", "label": "Care Log"},
                 ],
                 "health": {"enabled": True, "syncWeightToState": True, "trackCycle": False},
@@ -577,12 +589,15 @@ def _default_household() -> dict:
             "modules": [
                 {"id": "family", "label": "Family Today", "href": "/family.html", "enabled": True, "status": "active"},
                 {"id": "priorities", "label": "Priority Goals", "href": "/priorities.html", "enabled": True, "status": "active"},
-                {"id": "child", "label": "Child Schedule", "href": "/child.html", "enabled": True, "status": "active"},
+                {"id": "child", "label": "Child", "href": "/child.html", "enabled": True, "status": "active"},
                 {"id": "meals", "label": "Weekly Meals", "href": "/meals.html", "enabled": True, "status": "active"},
+                {"id": "house", "label": "House", "href": "/house.html", "enabled": True, "status": "active"},
+                {"id": "contacts", "label": "Contacts", "href": "/contacts.html", "enabled": True, "status": "active"},
+                {"id": "media", "label": "Media & Books", "href": "/media.html", "enabled": True, "status": "active"},
+                {"id": "diary", "label": "Diary", "href": "/diary.html", "enabled": True, "status": "active"},
                 {"id": "sync", "label": "Weekly Sync", "href": "/sync.html", "enabled": True, "status": "active"},
                 {"id": "conflicts", "label": "Conflicts", "href": "/conflicts.html", "enabled": True, "status": "active"},
                 {"id": "finances", "label": "Financial Health", "href": "/finances.html", "enabled": True, "status": "active"},
-                {"id": "history", "label": "History & Audit", "href": "/history.html", "enabled": True, "status": "active"},
                 {"id": "health", "label": "Shared Health", "href": "/health.html", "enabled": True, "status": "active"},
             ],
         },
@@ -720,6 +735,15 @@ def build_public_household(hh: dict, current_user: str | None = None) -> dict:
     user_nav_order = nav_order_map.get(current_user) if current_user else None
     if not isinstance(user_nav_order, list):
         user_nav_order = []
+    nav_labels_map = ui.get("navLabelsByProfile") if isinstance(ui.get("navLabelsByProfile"), dict) else {}
+    raw_user_nav_labels = nav_labels_map.get(current_user) if current_user else None
+    user_nav_labels = {}
+    if isinstance(raw_user_nav_labels, dict):
+        for k, v in raw_user_nav_labels.items():
+            ks = str(k or "").strip()
+            vs = str(v or "").strip()
+            if ks and vs:
+                user_nav_labels[ks] = vs
     return {
         "version": hh.get("version", 1),
         "householdName": hh.get("householdName", "Family Life OS"),
@@ -730,6 +754,7 @@ def build_public_household(hh: dict, current_user: str | None = None) -> dict:
         "ui": {
             "maxNavCategories": ui.get("maxNavCategories", 6),
             "navOrder": [str(x) for x in user_nav_order if isinstance(x, str) and x.strip()],
+            "navLabels": user_nav_labels,
         },
     }
 
@@ -786,7 +811,7 @@ def load_auth_config(hh: dict | None = None) -> dict:
         }
 
     if not AUTH_CONFIG_FILE.exists():
-        cfg = {"version": 1, "secret": secrets.token_hex(32), "profiles": desired}
+        cfg = {"version": 1, "secret": secrets.token_hex(32), "admin": {"pin": ""}, "profiles": desired}
         atomic_write_json(AUTH_CONFIG_FILE, cfg)
         return cfg
 
@@ -794,6 +819,12 @@ def load_auth_config(hh: dict | None = None) -> dict:
     changed = False
     if not cfg.get("secret"):
         cfg["secret"] = secrets.token_hex(32)
+        changed = True
+    if not isinstance(cfg.get("admin"), dict):
+        cfg["admin"] = {"pin": ""}
+        changed = True
+    elif "pin" not in cfg["admin"]:
+        cfg["admin"]["pin"] = ""
         changed = True
     profiles = cfg.setdefault("profiles", {})
     for pid, pdef in desired.items():
@@ -829,6 +860,52 @@ def verify_session(token: str, auth_cfg: dict) -> str | None:
     if hmac.compare_digest(sig, expected):
         return profile_id
     return None
+
+
+def sign_admin_session(profile_id: str, secret: str, pin: str) -> str:
+    pin_fp = hashlib.sha256(pin.encode("utf-8")).hexdigest()[:16]
+    msg = f"admin:{profile_id}:{pin_fp}"
+    sig = hmac.new(secret.encode("utf-8"), msg.encode("utf-8"), hashlib.sha256).hexdigest()
+    return f"{profile_id}.{sig}"
+
+
+def verify_admin_session(token: str, profile_id: str, auth_cfg: dict) -> bool:
+    if not token or "." not in token or not profile_id:
+        return False
+    admin_pin = str((auth_cfg.get("admin") or {}).get("pin") or "").strip()
+    if not admin_pin:
+        return True
+    tok_user, sig = token.split(".", 1)
+    if tok_user != profile_id:
+        return False
+    expected = sign_admin_session(profile_id, str(auth_cfg.get("secret") or ""), admin_pin).split(".", 1)[1]
+    return hmac.compare_digest(sig, expected)
+
+
+def default_member_state(member: dict) -> dict:
+    return {
+        "version": 2,
+        "owner": str(member.get("displayName") or member.get("id") or "Member"),
+        "updatedAt": now_iso(),
+        "theme": "dark",
+        "metrics": {
+            "weightStart": 180.0,
+            "weightCurrent": 180.0,
+            "weightGoal": 170.0,
+            "capLabel": "Annual Habit Cap",
+            "capUnit": "unit",
+            "capYear": datetime.now().year,
+            "capCount": 0,
+            "capMax": 12,
+            "capPaceDays": 30,
+            "capLastLogged": None,
+            "capTargetFinish": None,
+        },
+        "weeklyHabits": [],
+        "weeklySchedule": [],
+        "upcomingTasks": [],
+        "goals": [],
+    }
 
 
 def now_iso_ms() -> str:
@@ -917,6 +994,18 @@ def summarize_shared_change(hh: dict, area: str, old_data: dict, new_data: dict)
         elif _strip_meta(old_log) != _strip_meta(new_log):
             details.append("Updated word & milestone log")
 
+        if _strip_meta(old_data.get("profile")) != _strip_meta(new_data.get("profile")):
+            details.append("Updated child profile & quick facts")
+        old_facts = [f for f in (old_data.get("facts") or []) if isinstance(f, dict)]
+        new_facts = [f for f in (new_data.get("facts") or []) if isinstance(f, dict)]
+        if len(new_facts) > len(old_facts):
+            old_fids = {str(f.get("id") or (f.get("label"), f.get("value"))) for f in old_facts}
+            for item in new_facts:
+                fk = str(item.get("id") or (item.get("label"), item.get("value")))
+                if fk not in old_fids:
+                    details.append(f"Fact ({item.get('category', 'General')}): {_trunc(item.get('label'))} — {_trunc(item.get('value'), 40)}")
+        elif _strip_meta(old_facts) != _strip_meta(new_facts):
+            details.append("Updated child facts")
         if _strip_meta(old_data.get("monthlyExpectations")) != _strip_meta(new_data.get("monthlyExpectations")):
             details.append("Updated 30-day expectations")
         if _strip_meta(old_data.get("dailyRhythm")) != _strip_meta(new_data.get("dailyRhythm")):
@@ -925,13 +1014,23 @@ def summarize_shared_change(hh: dict, area: str, old_data: dict, new_data: dict)
             details.append("Updated play & learning games")
         if _strip_meta(old_data.get("caregiverNotes")) != _strip_meta(new_data.get("caregiverNotes")):
             details.append("Updated caregiver notes")
+        old_up = [u for u in (old_data.get("upcomingMilestones") or []) if isinstance(u, dict)]
+        new_up = [u for u in (new_data.get("upcomingMilestones") or []) if isinstance(u, dict)]
+        if len(new_up) > len(old_up):
+            old_uids = {str(u.get("id") or u.get("title")) for u in old_up}
+            for item in new_up:
+                uk = str(item.get("id") or item.get("title"))
+                if uk not in old_uids:
+                    details.append(f"Upcoming ({item.get('domain', 'Development')}): {_trunc(item.get('title'))}")
+        elif _strip_meta(old_up) != _strip_meta(new_up):
+            details.append("Updated upcoming milestones & encouragement steps")
         old_gr = [g for g in (old_data.get("growthLog") or []) if isinstance(g, dict)]
         new_gr = [g for g in (new_data.get("growthLog") or []) if isinstance(g, dict)]
+        old_gr_map = {str(g.get("id") or (g.get("date"), g.get("weightLbs"), g.get("heightIn"))): g for g in old_gr}
         if len(new_gr) > len(old_gr):
-            old_gids = {str(g.get("id") or (g.get("date"), g.get("weightLbs"), g.get("heightIn"))) for g in old_gr}
             for item in new_gr:
                 gk = str(item.get("id") or (item.get("date"), item.get("weightLbs"), item.get("heightIn")))
-                if gk not in old_gids:
+                if gk not in old_gr_map:
                     parts = []
                     if item.get("weightLbs") not in (None, ""):
                         parts.append(f"{item['weightLbs']} lbs")
@@ -939,11 +1038,24 @@ def summarize_shared_change(hh: dict, area: str, old_data: dict, new_data: dict)
                         parts.append(f"{item['heightIn']} in")
                     details.append(f"Growth check ({item.get('date', '')}): {', '.join(parts) or 'logged'}")
         elif _strip_meta(old_gr) != _strip_meta(new_gr):
-            details.append("Updated growth & health log")
+            edited_gr = []
+            for item in new_gr:
+                gk = str(item.get("id") or (item.get("date"), item.get("weightLbs"), item.get("heightIn")))
+                if gk in old_gr_map and _strip_meta(old_gr_map[gk]) != _strip_meta(item):
+                    parts = []
+                    if item.get("weightLbs") not in (None, ""):
+                        parts.append(f"{item['weightLbs']} lbs")
+                    if item.get("heightIn") not in (None, ""):
+                        parts.append(f"{item['heightIn']} in")
+                    edited_gr.append(f"Updated growth check ({item.get('date', '')}): {', '.join(parts) or 'updated'}")
+            if edited_gr:
+                details.extend(edited_gr)
+            else:
+                details.append("Updated growth & health log")
         if old_data.get("windowLabel") != new_data.get("windowLabel"):
             details.append(f"Window: {_trunc(new_data.get('windowLabel'))}")
 
-        summary = details[0] if len(details) == 1 else f"Updated {dep_name} schedule ({len(details) or 1} change{'s' if len(details) != 1 else ''})"
+        summary = details[0] if len(details) == 1 else f"Updated {dep_name} ({len(details) or 1} change{'s' if len(details) != 1 else ''})"
         return summary, details
 
     if area == "meals":
@@ -1087,6 +1199,120 @@ def summarize_shared_change(hh: dict, area: str, old_data: dict, new_data: dict)
         elif _strip_meta(old_s) != _strip_meta(new_s):
             details.append("Updated financial snapshot history")
         summary = details[0] if len(details) == 1 else f"Updated Financial Health ({len(details) or 1} changes)"
+        return summary, details
+
+    if area == "house":
+        old_b = old_data.get("basics") if isinstance(old_data.get("basics"), dict) else {}
+        new_b = new_data.get("basics") if isinstance(new_data.get("basics"), dict) else {}
+        if old_b != new_b:
+            details.append("Updated basic house facts")
+        old_s = {str(x.get("id")): x for x in (old_data.get("systems") or []) if isinstance(x, dict) and x.get("id")}
+        new_s = {str(x.get("id")): x for x in (new_data.get("systems") or []) if isinstance(x, dict) and x.get("id")}
+        for sid, item in new_s.items():
+            lbl = _trunc(item.get("label") or item.get("category") or "spec", 55)
+            if sid not in old_s:
+                details.append(f"Added house spec: {lbl}")
+            elif _strip_meta(old_s[sid]) != _strip_meta(item):
+                details.append(f"Updated house spec: {lbl}")
+        for sid, item in old_s.items():
+            if sid not in new_s:
+                details.append(f"Removed house spec: {_trunc(item.get('label') or 'spec', 55)}")
+        old_c = {str(x.get("id")): x for x in (old_data.get("contacts") or []) if isinstance(x, dict) and x.get("id")}
+        new_c = {str(x.get("id")): x for x in (new_data.get("contacts") or []) if isinstance(x, dict) and x.get("id")}
+        for cid, item in new_c.items():
+            lbl = _trunc(item.get("name") or item.get("category") or "contact", 55)
+            if cid not in old_c:
+                details.append(f"Added house contact: {lbl}")
+            elif _strip_meta(old_c[cid]) != _strip_meta(item):
+                details.append(f"Updated house contact: {lbl}")
+        for cid, item in old_c.items():
+            if cid not in new_c:
+                details.append(f"Removed house contact: {_trunc(item.get('name') or 'contact', 55)}")
+        if str(old_data.get("notes") or "") != str(new_data.get("notes") or ""):
+            details.append("Updated house notes")
+        summary = details[0] if len(details) == 1 else f"Updated House ({len(details) or 1} changes)"
+        return summary, details
+
+    if area == "contacts":
+        old_c = {str(x.get("id")): x for x in (old_data.get("contacts") or []) if isinstance(x, dict) and x.get("id")}
+        new_c = {str(x.get("id")): x for x in (new_data.get("contacts") or []) if isinstance(x, dict) and x.get("id")}
+        for cid, item in new_c.items():
+            lbl = _trunc(item.get("name") or item.get("company") or "contact", 55)
+            if cid not in old_c:
+                details.append(f"Added contact: {lbl}")
+            elif _strip_meta(old_c[cid]) != _strip_meta(item):
+                old_notes = len(old_c[cid].get("noteLog") or [])
+                new_notes = len(item.get("noteLog") or [])
+                if new_notes > old_notes:
+                    details.append(f"Added note on contact: {lbl}")
+                else:
+                    details.append(f"Updated contact: {lbl}")
+        for cid, item in old_c.items():
+            if cid not in new_c:
+                details.append(f"Removed contact: {_trunc(item.get('name') or 'contact', 55)}")
+        summary = details[0] if len(details) == 1 else f"Updated Contacts ({len(details) or 1} changes)"
+        return summary, details
+
+    if area == "media":
+        old_m = {str(x.get("id")): x for x in (old_data.get("items") or []) if isinstance(x, dict) and x.get("id")}
+        new_m = {str(x.get("id")): x for x in (new_data.get("items") or []) if isinstance(x, dict) and x.get("id")}
+        for mid, item in new_m.items():
+            lbl = _trunc(item.get("title") or "item", 55)
+            mtype = str(item.get("mediaType") or "Media")
+            if mid not in old_m:
+                details.append(f"Added {mtype}: {lbl}")
+            elif _strip_meta(old_m[mid]) != _strip_meta(item):
+                if old_m[mid].get("status") != item.get("status"):
+                    details.append(f"{lbl} → {item.get('status') or 'Updated'}")
+                elif old_m[mid].get("rating") != item.get("rating") and item.get("rating"):
+                    details.append(f"Rated {lbl}: {item.get('rating')}/5")
+                else:
+                    details.append(f"Updated {mtype}: {lbl}")
+        for mid, item in old_m.items():
+            if mid not in new_m:
+                details.append(f"Removed media: {_trunc(item.get('title') or 'item', 55)}")
+        summary = details[0] if len(details) == 1 else f"Updated Media & Books ({len(details) or 1} changes)"
+        return summary, details
+
+    if area == "maintenance":
+        old_t = {str(t.get("id")): t for t in (old_data.get("tasks") or []) if isinstance(t, dict) and t.get("id")}
+        new_t = {str(t.get("id")): t for t in (new_data.get("tasks") or []) if isinstance(t, dict) and t.get("id")}
+        for tid, item in new_t.items():
+            title = _trunc(item.get("title"), 55)
+            if tid not in old_t:
+                details.append(f"Added maintenance task: {title}")
+            else:
+                ot = old_t[tid]
+                if item.get("lastCompleted") and item.get("lastCompleted") != ot.get("lastCompleted"):
+                    details.append(f"Completed '{title}' ({item.get('lastCompleted')})")
+                elif bool(item.get("paused")) != bool(ot.get("paused")):
+                    verb = "Paused" if item.get("paused") else "Resumed"
+                    details.append(f"{verb} maintenance task: {title}")
+                elif _strip_meta(ot) != _strip_meta(item):
+                    details.append(f"Updated maintenance task: {title}")
+        for tid, item in old_t.items():
+            if tid not in new_t:
+                details.append(f"Removed maintenance task: {_trunc(item.get('title'), 55)}")
+        summary = details[0] if len(details) == 1 else f"Updated Home Maintenance ({len(details) or 1} changes)"
+        return summary, details
+
+    if area == "diary":
+        # Never quote diary titles or body text in activity/history so AI briefs cannot read diary content without consent.
+        old_e = {str(e.get("id")): e for e in (old_data.get("entries") or []) if isinstance(e, dict) and e.get("id")}
+        new_e = {str(e.get("id")): e for e in (new_data.get("entries") or []) if isinstance(e, dict) and e.get("id")}
+        for eid, item in new_e.items():
+            d = str(item.get("date") or "").strip()
+            d_label = f" ({d})" if d else ""
+            if eid not in old_e:
+                details.append(f"Added a Family Diary entry{d_label}")
+            elif _strip_meta(old_e[eid]) != _strip_meta(item):
+                details.append(f"Updated a Family Diary entry{d_label}")
+        for eid, item in old_e.items():
+            if eid not in new_e:
+                d = str(item.get("date") or "").strip()
+                d_label = f" ({d})" if d else ""
+                details.append(f"Removed a Family Diary entry{d_label}")
+        summary = details[0] if len(details) == 1 else f"Updated Family Diary ({len(details) or 1} changes)"
         return summary, details
 
     return f"Updated {area}", []
@@ -1468,10 +1694,12 @@ def build_child_audit_entries(hh: dict, actor: str, old_data: dict, new_data: di
 
     old_gr = [g for g in (old_data.get("growthLog") or []) if isinstance(g, dict)]
     new_gr = [g for g in (new_data.get("growthLog") or []) if isinstance(g, dict)]
-    old_gids = {str(g.get("id") or (g.get("date"), g.get("weightLbs"), g.get("heightIn"))) for g in old_gr}
+    old_gr_map = {str(g.get("id") or (g.get("date"), g.get("weightLbs"), g.get("heightIn"))): g for g in old_gr}
     for item in new_gr:
         gk = str(item.get("id") or (item.get("date"), item.get("weightLbs"), item.get("heightIn")))
-        if gk not in old_gids:
+        is_new = gk not in old_gr_map
+        is_edited = (not is_new) and (_strip_meta(old_gr_map[gk]) != _strip_meta(item))
+        if is_new or is_edited:
             parts = []
             if item.get("weightLbs") not in (None, ""):
                 parts.append(f"Weight: {item['weightLbs']} lbs")
@@ -1484,6 +1712,7 @@ def build_child_audit_entries(hh: dict, actor: str, old_data: dict, new_data: di
             det = [f"Date: {item.get('date') or today_local()}"]
             if item.get("notes"):
                 det.append(f"Notes: {_trunc(item.get('notes'), 110)}")
+            verb = "growth check" if is_new else "updated growth check"
             out.append({
                 "timestamp": ts,
                 "scope": "shared",
@@ -1493,7 +1722,7 @@ def build_child_audit_entries(hh: dict, actor: str, old_data: dict, new_data: di
                 "subjectTitle": f"{dep_name} — Growth & Health",
                 "actor": actor,
                 "source": "web",
-                "summary": f"{dep_name} growth check: {', '.join(parts) or 'Logged'}",
+                "summary": f"{dep_name} {verb}: {', '.join(parts) or ('Logged' if is_new else 'Updated')}",
                 "details": det,
             })
 
@@ -1656,6 +1885,150 @@ def default_finances_data() -> dict:
     }
 
 
+def _add_calendar_interval(base: date, value: int, unit: str) -> date:
+    val = max(1, int(value or 1))
+    u = str(unit or "weeks").lower()
+    if u == "days":
+        return base + timedelta(days=val)
+    if u == "weeks":
+        return base + timedelta(weeks=val)
+    if u == "months":
+        total_m = (base.year * 12 + (base.month - 1)) + val
+        y, m0 = divmod(total_m, 12)
+        m = m0 + 1
+        # Clamp day to valid days in target month
+        import calendar
+        last_day = calendar.monthrange(y, m)[1]
+        return date(y, m, min(base.day, last_day))
+    if u == "years":
+        y = base.year + val
+        import calendar
+        last_day = calendar.monthrange(y, base.month)[1]
+        return date(y, base.month, min(base.day, last_day))
+    return base + timedelta(weeks=val)
+
+
+_WEEKDAY_MAP = {
+    "monday": 0,
+    "tuesday": 1,
+    "wednesday": 2,
+    "thursday": 3,
+    "friday": 4,
+    "saturday": 5,
+    "sunday": 6,
+}
+
+
+def _snap_to_weekday(target: date, preferred_day: str | None, min_after: date | None = None) -> date:
+    if not preferred_day:
+        return target
+    wd = _WEEKDAY_MAP.get(str(preferred_day).strip().lower())
+    if wd is None:
+        return target
+    # Nearest occurrence of wd in [-3, +3] days
+    diff = (wd - target.weekday() + 7) % 7
+    if diff > 3:
+        diff -= 7
+    snapped = target + timedelta(days=diff)
+    if min_after is not None and snapped <= min_after:
+        snapped += timedelta(days=7)
+    return snapped
+
+
+def compute_maintenance_next_due(task: dict, from_date_str: str | None = None) -> str:
+    """Compute the next due YYYY-MM-DD date for a maintenance task."""
+    val = max(1, int(task.get("intervalValue") or 1))
+    unit = str(task.get("intervalUnit") or "weeks").lower()
+    pref_day = str(task.get("preferredDay") or "").strip()
+    mode = str(task.get("scheduleMode") or "floating").lower()
+    anchor_str = str(task.get("anchorDate") or "").strip()
+
+    base_str = from_date_str or str(task.get("lastCompleted") or "").strip() or today_local()
+    try:
+        base = date.fromisoformat(base_str[:10])
+    except Exception:
+        base = date.today()
+
+    if mode == "anchored" and anchor_str:
+        try:
+            anchor = date.fromisoformat(anchor_str[:10])
+            cand = anchor
+            # Step forward until strictly after base (safety cap 5000 steps)
+            steps = 0
+            while cand <= base and steps < 5000:
+                steps += 1
+                cand = _add_calendar_interval(anchor, val * steps, unit)
+            cand = _snap_to_weekday(cand, pref_day, min_after=base)
+            return cand.isoformat()
+        except Exception:
+            pass
+
+    cand = _add_calendar_interval(base, val, unit)
+    cand = _snap_to_weekday(cand, pref_day, min_after=base)
+    return cand.isoformat()
+
+
+def default_contacts_data() -> dict:
+    return {
+        "version": 1,
+        "updatedAt": None,
+        "contacts": [],
+    }
+
+
+def default_media_data() -> dict:
+    return {
+        "version": 1,
+        "updatedAt": None,
+        "items": [],
+    }
+
+
+def default_house_data() -> dict:
+    return {
+        "version": 1,
+        "updatedAt": None,
+        "basics": {
+            "name": "",
+            "address": "",
+            "propertyType": "",
+            "ownership": "",
+            "yearBuilt": "",
+            "sqFt": "",
+            "lotSize": "",
+            "bedrooms": "",
+            "bathrooms": "",
+            "stories": "",
+            "garage": "",
+            "moveInDate": "",
+            "hoaName": "",
+            "parcelNumber": "",
+            "trashDay": "",
+            "recyclingDay": "",
+        },
+        "systems": [],
+        "contacts": [],
+        "notes": "",
+    }
+
+
+def default_maintenance_data() -> dict:
+    return {
+        "version": 1,
+        "updatedAt": None,
+        "notes": "",
+        "tasks": [],
+    }
+
+
+def default_diary_data() -> dict:
+    return {
+        "version": 1,
+        "updatedAt": None,
+        "entries": [],
+    }
+
+
 def build_sync_digest(hh: dict, days: int = 7) -> dict:
     cutoff_dt = datetime.now().astimezone() - timedelta(days=max(1, min(30, days)))
     cutoff_iso = cutoff_dt.isoformat(timespec="seconds")
@@ -1672,6 +2045,15 @@ def build_sync_digest(hh: dict, days: int = 7) -> dict:
     conflicts = load_json(CONFLICTS_FILE, {}).get("conflicts") or []
     needs_disc = [c for c in conflicts if isinstance(c, dict) and c.get("status") in ("Needs Discussion", "Experimenting")]
 
+    maint = load_json(MAINTENANCE_FILE, {})
+    today_s = today_local()
+    soon_s = (date.today() + timedelta(days=7)).isoformat()
+    maint_due = [
+        t for t in (maint.get("tasks") or [])
+        if isinstance(t, dict) and not t.get("paused") and str(t.get("nextDue") or "") and str(t.get("nextDue")) <= soon_s
+    ]
+    maint_overdue = [t for t in maint_due if str(t.get("nextDue")) < today_s]
+
     child = load_json(get_child_file(hh), {})
     child_name = str(child.get("childName") or get_dependent(hh).get("displayName") or "Child")
     recent_child_events = [e for e in recent_hist if e.get("area") == "child"]
@@ -1687,6 +2069,9 @@ def build_sync_digest(hh: dict, days: int = 7) -> dict:
         suggested.append(f"Review open experiment/topic: {_trunc(needs_disc[0].get('title'), 60)}")
     elif recent_child_events:
         suggested.append(f"Review {child_name} updates ({len(recent_child_events)} logged this week) & adjust next 30-day rhythm if needed")
+    if maint_due:
+        sample_m = ", ".join(_trunc(t.get("title"), 28) for t in maint_due[:3])
+        suggested.append(f"Home maintenance due soon ({len(maint_due)}): {sample_m}")
 
     return {
         "generatedAt": now_iso(),
@@ -1699,6 +2084,8 @@ def build_sync_digest(hh: dict, days: int = 7) -> dict:
             "activePriorities": len(active_prios),
             "maxActive": int(prios.get("maxActive") or 3),
             "conflictsNeedsDiscussion": len(needs_disc),
+            "maintenanceDueSoon": len(maint_due),
+            "maintenanceOverdue": len(maint_overdue),
         },
         "activePriorities": [{"title": g.get("title"), "nextAction": g.get("nextAction", "")} for g in active_prios],
         "recentHighlights": [
@@ -1728,18 +2115,40 @@ def run_global_search(hh: dict, user: str, member: dict | None, query: str, limi
     # Shared: Child
     child = load_json(get_child_file(hh), {})
     dep_name = str(child.get("childName") or get_dependent(hh).get("displayName") or "Child")
-    for m in (child.get("wordAndMilestoneLog") or []):
-        if isinstance(m, dict):
-            maybe_add(f"{dep_name} ({m.get('type', 'Log')})", f"{m.get('date', '')}: {m.get('entry', '')}", "child.html", dep_name)
-    for e in (child.get("monthlyExpectations") or []):
-        if isinstance(e, dict):
-            maybe_add(f"{dep_name} — {e.get('area', '')}", e.get("expectation", ""), "child.html", dep_name)
-    for g in (child.get("games") or []):
-        if isinstance(g, dict):
-            maybe_add(f"Game: {g.get('name', '')}", g.get("goal", ""), "child.html", dep_name)
+    c_prof = child.get("profile") if isinstance(child.get("profile"), dict) else {}
+    for pk, plbl in (
+        ("birthDate", "Birthdate"),
+        ("nickname", "Nickname"),
+        ("bloodType", "Blood Type"),
+        ("allergies", "Allergies"),
+        ("pediatrician", "Pediatrician"),
+        ("clothingSize", "Clothing Size"),
+        ("shoeSize", "Shoe Size"),
+        ("diaperSize", "Diaper Size"),
+        ("emergencyContact", "Emergency Contact"),
+        ("notes", "Profile Notes"),
+    ):
+        if c_prof.get(pk):
+            maybe_add(f"{dep_name} — {plbl}", str(c_prof[pk]), "child.html", dep_name)
+    for cf in (child.get("facts") or []):
+        if isinstance(cf, dict):
+            maybe_add(f"{dep_name} Fact: {cf.get('label', '')}", f"[{cf.get('category', 'General')}] {cf.get('value', '')}", "child.html", dep_name)
     for gr in (child.get("growthLog") or []):
         if isinstance(gr, dict):
-            maybe_add(f"{dep_name} Growth ({gr.get('date', '')})", f"Weight {gr.get('weightLbs', '—')} lbs · Height {gr.get('heightIn', '—')} in · {gr.get('notes', '')}", "child.html", dep_name)
+            maybe_add(f"{dep_name} Growth ({gr.get('date', '')})", f"Weight {gr.get('weightLbs', '—')} lbs · Length/Height {gr.get('heightIn', '—')} in · {gr.get('notes', '')}", "child.html", dep_name)
+    for m in (child.get("wordAndMilestoneLog") or []):
+        if isinstance(m, dict):
+            maybe_add(f"{dep_name} ({m.get('type', 'Log')})", f"{m.get('date', '')}: {m.get('entry', '')} {m.get('notes', '')}", "child.html?tab=milestones", dep_name)
+    for u in (child.get("upcomingMilestones") or []):
+        if isinstance(u, dict):
+            steps_txt = " · ".join(str(s) for s in (u.get("encourageSteps") or []) if s)
+            maybe_add(f"{dep_name} Upcoming: {u.get('title', '')}", f"[{u.get('domain', '')} · {u.get('targetAge', '')} · {u.get('status', '')}] {u.get('whyItMatters', '')} {steps_txt}", "child.html?tab=upcoming", dep_name)
+    for e in (child.get("monthlyExpectations") or []):
+        if isinstance(e, dict):
+            maybe_add(f"{dep_name} — {e.get('area', '')}", e.get("expectation", ""), "child.html?tab=schedule", dep_name)
+    for g in (child.get("games") or []):
+        if isinstance(g, dict):
+            maybe_add(f"Game: {g.get('name', '')}", g.get("goal", ""), "child.html?tab=schedule", dep_name)
 
     # Shared: Meals & Recipes
     meals = load_json(MEALS_FILE, {})
@@ -1772,6 +2181,109 @@ def run_global_search(hh: dict, user: str, member: dict | None, query: str, limi
     for fb in (fin.get("buckets") or []):
         if isinstance(fb, dict):
             maybe_add(f"Budget: {fb.get('name', '')}", f"{fb.get('kind', '')} · budget {fb.get('budget', 0)}", "finances.html", "Financial Health")
+
+    # Shared: House
+    house = load_json(HOUSE_FILE, {})
+    hb = house.get("basics") if isinstance(house.get("basics"), dict) else {}
+    if hb:
+        basics_summary = " · ".join(
+            str(hb.get(k) or "").strip()
+            for k in ("name", "address", "propertyType", "yearBuilt", "hoaName", "trashDay", "recyclingDay")
+            if str(hb.get(k) or "").strip()
+        )
+        if basics_summary or house.get("notes"):
+            maybe_add(
+                hb.get("name") or "House Facts",
+                f"{basics_summary} {house.get('notes') or ''}".strip(),
+                "house.html",
+                "House",
+            )
+    for hs in (house.get("systems") or []):
+        if isinstance(hs, dict):
+            maybe_add(
+                f"{hs.get('label') or 'House Spec'}",
+                f"{hs.get('category') or 'System'} · {hs.get('value') or ''} · {hs.get('notes') or ''}",
+                "house.html",
+                "House",
+            )
+    for hc in (house.get("contacts") or []):
+        if isinstance(hc, dict):
+            maybe_add(
+                f"{hc.get('name') or 'House Contact'}",
+                f"{hc.get('category') or 'Contact'} · {hc.get('phone') or ''} · {hc.get('account') or ''} · {hc.get('notes') or ''}",
+                "house.html",
+                "House",
+            )
+
+    # Shared: Contacts
+    contacts_doc = load_json(CONTACTS_FILE, {})
+    for ct in (contacts_doc.get("contacts") or []):
+        if isinstance(ct, dict):
+            tags_s = ", ".join(str(t) for t in (ct.get("tags") or []) if t)
+            log_s = " ".join(str(n.get("text") or "") for n in (ct.get("noteLog") or []) if isinstance(n, dict))
+            meta_bits = " · ".join(
+                str(x).strip()
+                for x in (
+                    ct.get("category"),
+                    ct.get("relationship"),
+                    ct.get("company"),
+                    ct.get("role"),
+                    ct.get("phone"),
+                    ct.get("email"),
+                    ct.get("address"),
+                    tags_s,
+                    ct.get("notes"),
+                    log_s,
+                )
+                if str(x or "").strip()
+            )
+            maybe_add(
+                ct.get("name") or ct.get("company") or "Contact",
+                meta_bits,
+                "contacts.html",
+                "Contacts",
+            )
+
+    # Shared: Media & Books
+    media_doc = load_json(MEDIA_FILE, {})
+    for mi in (media_doc.get("items") or []):
+        if isinstance(mi, dict):
+            rating_s = f"{mi.get('rating')}/5" if mi.get("rating") else ""
+            tags_s = ", ".join(str(t) for t in (mi.get("tags") or []) if t)
+            meta_bits = " · ".join(
+                str(x).strip()
+                for x in (
+                    mi.get("mediaType"),
+                    mi.get("status"),
+                    mi.get("creator"),
+                    mi.get("year"),
+                    mi.get("releaseDate"),
+                    rating_s,
+                    tags_s,
+                    mi.get("review"),
+                )
+                if str(x or "").strip()
+            )
+            maybe_add(
+                mi.get("title") or "Media Item",
+                meta_bits,
+                "media.html",
+                "Media & Books",
+            )
+
+    # Shared: Home Maintenance
+    maint = load_json(MAINTENANCE_FILE, {})
+    for mt in (maint.get("tasks") or []):
+        if isinstance(mt, dict):
+            cadence = f"every {mt.get('intervalValue', 1)} {mt.get('intervalUnit', 'weeks')}"
+            if mt.get("preferredDay"):
+                cadence += f" ({mt.get('preferredDay')})"
+            maybe_add(
+                mt.get("title", ""),
+                f"{mt.get('category', 'General')} · {cadence} · next {mt.get('nextDue') or 'unscheduled'} · {mt.get('notes', '')}",
+                "maintenance.html",
+                "Home Maintenance",
+            )
 
     # Shared: Custom Goal Pages
     if CUSTOM_PAGES_DIR.exists():
@@ -1993,6 +2505,13 @@ def _merge_sync_json(rel_key: str, existing: dict, incoming: dict) -> dict:
             ("pastSyncs", ("id", "date")),
         ],
         "child.json": [
+            ("facts", ("id", "label")),
+            ("growthLog", ("id", "date")),
+            ("upcomingMilestones", ("id", "title")),
+            ("wordAndMilestoneLog", ("id", "date+entry", "entry")),
+            ("monthlyExpectations", ("id", "area")),
+            ("dailyRhythm", ("id", "time+block", "block")),
+            ("games", ("id", "name")),
             ("milestones", ("id", "date+title", "title")),
             ("growth", ("id", "date")),
             ("schedule", ("id", "time+label", "label")),
@@ -2008,6 +2527,22 @@ def _merge_sync_json(rel_key: str, existing: dict, incoming: dict) -> dict:
             ("bills", ("id", "name")),
             ("goals", ("id", "title", "name")),
             ("snapshots", ("id", "month", "date")),
+        ],
+        "house.json": [
+            ("systems", ("id", "label")),
+            ("contacts", ("id", "name")),
+        ],
+        "contacts.json": [
+            ("contacts", ("id", "name")),
+        ],
+        "media.json": [
+            ("items", ("id", "title")),
+        ],
+        "maintenance.json": [
+            ("tasks", ("id", "title")),
+        ],
+        "diary.json": [
+            ("entries", ("id", "date+createdAt")),
         ],
         "history.json": [
             ("entries", ("id", "timestamp+summary", "timestamp")),
@@ -3239,6 +3774,33 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             return None
         return verify_session(morsel.value, load_auth_config(hh))
 
+    def _is_admin_unlocked(self, hh: dict, user: str) -> tuple[bool, bool]:
+        auth_cfg = load_auth_config(hh)
+        admin_pin = str((auth_cfg.get("admin") or {}).get("pin") or "").strip()
+        if not admin_pin:
+            return (False, True)
+        pin_hdr = (self.headers.get("X-LifeOS-Admin-Pin") or "").strip()
+        if pin_hdr and hmac.compare_digest(pin_hdr, admin_pin):
+            return (True, True)
+        raw_cookie = self.headers.get("Cookie")
+        if raw_cookie:
+            c = SimpleCookie()
+            try:
+                c.load(raw_cookie)
+                morsel = c.get(ADMIN_COOKIE_NAME)
+                if morsel and verify_admin_session(morsel.value, user, auth_cfg):
+                    return (True, True)
+            except Exception:
+                pass
+        return (True, False)
+
+    def _require_admin(self, hh: dict, user: str) -> bool:
+        has_pin, unlocked = self._is_admin_unlocked(hh, user)
+        if has_pin and not unlocked:
+            self._send_json(403, {"error": "Admin PIN required", "adminLocked": True})
+            return False
+        return True
+
     def _require_access(self, hh: dict, allowed: set[str], is_api: bool = True) -> str | None:
         user = self._get_session_user(hh)
         if not user:
@@ -3429,6 +3991,23 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             )
             return
 
+        if path == "/api/admin/status":
+            user = self._require_access(hh, all_profiles, is_api=True)
+            if not user:
+                return
+            has_pin, unlocked = self._is_admin_unlocked(hh, user)
+            self._send_json(
+                200,
+                {
+                    "ok": True,
+                    "user": user,
+                    "isMember": user in member_ids,
+                    "hasPin": has_pin,
+                    "unlocked": unlocked,
+                },
+            )
+            return
+
         if path == "/api/activity":
             user = self._require_access(hh, all_profiles, is_api=True)
             if not user:
@@ -3595,6 +4174,16 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 self._send_json(500, {"error": str(exc)})
             return
 
+        if path == "/api/member/diary":
+            uid, member = self._require_member(hh)
+            if not member:
+                return
+            try:
+                self._send_json(200, load_json(get_member_file(member, "diary.json"), default_diary_data()))
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
         if path == "/api/member/steam":
             uid, member = self._require_member(hh, required_page="/stats.html")
             if not member:
@@ -3622,7 +4211,7 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 return
             try:
                 dep = get_dependent(hh)
-                data = load_json(get_child_file(hh), {"version": 1, "childName": dep.get("displayName", "Child"), "dailyRhythm": [], "monthlyExpectations": [], "games": [], "wordAndMilestoneLog": [], "caregiverNotes": []})
+                data = load_json(get_child_file(hh), {"version": 1, "childName": dep.get("displayName", "Child"), "profile": {}, "facts": [], "growthLog": [], "upcomingMilestones": [], "dailyRhythm": [], "monthlyExpectations": [], "games": [], "wordAndMilestoneLog": [], "caregiverNotes": []})
                 self._send_json(200, data)
             except Exception as exc:
                 self._send_json(500, {"error": str(exc)})
@@ -3672,6 +4261,51 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 return
             try:
                 self._send_json(200, load_json(FINANCES_FILE, default_finances_data()))
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/shared/house":
+            if not self._require_access(hh, all_profiles, is_api=True):
+                return
+            try:
+                self._send_json(200, load_json(HOUSE_FILE, default_house_data()))
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/shared/maintenance":
+            if not self._require_access(hh, all_profiles, is_api=True):
+                return
+            try:
+                self._send_json(200, load_json(MAINTENANCE_FILE, default_maintenance_data()))
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/shared/contacts":
+            if not self._require_access(hh, all_profiles, is_api=True):
+                return
+            try:
+                self._send_json(200, load_json(CONTACTS_FILE, default_contacts_data()))
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/shared/media":
+            if not self._require_access(hh, all_profiles, is_api=True):
+                return
+            try:
+                self._send_json(200, load_json(MEDIA_FILE, default_media_data()))
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/shared/diary":
+            if not self._require_access(hh, all_profiles, is_api=True):
+                return
+            try:
+                self._send_json(200, load_json(DIARY_FILE, default_diary_data()))
             except Exception as exc:
                 self._send_json(500, {"error": str(exc)})
             return
@@ -3944,7 +4578,336 @@ class DashboardHandler(SimpleHTTPRequestHandler):
 
         if path == "/api/auth/logout":
             cookie_hdr = f"{SESSION_COOKIE_NAME}=; Max-Age=0; Path=/; HttpOnly; SameSite=Lax"
-            self._send_json(200, {"ok": True}, extra_headers=[("Set-Cookie", cookie_hdr)])
+            admin_hdr = f"{ADMIN_COOKIE_NAME}=; Max-Age=0; Path=/; HttpOnly; SameSite=Lax"
+            self._send_json(200, {"ok": True}, extra_headers=[("Set-Cookie", cookie_hdr), ("Set-Cookie", admin_hdr)])
+            return
+
+        if path == "/api/admin/unlock":
+            user = self._require_access(hh, all_profiles, is_api=True)
+            if not user:
+                return
+            try:
+                body = json.loads(self._read_body().decode("utf-8"))
+                pin_input = str(body.get("pin") or "").strip()
+                auth_cfg = load_auth_config(hh)
+                expected_pin = str((auth_cfg.get("admin") or {}).get("pin") or "").strip()
+                if not expected_pin:
+                    self._send_json(200, {"ok": True, "hasPin": False, "unlocked": True})
+                    return
+                if not hmac.compare_digest(pin_input, expected_pin):
+                    self._send_json(403, {"error": "Incorrect Admin PIN"})
+                    return
+                tok = sign_admin_session(user, auth_cfg["secret"], expected_pin)
+                cookie_hdr = f"{ADMIN_COOKIE_NAME}={tok}; Max-Age={ADMIN_SESSION_MAX_AGE}; Path=/; HttpOnly; SameSite=Lax"
+                self._send_json(200, {"ok": True, "hasPin": True, "unlocked": True}, extra_headers=[("Set-Cookie", cookie_hdr)])
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/admin/lock":
+            user = self._require_access(hh, all_profiles, is_api=True)
+            if not user:
+                return
+            admin_hdr = f"{ADMIN_COOKIE_NAME}=; Max-Age=0; Path=/; HttpOnly; SameSite=Lax"
+            self._send_json(200, {"ok": True, "unlocked": False}, extra_headers=[("Set-Cookie", admin_hdr)])
+            return
+
+        if path == "/api/admin/pin":
+            user = self._require_access(hh, all_profiles, is_api=True)
+            if not user:
+                return
+            try:
+                body = json.loads(self._read_body().decode("utf-8"))
+                current_pin = str(body.get("currentPin") or "").strip()
+                new_pin = str(body.get("newPin") or "").strip()
+                auth_cfg = load_auth_config(hh)
+                existing = str((auth_cfg.get("admin") or {}).get("pin") or "").strip()
+                if existing and not hmac.compare_digest(current_pin, existing):
+                    self._send_json(403, {"error": "Current Admin PIN does not match"})
+                    return
+                if new_pin and (len(new_pin) < 4 or len(new_pin) > 16):
+                    self._send_json(400, {"error": "Admin PIN must be 4–16 characters (or blank to disable)"})
+                    return
+                auth_cfg.setdefault("admin", {})["pin"] = new_pin
+                atomic_write_json(AUTH_CONFIG_FILE, auth_cfg)
+
+                action_txt = (
+                    "Enabled Admin PIN" if (not existing and new_pin)
+                    else ("Removed Admin PIN" if (existing and not new_pin) else "Updated Admin PIN")
+                )
+                append_activity(hh, user, "web", "family", "/admin.html", action_txt, ["Admin security settings updated"])
+                append_history_entries(
+                    SHARED_HISTORY_FILE,
+                    [{
+                        "scope": "shared",
+                        "area": "family",
+                        "category": "Admin Settings",
+                        "subjectId": "admin-pin",
+                        "subjectTitle": "Admin PIN",
+                        "actor": user,
+                        "source": "web",
+                        "summary": action_txt,
+                        "details": ["Admin security settings updated"],
+                    }],
+                )
+
+                if new_pin:
+                    tok = sign_admin_session(user, auth_cfg["secret"], new_pin)
+                    cookie_hdr = f"{ADMIN_COOKIE_NAME}={tok}; Max-Age={ADMIN_SESSION_MAX_AGE}; Path=/; HttpOnly; SameSite=Lax"
+                else:
+                    cookie_hdr = f"{ADMIN_COOKIE_NAME}=; Max-Age=0; Path=/; HttpOnly; SameSite=Lax"
+                self._send_json(200, {"ok": True, "hasPin": bool(new_pin), "unlocked": True}, extra_headers=[("Set-Cookie", cookie_hdr)])
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/admin/household":
+            user = self._require_access(hh, all_profiles, is_api=True)
+            if not user:
+                return
+            if not self._require_admin(hh, user):
+                return
+            try:
+                body = json.loads(self._read_body().decode("utf-8"))
+                changes: list[str] = []
+
+                if "householdName" in body:
+                    new_name = str(body.get("householdName") or "").strip()
+                    if not new_name or len(new_name) > 80:
+                        self._send_json(400, {"error": "Household name must be 1–80 characters"})
+                        return
+                    old_name = str(hh.get("householdName") or "")
+                    if new_name != old_name:
+                        hh["householdName"] = new_name
+                        changes.append(f"Household name: {old_name} → {new_name}")
+
+                if "timezone" in body:
+                    new_tz = str(body.get("timezone") or "").strip()
+                    if not new_tz or len(new_tz) > 64:
+                        self._send_json(400, {"error": "Timezone must be 1–64 characters"})
+                        return
+                    old_tz = str(hh.get("timezone") or "")
+                    if new_tz != old_tz:
+                        hh["timezone"] = new_tz
+                        changes.append(f"Timezone: {old_tz} → {new_tz}")
+
+                if isinstance(body.get("wallboard"), dict):
+                    wb_in = body["wallboard"]
+                    wb = hh.setdefault("shared", {}).setdefault(
+                        "wallboard",
+                        {"enabled": True, "id": "family", "displayName": "Family Wallboard", "home": "/family.html"},
+                    )
+                    if "displayName" in wb_in:
+                        wb_name = str(wb_in.get("displayName") or "").strip()
+                        if not wb_name or len(wb_name) > 60:
+                            self._send_json(400, {"error": "Wallboard display name must be 1–60 characters"})
+                            return
+                        if wb_name != wb.get("displayName"):
+                            changes.append(f"Wallboard name: {wb.get('displayName', '')} → {wb_name}")
+                            wb["displayName"] = wb_name
+                    if "enabled" in wb_in:
+                        wb_en = bool(wb_in["enabled"])
+                        if wb_en != bool(wb.get("enabled", True)):
+                            changes.append(f"Wallboard enabled: {bool(wb.get('enabled', True))} → {wb_en}")
+                            wb["enabled"] = wb_en
+
+                if isinstance(body.get("members"), list):
+                    valid_accents = {"accent", "purple", "green", "yellow", "red"}
+                    by_id = get_members_map(hh)
+                    for m_in in body["members"]:
+                        if not isinstance(m_in, dict):
+                            continue
+                        mid = str(m_in.get("id") or "").strip()
+                        target = by_id.get(mid)
+                        if not target:
+                            continue
+                        if "displayName" in m_in:
+                            dn = str(m_in.get("displayName") or "").strip()
+                            if not dn or len(dn) > 60:
+                                self._send_json(400, {"error": f"Member '{mid}' display name must be 1–60 characters"})
+                                return
+                            if dn != target.get("displayName"):
+                                changes.append(f"Member {mid} name: {target.get('displayName', mid)} → {dn}")
+                                target["displayName"] = dn
+                        if "accent" in m_in:
+                            acc = str(m_in.get("accent") or "").strip().lower()
+                            if acc in valid_accents and acc != target.get("accent"):
+                                changes.append(f"Member {mid} accent: {target.get('accent', '')} → {acc}")
+                                target["accent"] = acc
+
+                if isinstance(body.get("dependents"), list):
+                    dep_map = {str(d.get("id")): d for d in (hh.get("dependents") or []) if isinstance(d, dict) and d.get("id")}
+                    for d_in in body["dependents"]:
+                        if not isinstance(d_in, dict):
+                            continue
+                        did = str(d_in.get("id") or "").strip()
+                        target = dep_map.get(did)
+                        if not target:
+                            continue
+                        if "displayName" in d_in:
+                            dn = str(d_in.get("displayName") or "").strip()
+                            if not dn or len(dn) > 60:
+                                self._send_json(400, {"error": f"Dependent '{did}' display name must be 1–60 characters"})
+                                return
+                            if dn != target.get("displayName"):
+                                changes.append(f"Dependent {did} name: {target.get('displayName', did)} → {dn}")
+                                target["displayName"] = dn
+
+                if isinstance(body.get("ui"), dict) and "maxNavCategories" in body["ui"]:
+                    try:
+                        max_cats = int(body["ui"]["maxNavCategories"])
+                    except (TypeError, ValueError):
+                        self._send_json(400, {"error": "maxNavCategories must be an integer between 0 and 20"})
+                        return
+                    if max_cats < 0 or max_cats > 20:
+                        self._send_json(400, {"error": "maxNavCategories must be between 0 (all) and 20"})
+                        return
+                    ui = hh.setdefault("ui", {})
+                    if max_cats != ui.get("maxNavCategories", 6):
+                        changes.append(f"Max visible nav tabs: {ui.get('maxNavCategories', 6)} → {max_cats}")
+                        ui["maxNavCategories"] = max_cats
+
+                if isinstance(body.get("modules"), list):
+                    mods = hh.setdefault("shared", {}).setdefault("modules", [])
+                    mod_map = {str(m.get("id")): m for m in mods if isinstance(m, dict) and m.get("id")}
+                    for mod_in in body["modules"]:
+                        if not isinstance(mod_in, dict):
+                            continue
+                        mod_id = str(mod_in.get("id") or "").strip()
+                        target = mod_map.get(mod_id)
+                        if not target:
+                            continue
+                        if "label" in mod_in:
+                            lbl = str(mod_in.get("label") or "").strip()
+                            if lbl and len(lbl) <= 60 and lbl != target.get("label"):
+                                changes.append(f"Module {mod_id} label: {target.get('label', '')} → {lbl}")
+                                target["label"] = lbl
+                        if "status" in mod_in:
+                            st = str(mod_in.get("status") or "").strip().lower()
+                            if st in ("active", "archived"):
+                                if mod_id in ("family", "history", "priorities") and st == "archived":
+                                    continue
+                                if st != target.get("status", "active"):
+                                    changes.append(f"Module {mod_id} status: {target.get('status', 'active')} → {st}")
+                                    target["status"] = st
+                                    if st == "archived":
+                                        target["archivedAt"] = now_iso()
+                                    else:
+                                        target.pop("archivedAt", None)
+
+                atomic_write_json(HOUSEHOLD_FILE, hh)
+                load_auth_config(hh)
+
+                if changes:
+                    summary = "Updated household metadata"
+                    append_activity(hh, user, "web", "family", "/admin.html", summary, changes)
+                    append_history_entries(
+                        SHARED_HISTORY_FILE,
+                        [{
+                            "scope": "shared",
+                            "area": "family",
+                            "category": "Household Metadata",
+                            "subjectId": "household-metadata",
+                            "subjectTitle": hh.get("householdName", "Household"),
+                            "actor": user,
+                            "source": "web",
+                            "summary": summary,
+                            "details": changes,
+                        }],
+                    )
+
+                self._send_json(200, {"ok": True, "changes": changes, "household": build_public_household(hh, user)})
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/admin/reset":
+            user = self._require_access(hh, all_profiles, is_api=True)
+            if not user:
+                return
+            if not self._require_admin(hh, user):
+                return
+            try:
+                body = json.loads(self._read_body().decode("utf-8"))
+                scope = str(body.get("scope") or "").strip().lower()
+                if scope == "ui":
+                    hh["ui"] = {"maxNavCategories": 6}
+                    atomic_write_json(HOUSEHOLD_FILE, hh)
+                    summary = "Reset navigation & UI preferences to defaults"
+                    append_activity(hh, user, "web", "family", "/admin.html", summary, ["Restored default tab count (6), tab order, and custom tab labels"])
+                    append_history_entries(
+                        SHARED_HISTORY_FILE,
+                        [{
+                            "scope": "shared",
+                            "area": "family",
+                            "category": "Admin Reset",
+                            "subjectId": "reset-ui",
+                            "subjectTitle": "UI & Navigation",
+                            "actor": user,
+                            "source": "web",
+                            "summary": summary,
+                            "details": ["Restored default tab count (6), tab order, and custom tab labels"],
+                        }],
+                    )
+                    self._send_json(200, {"ok": True, "scope": "ui", "summary": summary, "household": build_public_household(hh, user)})
+                    return
+
+                if scope == "modules":
+                    mods = hh.setdefault("shared", {}).setdefault("modules", [])
+                    for m in mods:
+                        if isinstance(m, dict):
+                            m["enabled"] = True
+                            m["status"] = "active"
+                            m.pop("archivedAt", None)
+                    atomic_write_json(HOUSEHOLD_FILE, hh)
+                    summary = "Restored all shared modules to active defaults"
+                    append_activity(hh, user, "web", "family", "/admin.html", summary, ["All shared modules set to active and visible"])
+                    append_history_entries(
+                        SHARED_HISTORY_FILE,
+                        [{
+                            "scope": "shared",
+                            "area": "family",
+                            "category": "Admin Reset",
+                            "subjectId": "reset-modules",
+                            "subjectTitle": "Shared Modules",
+                            "actor": user,
+                            "source": "web",
+                            "summary": summary,
+                            "details": ["All shared modules set to active and visible"],
+                        }],
+                    )
+                    self._send_json(200, {"ok": True, "scope": "modules", "summary": summary, "household": build_public_household(hh, user)})
+                    return
+
+                if scope == "personal":
+                    member = get_member(hh, user)
+                    if not member:
+                        self._send_json(400, {"error": "Switch to a personal member profile to reset personal dashboard defaults"})
+                        return
+                    state_file = get_member_file(member, "state.json")
+                    new_state = default_member_state(member)
+                    atomic_write_json(state_file, new_state)
+                    summary = "Reset personal dashboard state to defaults"
+                    append_history_entries(
+                        get_member_file(member, "history.json"),
+                        [{
+                            "scope": "personal",
+                            "area": "goals",
+                            "category": "Admin Reset",
+                            "subjectId": "reset-personal",
+                            "subjectTitle": "Personal Dashboard",
+                            "actor": user,
+                            "source": "web",
+                            "summary": summary,
+                            "details": ["Reset goals, weekly habits, schedule, upcoming tasks, and baseline metrics"],
+                        }],
+                    )
+                    self._send_json(200, {"ok": True, "scope": "personal", "summary": summary})
+                    return
+
+                self._send_json(400, {"error": "Unknown reset scope (expected 'ui', 'modules', or 'personal')"})
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
             return
 
         if path == "/api/auth/pin":
@@ -4032,6 +4995,36 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 hours = round(sec / 3600.0, 1)
                 pdata = load_json(playnite_file, {"updatedAt": None, "games": []})
                 games = pdata.setdefault("games", [])
+                idx = next((i for i, g in enumerate(games) if g.get("id") == gid), None)
+                existing = games[idx] if idx is not None and isinstance(games[idx], dict) else {}
+
+                raw_score = body.get("userScore") if "userScore" in body else body.get("UserScore")
+                has_score_key = ("userScore" in body) or ("UserScore" in body)
+                if has_score_key:
+                    if raw_score is None or str(raw_score).strip() == "":
+                        user_score = None
+                    else:
+                        try:
+                            user_score = max(0, min(100, int(round(float(raw_score)))))
+                        except Exception:
+                            user_score = existing.get("userScore")
+                else:
+                    user_score = existing.get("userScore")
+
+                has_notes_key = ("notes" in body) or ("Notes" in body)
+                if has_notes_key:
+                    raw_notes = body.get("notes") if "notes" in body else body.get("Notes")
+                    notes_val = str(raw_notes or "").strip()
+                else:
+                    notes_val = str(existing.get("notes") or "").strip()
+
+                has_status_key = ("completionStatus" in body) or ("CompletionStatus" in body)
+                if has_status_key:
+                    raw_status = body.get("completionStatus") if "completionStatus" in body else body.get("CompletionStatus")
+                    comp_status = str(raw_status or "").strip()
+                else:
+                    comp_status = str(existing.get("completionStatus") or "").strip()
+
                 rec = {
                     "id": gid,
                     "name": name,
@@ -4040,9 +5033,11 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                     "source": str(body.get("source") or "Playnite"),
                     "platform": str(body.get("platform") or "PC"),
                     "lastPlayed": str(body.get("lastActivity") or now_iso())[:10],
+                    "userScore": user_score,
+                    "notes": notes_val,
+                    "completionStatus": comp_status,
                     "updatedAt": now_iso(),
                 }
-                idx = next((i for i, g in enumerate(games) if g.get("id") == gid), None)
                 if idx is not None:
                     games[idx] = rec
                 else:
@@ -4260,6 +5255,22 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 self._send_json(500, {"error": str(exc)})
             return
 
+        if path == "/api/member/diary":
+            uid, member = self._require_member(hh)
+            if not member:
+                return
+            try:
+                data = json.loads(self._read_body().decode("utf-8"))
+                if not isinstance(data, dict) or not isinstance(data.get("entries"), list):
+                    self._send_json(400, {"error": "Invalid diary payload"})
+                    return
+                data["updatedAt"] = now_iso()
+                atomic_write_json(get_member_file(member, "diary.json"), data)
+                self._send_json(200, {"ok": True, "updatedAt": data["updatedAt"]})
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
         if path == "/api/household/ui":
             user = self._require_access(hh, get_all_profile_ids(hh), is_api=True)
             if not user:
@@ -4270,8 +5281,8 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 if not isinstance(ui, dict):
                     ui = {}
                     hh["ui"] = ui
-                if "maxNavCategories" not in body and "navOrder" not in body:
-                    self._send_json(400, {"error": "Provide maxNavCategories and/or navOrder"})
+                if "maxNavCategories" not in body and "navOrder" not in body and "navLabels" not in body:
+                    self._send_json(400, {"error": "Provide maxNavCategories, navOrder, and/or navLabels"})
                     return
                 if "maxNavCategories" in body:
                     raw_max = body.get("maxNavCategories")
@@ -4308,12 +5319,36 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                     else:
                         self._send_json(400, {"error": "navOrder must be a list of page paths (up to 50)"})
                         return
+                nav_labels_map = ui.get("navLabelsByProfile")
+                if not isinstance(nav_labels_map, dict):
+                    nav_labels_map = {}
+                    ui["navLabelsByProfile"] = nav_labels_map
+                if "navLabels" in body:
+                    raw_labels = body.get("navLabels")
+                    if raw_labels is None or raw_labels == {}:
+                        nav_labels_map.pop(user, None)
+                    elif isinstance(raw_labels, dict) and len(raw_labels) <= 50:
+                        cleaned_labels = {}
+                        for k, v in raw_labels.items():
+                            ks = str(k or "").strip()
+                            vs = str(v or "").strip()
+                            if not ks or len(ks) > 200 or not vs or len(vs) > 60:
+                                continue
+                            cleaned_labels[ks] = vs
+                        if cleaned_labels:
+                            nav_labels_map[user] = cleaned_labels
+                        else:
+                            nav_labels_map.pop(user, None)
+                    else:
+                        self._send_json(400, {"error": "navLabels must be an object mapping page paths to tab labels (up to 50)"})
+                        return
                 atomic_write_json(HOUSEHOLD_FILE, hh)
                 self._send_json(200, {
                     "ok": True,
                     "ui": {
                         "maxNavCategories": ui.get("maxNavCategories", 6),
                         "navOrder": list(nav_order_map.get(user) or []),
+                        "navLabels": dict(nav_labels_map.get(user) or {}),
                     },
                 })
             except Exception as exc:
@@ -4509,6 +5544,11 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             "/api/shared/conflicts",
             "/api/shared/priorities",
             "/api/shared/finances",
+            "/api/shared/house",
+            "/api/shared/maintenance",
+            "/api/shared/contacts",
+            "/api/shared/media",
+            "/api/shared/diary",
         ):
             user = self._require_access(hh, all_profiles, is_api=True)
             if not user:
@@ -4520,6 +5560,11 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 "/api/shared/conflicts": (CONFLICTS_FILE, "conflicts", "/conflicts.html"),
                 "/api/shared/priorities": (PRIORITIES_FILE, "priorities", "/priorities.html"),
                 "/api/shared/finances": (FINANCES_FILE, "finances", "/finances.html"),
+                "/api/shared/house": (HOUSE_FILE, "house", "/house.html"),
+                "/api/shared/maintenance": (MAINTENANCE_FILE, "maintenance", "/maintenance.html"),
+                "/api/shared/contacts": (CONTACTS_FILE, "contacts", "/contacts.html"),
+                "/api/shared/media": (MEDIA_FILE, "media", "/media.html"),
+                "/api/shared/diary": (DIARY_FILE, "diary", "/diary.html"),
             }
             target_file, area, page = target_map[path]
             try:

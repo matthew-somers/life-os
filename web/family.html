@@ -252,7 +252,7 @@
 
     <nav class="tabs" data-lifeos-nav="shared">
       <a href="family.html" class="tab-btn active">Family Today</a>
-      <a href="child.html" class="tab-btn">Child Schedule</a>
+      <a href="child.html" class="tab-btn">Child</a>
       <a href="meals.html" class="tab-btn">Weekly Meals</a>
       <a href="sync.html" class="tab-btn">Weekly Sync</a>
       <a href="conflicts.html" class="tab-btn">Conflicts</a>
@@ -293,7 +293,8 @@
           <h2><span id="childNameHeading">Child</span> Daily Rhythm</h2>
           <div style="display:flex; gap:8px; align-items:center;">
             <span class="badge accent" id="childWindowBadge"></span>
-            <a href="child.html" class="panel-link">Full Schedule &amp; Log →</a>
+            <a href="child.html" class="panel-link">Facts &amp; Growth →</a>
+            <a href="child.html?tab=schedule" class="panel-link">Full Schedule →</a>
           </div>
         </div>
         <div id="caregiverSpotlight"></div>
@@ -317,6 +318,14 @@
             <a href="meals.html#groceries" class="panel-link">Manage List →</a>
           </div>
           <ul class="item-list" id="groceryPreviewList"></ul>
+        </section>
+
+        <section class="panel accent-top">
+          <div class="panel-head">
+            <h2>Home Maintenance <span class="badge accent" id="maintDueCount">0 due</span></h2>
+            <a href="maintenance.html" class="panel-link">Full Schedule →</a>
+          </div>
+          <ul class="item-list" id="maintPreviewList"></ul>
         </section>
 
         <section class="panel">
@@ -343,6 +352,7 @@
     let mealsData = { days: [], groceryList: [] };
     let syncData = { cadence: "", nextAgenda: [], activeAgreements: [] };
     let prioritiesData = { maxActive: 3, currentContext: "", goals: [] };
+    let maintData = { tasks: [] };
     let childMealsField = "child";
 
     function esc(s) {
@@ -371,11 +381,12 @@
     async function loadAll(notify = false) {
       const pill = document.getElementById("syncPill");
       try {
-        const [cRes, mRes, sRes, pRes, hhRes] = await Promise.all([
+        const [cRes, mRes, sRes, pRes, hmRes, hhRes] = await Promise.all([
           fetch("/api/shared/child", { cache: "no-store" }),
           fetch("/api/shared/meals", { cache: "no-store" }),
           fetch("/api/shared/sync", { cache: "no-store" }),
           fetch("/api/shared/priorities", { cache: "no-store" }).catch(() => null),
+          fetch("/api/shared/maintenance", { cache: "no-store" }).catch(() => null),
           fetch("/api/household", { cache: "no-store" }).catch(() => null)
         ]);
         if (!cRes.ok || !mRes.ok || !sRes.ok) throw new Error("API error");
@@ -383,6 +394,7 @@
         mealsData = await mRes.json();
         syncData = await sRes.json();
         if (pRes && pRes.ok) prioritiesData = await pRes.json();
+        if (hmRes && hmRes.ok) maintData = await hmRes.json();
         if (hhRes && hhRes.ok) {
           const hh = await hhRes.json();
           childMealsField = hh?.dependents?.[0]?.mealsField || "child";
@@ -586,6 +598,46 @@
             saveJson("/api/shared/meals", mealsData);
           });
         });
+      }
+
+      // Home Maintenance Due Soon
+      const todayDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const parseIsoDate = (s) => {
+        if (!s || typeof s !== "string") return null;
+        const p = s.slice(0, 10).split("-").map(Number);
+        return p.length === 3 && !p.some(isNaN) ? new Date(p[0], p[1] - 1, p[2]) : null;
+      };
+      const activeMaint = (maintData.tasks || [])
+        .filter(t => t && !t.paused)
+        .map(t => {
+          const d = parseIsoDate(t.nextDue);
+          const diff = d ? Math.round((d - todayDate) / 86400000) : 9999;
+          return { ...t, _diff: diff };
+        })
+        .sort((a, b) => a._diff - b._diff);
+      const dueMaint = activeMaint.filter(t => t._diff <= 7);
+      const mBadge = document.getElementById("maintDueCount");
+      mBadge.textContent = dueMaint.length ? `${dueMaint.length} due` : "All caught up";
+      mBadge.className = "badge " + (dueMaint.some(t => t._diff < 0) ? "yellow" : (dueMaint.length ? "accent" : "green"));
+      const mWrap = document.getElementById("maintPreviewList");
+      const previewMaint = dueMaint.length ? dueMaint.slice(0, 5) : activeMaint.slice(0, 3);
+      if (!previewMaint.length) {
+        mWrap.innerHTML = `<li class="empty-msg">No maintenance tasks scheduled yet.</li>`;
+      } else {
+        mWrap.innerHTML = previewMaint.map(t => {
+          let dueLabel = t.nextDue || "Unscheduled";
+          let badgeCls = "";
+          if (t._diff < 0) { dueLabel = `${Math.abs(t._diff)}d past`; badgeCls = "yellow"; }
+          else if (t._diff === 0) { dueLabel = "Today"; badgeCls = "yellow"; }
+          else if (t._diff <= 7) { dueLabel = `In ${t._diff}d`; badgeCls = "accent"; }
+          else { dueLabel = `In ${t._diff}d`; }
+          return `
+            <li class="item-row">
+              <span class="item-text" style="flex:1;">${esc(t.title)}</span>
+              <span class="badge ${badgeCls} mono">${esc(dueLabel)}</span>
+            </li>
+          `;
+        }).join("");
       }
 
       // Active Agreements

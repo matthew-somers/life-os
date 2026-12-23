@@ -27,12 +27,18 @@
     "/priorities.html",
     "/child.html",
     "/meals.html",
+    "/house.html",
+    "/maintenance.html",
+    "/contacts.html",
+    "/media.html",
+    "/diary.html",
     "/sync.html",
     "/conflicts.html",
     "/finances.html",
     "/health.html",
     "/history.html",
-    "/goal-page.html"
+    "/goal-page.html",
+    "/admin.html"
   ]);
 
   let resolvedMode = "unknown"; // "server" | "local" | "offline-server"
@@ -283,12 +289,15 @@
     return [
       { id: "family", label: "Family Today", href: "/family.html", enabled: true, status: "active" },
       { id: "priorities", label: "Priority Goals", href: "/priorities.html", enabled: true, status: "active" },
-      { id: "child", label: "Child Schedule", href: "/child.html", enabled: Boolean(includeChild), status: includeChild ? "active" : "archived" },
+      { id: "child", label: "Child", href: "/child.html", enabled: Boolean(includeChild), status: includeChild ? "active" : "archived" },
       { id: "meals", label: "Weekly Meals", href: "/meals.html", enabled: true, status: "active" },
+      { id: "house", label: "House", href: "/house.html", enabled: true, status: "active" },
+      { id: "contacts", label: "Contacts", href: "/contacts.html", enabled: true, status: "active" },
+      { id: "media", label: "Media & Books", href: "/media.html", enabled: true, status: "active" },
+      { id: "diary", label: "Diary", href: "/diary.html", enabled: true, status: "active" },
       { id: "sync", label: "Weekly Sync", href: "/sync.html", enabled: true, status: "active" },
       { id: "conflicts", label: "Conflicts", href: "/conflicts.html", enabled: true, status: "active" },
       { id: "finances", label: "Financial Health", href: "/finances.html", enabled: true, status: "active" },
-      { id: "history", label: "History & Audit", href: "/history.html", enabled: true, status: "active" },
       { id: "health", label: "Shared Health", href: "/health.html", enabled: true, status: "active" }
     ];
   }
@@ -368,7 +377,6 @@
         nav: [
           { href: "index.html", label: "Dashboard" },
           { href: "stats.html", label: "Stats" },
-          { href: "housing.html", label: "Housing" },
           { href: "care-log.html", label: "Care Log" }
         ],
         health: { enabled: true, syncWeightToState: true, trackCycle: false }
@@ -452,9 +460,17 @@
   }
 
   function buildPublicHousehold(hh, profileId) {
-    if (!hh) return { version: 1, householdName: "Life OS", timezone: "UTC", members: [], dependents: [], shared: { modules: [] }, ui: { maxNavCategories: 6, navOrder: [] } };
+    if (!hh) return { version: 1, householdName: "Life OS", timezone: "UTC", members: [], dependents: [], shared: { modules: [] }, ui: { maxNavCategories: 6, navOrder: [], navLabels: {} } };
     const navOrderMap = (hh.ui && hh.ui.navOrderByProfile && typeof hh.ui.navOrderByProfile === "object") ? hh.ui.navOrderByProfile : {};
     const userOrder = (profileId && Array.isArray(navOrderMap[profileId])) ? navOrderMap[profileId].filter(x => typeof x === "string" && x.trim()) : [];
+    const navLabelsMap = (hh.ui && hh.ui.navLabelsByProfile && typeof hh.ui.navLabelsByProfile === "object") ? hh.ui.navLabelsByProfile : {};
+    const rawUserLabels = (profileId && navLabelsMap[profileId] && typeof navLabelsMap[profileId] === "object") ? navLabelsMap[profileId] : {};
+    const userLabels = {};
+    Object.entries(rawUserLabels).forEach(([k, v]) => {
+      const ks = String(k || "").trim();
+      const vs = String(v || "").trim();
+      if (ks && vs) userLabels[ks] = vs;
+    });
     return {
       version: hh.version || 1,
       householdName: hh.householdName || "Family Life OS",
@@ -478,14 +494,17 @@
       shared: hh.shared || { modules: [] },
       ui: {
         maxNavCategories: typeof (hh.ui && hh.ui.maxNavCategories) === "number" ? hh.ui.maxNavCategories : 6,
-        navOrder: userOrder
+        navOrder: userOrder,
+        navLabels: userLabels
       }
     };
   }
 
   async function loadAuthConfig(hh) {
-    const cfg = await dbGet("system/auth_config.json", { version: 1, profiles: {} });
+    const cfg = await dbGet("system/auth_config.json", { version: 1, admin: { pin: "" }, profiles: {} });
     cfg.profiles = cfg.profiles || {};
+    cfg.admin = cfg.admin && typeof cfg.admin === "object" ? cfg.admin : { pin: "" };
+    if (typeof cfg.admin.pin !== "string") cfg.admin.pin = "";
     if (hh) {
       (hh.members || []).forEach(m => {
         const cur = cfg.profiles[m.id] || {};
@@ -579,14 +598,34 @@
 
     const child = await dbGet("shared/child.json", {});
     const depName = child.childName || ((hh.dependents || [])[0] && hh.dependents[0].displayName) || "Child";
+    const cProf = (child.profile && typeof child.profile === "object") ? child.profile : {};
+    [
+      ["birthDate", "Birthdate"], ["nickname", "Nickname"], ["bloodType", "Blood Type"],
+      ["allergies", "Allergies"], ["pediatrician", "Pediatrician"], ["clothingSize", "Clothing Size"],
+      ["shoeSize", "Shoe Size"], ["diaperSize", "Diaper Size"], ["emergencyContact", "Emergency Contact"], ["notes", "Profile Notes"]
+    ].forEach(([pk, plbl]) => {
+      if (cProf[pk]) maybeAdd(`${depName} — ${plbl}`, String(cProf[pk]), "child.html", depName);
+    });
+    (child.facts || []).forEach(f => {
+      if (f) maybeAdd(`${depName} Fact: ${f.label || ""}`, `[${f.category || "General"}] ${f.value || ""}`, "child.html", depName);
+    });
+    (child.growthLog || []).forEach(gr => {
+      if (gr) maybeAdd(`${depName} Growth (${gr.date || ""})`, `Weight ${gr.weightLbs ?? "—"} lbs · Length/Height ${gr.heightIn ?? "—"} in · ${gr.notes || ""}`, "child.html", depName);
+    });
     (child.wordAndMilestoneLog || []).forEach(m => {
-      if (m) maybeAdd(`${depName} (${m.type || "Log"})`, `${m.date || ""}: ${m.entry || ""}`, "child.html", depName);
+      if (m) maybeAdd(`${depName} (${m.type || "Log"})`, `${m.date || ""}: ${m.entry || ""} ${m.notes || ""}`, "child.html?tab=milestones", depName);
+    });
+    (child.upcomingMilestones || []).forEach(u => {
+      if (u) {
+        const stepsTxt = (u.encourageSteps || []).filter(Boolean).join(" · ");
+        maybeAdd(`${depName} Upcoming: ${u.title || ""}`, `[${u.domain || ""} · ${u.targetAge || ""} · ${u.status || ""}] ${u.whyItMatters || ""} ${stepsTxt}`, "child.html?tab=upcoming", depName);
+      }
     });
     (child.monthlyExpectations || []).forEach(e => {
-      if (e) maybeAdd(`${depName} — ${e.area || ""}`, e.expectation || "", "child.html", depName);
+      if (e) maybeAdd(`${depName} — ${e.area || ""}`, e.expectation || "", "child.html?tab=schedule", depName);
     });
     (child.games || []).forEach(g => {
-      if (g) maybeAdd(`Game: ${g.name || ""}`, g.goal || "", "child.html", depName);
+      if (g) maybeAdd(`Game: ${g.name || ""}`, g.goal || "", "child.html?tab=schedule", depName);
     });
 
     const meals = await dbGet("shared/meals.json", {});
@@ -616,6 +655,48 @@
     });
     (fin.buckets || []).forEach(fb => {
       if (fb) maybeAdd(`Budget: ${fb.name || ""}`, `${fb.kind || ""} · budget ${fb.budget || 0}`, "finances.html", "Financial Health");
+    });
+
+    const house = await dbGet("shared/house.json", {});
+    const hb = house.basics || {};
+    const hBits = ["name", "address", "propertyType", "yearBuilt", "hoaName", "trashDay", "recyclingDay"]
+      .map(k => String(hb[k] || "").trim()).filter(Boolean).join(" · ");
+    if (hBits || house.notes) {
+      maybeAdd(hb.name || "House Facts", `${hBits} ${house.notes || ""}`.trim(), "house.html", "House");
+    }
+    (house.systems || []).forEach(hs => {
+      if (hs) maybeAdd(hs.label || "House Spec", `${hs.category || "System"} · ${hs.value || ""} · ${hs.notes || ""}`, "house.html", "House");
+    });
+    (house.contacts || []).forEach(hc => {
+      if (hc) maybeAdd(hc.name || "House Contact", `${hc.category || "Contact"} · ${hc.phone || ""} · ${hc.account || ""} · ${hc.notes || ""}`, "house.html", "House");
+    });
+
+    const contactsDoc = await dbGet("shared/contacts.json", {});
+    (contactsDoc.contacts || []).forEach(ct => {
+      if (ct) {
+        const logText = (ct.noteLog || []).map(n => n && n.text ? n.text : "").join(" ");
+        const bits = [ct.category, ct.relationship, ct.company, ct.role, ct.phone, ct.email, ct.address, (ct.tags || []).join(", "), ct.notes, logText]
+          .filter(Boolean).join(" · ");
+        maybeAdd(ct.name || ct.company || "Contact", bits, "contacts.html", "Contacts");
+      }
+    });
+
+    const mediaDoc = await dbGet("shared/media.json", {});
+    (mediaDoc.items || []).forEach(mi => {
+      if (mi) {
+        const ratingS = mi.rating ? `${mi.rating}/5` : "";
+        const bits = [mi.mediaType, mi.status, mi.creator, mi.year, mi.releaseDate, ratingS, (mi.tags || []).join(", "), mi.review]
+          .filter(Boolean).join(" · ");
+        maybeAdd(mi.title || "Media Item", bits, "media.html", "Media & Books");
+      }
+    });
+
+    const maint = await dbGet("shared/maintenance.json", {});
+    (maint.tasks || []).forEach(mt => {
+      if (mt) {
+        const cad = `every ${mt.intervalValue || 1} ${mt.intervalUnit || "weeks"}${mt.preferredDay ? ` (${mt.preferredDay})` : ""}`;
+        maybeAdd(mt.title || "", `${mt.category || "General"} · ${cad} · next ${mt.nextDue || "unscheduled"} · ${mt.notes || ""}`, "maintenance.html", "Home Maintenance");
+      }
     });
 
     const allEntries = await dbGetAllEntries();
@@ -983,7 +1064,208 @@
 
     if (path === "/api/auth/logout" && method === "POST") {
       localStorage.removeItem(SESSION_KEY);
+      try { sessionStorage.removeItem("lifeos_admin_unlocked"); } catch {}
       return jsonResponse(200, { ok: true });
+    }
+
+    if (path === "/api/admin/status" && method === "GET") {
+      if (!user) return jsonResponse(401, { error: "Not signed in" });
+      const authCfg = await loadAuthConfig(hh);
+      const pin = String((authCfg.admin && authCfg.admin.pin) || "").trim();
+      const hasPin = Boolean(pin);
+      let unlocked = !hasPin;
+      if (hasPin) {
+        try { unlocked = sessionStorage.getItem("lifeos_admin_unlocked") === `${user}:${pin}`; } catch {}
+      }
+      return jsonResponse(200, { ok: true, user, isMember: Boolean(member), hasPin, unlocked });
+    }
+
+    if (path === "/api/admin/unlock" && method === "POST") {
+      if (!user) return jsonResponse(401, { error: "Not signed in" });
+      const body = await readJsonBody(init);
+      const pinIn = String(body.pin || "").trim();
+      const authCfg = await loadAuthConfig(hh);
+      const pin = String((authCfg.admin && authCfg.admin.pin) || "").trim();
+      if (!pin) return jsonResponse(200, { ok: true, hasPin: false, unlocked: true });
+      if (pinIn !== pin) return jsonResponse(403, { error: "Incorrect Admin PIN" });
+      try { sessionStorage.setItem("lifeos_admin_unlocked", `${user}:${pin}`); } catch {}
+      return jsonResponse(200, { ok: true, hasPin: true, unlocked: true });
+    }
+
+    if (path === "/api/admin/lock" && method === "POST") {
+      if (!user) return jsonResponse(401, { error: "Not signed in" });
+      try { sessionStorage.removeItem("lifeos_admin_unlocked"); } catch {}
+      return jsonResponse(200, { ok: true, unlocked: false });
+    }
+
+    if (path === "/api/admin/pin" && method === "POST") {
+      if (!user) return jsonResponse(401, { error: "Not signed in" });
+      const body = await readJsonBody(init);
+      const curPin = String(body.currentPin || "").trim();
+      const newPin = String(body.newPin || "").trim();
+      const authCfg = await loadAuthConfig(hh);
+      const existing = String((authCfg.admin && authCfg.admin.pin) || "").trim();
+      if (existing && curPin !== existing) return jsonResponse(403, { error: "Current Admin PIN does not match" });
+      if (newPin && (newPin.length < 4 || newPin.length > 16)) {
+        return jsonResponse(400, { error: "Admin PIN must be 4–16 characters (or blank to disable)" });
+      }
+      authCfg.admin = { pin: newPin };
+      await dbSet("system/auth_config.json", authCfg);
+      try {
+        if (newPin) sessionStorage.setItem("lifeos_admin_unlocked", `${user}:${newPin}`);
+        else sessionStorage.removeItem("lifeos_admin_unlocked");
+      } catch {}
+      return jsonResponse(200, { ok: true, hasPin: Boolean(newPin), unlocked: true });
+    }
+
+    if (path === "/api/admin/household" && method === "POST") {
+      if (!user || !hh) return jsonResponse(401, { error: "Not signed in" });
+      const authCfg = await loadAuthConfig(hh);
+      const pin = String((authCfg.admin && authCfg.admin.pin) || "").trim();
+      if (pin) {
+        let ok = false;
+        try { ok = sessionStorage.getItem("lifeos_admin_unlocked") === `${user}:${pin}`; } catch {}
+        if (!ok) return jsonResponse(403, { error: "Admin PIN required", adminLocked: true });
+      }
+      const body = await readJsonBody(init);
+      const changes = [];
+      if ("householdName" in body) {
+        const nm = String(body.householdName || "").trim();
+        if (!nm || nm.length > 80) return jsonResponse(400, { error: "Household name must be 1–80 characters" });
+        if (nm !== hh.householdName) { changes.push(`Household name: ${hh.householdName || ""} → ${nm}`); hh.householdName = nm; }
+      }
+      if ("timezone" in body) {
+        const tz = String(body.timezone || "").trim();
+        if (!tz || tz.length > 64) return jsonResponse(400, { error: "Timezone must be 1–64 characters" });
+        if (tz !== hh.timezone) { changes.push(`Timezone: ${hh.timezone || ""} → ${tz}`); hh.timezone = tz; }
+      }
+      if (body.wallboard && typeof body.wallboard === "object") {
+        hh.shared = hh.shared || {};
+        hh.shared.wallboard = hh.shared.wallboard || { enabled: true, id: "family", displayName: "Family Wallboard", home: "/family.html" };
+        if ("displayName" in body.wallboard) {
+          const wn = String(body.wallboard.displayName || "").trim();
+          if (wn && wn.length <= 60 && wn !== hh.shared.wallboard.displayName) {
+            changes.push(`Wallboard name: ${hh.shared.wallboard.displayName || ""} → ${wn}`);
+            hh.shared.wallboard.displayName = wn;
+          }
+        }
+        if ("enabled" in body.wallboard) {
+          const we = Boolean(body.wallboard.enabled);
+          if (we !== Boolean(hh.shared.wallboard.enabled !== false)) {
+            changes.push(`Wallboard enabled: ${Boolean(hh.shared.wallboard.enabled !== false)} → ${we}`);
+            hh.shared.wallboard.enabled = we;
+          }
+        }
+      }
+      if (Array.isArray(body.members)) {
+        const validAccents = new Set(["accent", "purple", "green", "yellow", "red"]);
+        body.members.forEach(mi => {
+          const target = (hh.members || []).find(m => m && m.id === mi.id);
+          if (!target) return;
+          if ("displayName" in mi) {
+            const dn = String(mi.displayName || "").trim();
+            if (dn && dn.length <= 60 && dn !== target.displayName) {
+              changes.push(`Member ${target.id} name: ${target.displayName || ""} → ${dn}`);
+              target.displayName = dn;
+            }
+          }
+          if ("accent" in mi && validAccents.has(mi.accent) && mi.accent !== target.accent) {
+            changes.push(`Member ${target.id} accent: ${target.accent || ""} → ${mi.accent}`);
+            target.accent = mi.accent;
+          }
+        });
+      }
+      if (Array.isArray(body.dependents)) {
+        body.dependents.forEach(di => {
+          const target = (hh.dependents || []).find(d => d && d.id === di.id);
+          if (!target) return;
+          if ("displayName" in di) {
+            const dn = String(di.displayName || "").trim();
+            if (dn && dn.length <= 60 && dn !== target.displayName) {
+              changes.push(`Dependent ${target.id} name: ${target.displayName || ""} → ${dn}`);
+              target.displayName = dn;
+            }
+          }
+        });
+      }
+      if (body.ui && typeof body.ui === "object" && "maxNavCategories" in body.ui) {
+        const mc = Number(body.ui.maxNavCategories);
+        if (Number.isInteger(mc) && mc >= 0 && mc <= 20) {
+          hh.ui = hh.ui || {};
+          if (mc !== hh.ui.maxNavCategories) {
+            changes.push(`Max visible nav tabs: ${hh.ui.maxNavCategories ?? 6} → ${mc}`);
+            hh.ui.maxNavCategories = mc;
+          }
+        }
+      }
+      if (Array.isArray(body.modules)) {
+        const mods = (hh.shared && hh.shared.modules) || [];
+        body.modules.forEach(mi => {
+          const target = mods.find(m => m && m.id === mi.id);
+          if (!target) return;
+          if ("label" in mi) {
+            const lbl = String(mi.label || "").trim();
+            if (lbl && lbl.length <= 60 && lbl !== target.label) {
+              changes.push(`Module ${target.id} label: ${target.label || ""} → ${lbl}`);
+              target.label = lbl;
+            }
+          }
+          if ("status" in mi && (mi.status === "active" || mi.status === "archived")) {
+            if (!["family", "history", "priorities"].includes(target.id) || mi.status === "active") {
+              if (mi.status !== (target.status || "active")) {
+                changes.push(`Module ${target.id} status: ${target.status || "active"} → ${mi.status}`);
+                target.status = mi.status;
+                if (mi.status === "archived") target.archivedAt = nowIso();
+                else delete target.archivedAt;
+              }
+            }
+          }
+        });
+      }
+      await dbSet("system/household.json", hh);
+      return jsonResponse(200, { ok: true, changes, household: buildPublicHousehold(hh, user) });
+    }
+
+    if (path === "/api/admin/reset" && method === "POST") {
+      if (!user || !hh) return jsonResponse(401, { error: "Not signed in" });
+      const authCfg = await loadAuthConfig(hh);
+      const pin = String((authCfg.admin && authCfg.admin.pin) || "").trim();
+      if (pin) {
+        let ok = false;
+        try { ok = sessionStorage.getItem("lifeos_admin_unlocked") === `${user}:${pin}`; } catch {}
+        if (!ok) return jsonResponse(403, { error: "Admin PIN required", adminLocked: true });
+      }
+      const body = await readJsonBody(init);
+      const scope = String(body.scope || "").trim().toLowerCase();
+      if (scope === "ui") {
+        hh.ui = { maxNavCategories: 6 };
+        await dbSet("system/household.json", hh);
+        return jsonResponse(200, { ok: true, scope: "ui", summary: "Reset navigation & UI preferences to defaults", household: buildPublicHousehold(hh, user) });
+      }
+      if (scope === "modules") {
+        ((hh.shared && hh.shared.modules) || []).forEach(m => {
+          if (m) { m.enabled = true; m.status = "active"; delete m.archivedAt; }
+        });
+        await dbSet("system/household.json", hh);
+        return jsonResponse(200, { ok: true, scope: "modules", summary: "Restored all shared modules to active defaults", household: buildPublicHousehold(hh, user) });
+      }
+      if (scope === "personal") {
+        if (!member) return jsonResponse(400, { error: "Switch to a personal member profile to reset personal dashboard defaults" });
+        const key = `${member.dataDir || member.id}/state.json`;
+        await dbSet(key, {
+          version: 2,
+          owner: member.displayName || member.id,
+          updatedAt: nowIso(),
+          theme: "dark",
+          metrics: { weightStart: 180, weightCurrent: 180, weightGoal: 170, capLabel: "Annual Habit Cap", capUnit: "unit", capYear: new Date().getFullYear(), capCount: 0, capMax: 12, capPaceDays: 30, capLastLogged: null, capTargetFinish: null },
+          weeklyHabits: [],
+          weeklySchedule: [],
+          upcomingTasks: [],
+          goals: []
+        });
+        return jsonResponse(200, { ok: true, scope: "personal", summary: "Reset personal dashboard state to defaults" });
+      }
+      return jsonResponse(400, { error: "Unknown reset scope" });
     }
 
     if (path === "/api/auth/pin" && method === "POST") {
@@ -1123,6 +1405,19 @@
       }
     }
 
+    if (path === "/api/member/diary") {
+      if (!member) return jsonResponse(403, { error: "Member profile required" });
+      const key = `${member.dataDir || member.id}/diary.json`;
+      if (method === "GET") return jsonResponse(200, await dbGet(key, { version: 1, updatedAt: null, entries: [] }));
+      if (method === "POST") {
+        const data = await readJsonBody(init);
+        if (!Array.isArray(data.entries)) return jsonResponse(400, { error: "Invalid diary payload" });
+        data.updatedAt = nowIso();
+        await dbSet(key, data);
+        return jsonResponse(200, { ok: true, updatedAt: data.updatedAt });
+      }
+    }
+
     if (path === "/api/member/steam" && method === "GET") {
       return jsonResponse(200, { configured: false, games: [], message: "Steam sync requires a local Python server." });
     }
@@ -1142,11 +1437,14 @@
         def: () => ({
           version: 1,
           childName: ((hh.dependents || [])[0] && hh.dependents[0].displayName) || "Child",
+          profile: {},
+          facts: [],
+          growthLog: [],
+          upcomingMilestones: [],
           dailyRhythm: [],
           monthlyExpectations: [],
           games: [],
           wordAndMilestoneLog: [],
-          growthLog: [],
           caregiverNotes: []
         })
       },
@@ -1185,6 +1483,36 @@
         area: "finances",
         page: "/finances.html",
         def: defaultFinances
+      },
+      "/api/shared/house": {
+        key: "shared/house.json",
+        area: "house",
+        page: "/house.html",
+        def: () => ({ version: 1, updatedAt: null, basics: {}, systems: [], contacts: [], notes: "" })
+      },
+      "/api/shared/maintenance": {
+        key: "shared/maintenance.json",
+        area: "maintenance",
+        page: "/maintenance.html",
+        def: () => ({ version: 1, updatedAt: null, notes: "", tasks: [] })
+      },
+      "/api/shared/contacts": {
+        key: "shared/contacts.json",
+        area: "contacts",
+        page: "/contacts.html",
+        def: () => ({ version: 1, updatedAt: null, contacts: [] })
+      },
+      "/api/shared/media": {
+        key: "shared/media.json",
+        area: "media",
+        page: "/media.html",
+        def: () => ({ version: 1, updatedAt: null, items: [] })
+      },
+      "/api/shared/diary": {
+        key: "shared/diary.json",
+        area: "diary",
+        page: "/diary.html",
+        def: () => ({ version: 1, updatedAt: null, entries: [] })
       }
     };
 
@@ -1266,8 +1594,8 @@
     if (path === "/api/household/ui" && method === "POST") {
       if (!profile) return jsonResponse(403, { error: "Sign in required" });
       const body = await readJsonBody(init);
-      if (!("maxNavCategories" in body) && !("navOrder" in body)) {
-        return jsonResponse(400, { error: "Provide maxNavCategories and/or navOrder" });
+      if (!("maxNavCategories" in body) && !("navOrder" in body) && !("navLabels" in body)) {
+        return jsonResponse(400, { error: "Provide maxNavCategories, navOrder, and/or navLabels" });
       }
       hh.ui = hh.ui && typeof hh.ui === "object" ? hh.ui : {};
       if ("maxNavCategories" in body) {
@@ -1298,12 +1626,33 @@
           return jsonResponse(400, { error: "navOrder must be an array of page paths" });
         }
       }
+      hh.ui.navLabelsByProfile = hh.ui.navLabelsByProfile && typeof hh.ui.navLabelsByProfile === "object" ? hh.ui.navLabelsByProfile : {};
+      if ("navLabels" in body) {
+        const rawLabels = body.navLabels;
+        if (rawLabels === null || (typeof rawLabels === "object" && !Array.isArray(rawLabels) && Object.keys(rawLabels).length === 0)) {
+          delete hh.ui.navLabelsByProfile[profile];
+        } else if (rawLabels && typeof rawLabels === "object" && !Array.isArray(rawLabels) && Object.keys(rawLabels).length <= 50) {
+          const cleanedLabels = {};
+          Object.entries(rawLabels).forEach(([k, v]) => {
+            const ks = String(k || "").trim();
+            const vs = String(v || "").trim();
+            if (ks && ks.length <= 200 && vs && vs.length <= 60) {
+              cleanedLabels[ks] = vs;
+            }
+          });
+          if (Object.keys(cleanedLabels).length) hh.ui.navLabelsByProfile[profile] = cleanedLabels;
+          else delete hh.ui.navLabelsByProfile[profile];
+        } else {
+          return jsonResponse(400, { error: "navLabels must be an object mapping page paths to tab labels" });
+        }
+      }
       await dbSet("system/household.json", hh);
       return jsonResponse(200, {
         ok: true,
         ui: {
           maxNavCategories: typeof hh.ui.maxNavCategories === "number" ? hh.ui.maxNavCategories : 6,
-          navOrder: hh.ui.navOrderByProfile[profile] || []
+          navOrder: hh.ui.navOrderByProfile[profile] || [],
+          navLabels: hh.ui.navLabelsByProfile[profile] || {}
         }
       });
     }
@@ -1657,7 +2006,13 @@
     "/api/member/state",
     "/api/member/housing",
     "/api/member/care-log",
+    "/api/member/diary",
     "/api/shared/meals",
+    "/api/shared/house",
+    "/api/shared/maintenance",
+    "/api/shared/contacts",
+    "/api/shared/media",
+    "/api/shared/diary",
     "/api/shared/priorities",
     "/api/shared/sync",
     "/api/shared/child",
@@ -1951,6 +2306,11 @@
       "/api/household",
       "/api/activity",
       "/api/shared/meals",
+      "/api/shared/house",
+      "/api/shared/maintenance",
+      "/api/shared/contacts",
+      "/api/shared/media",
+      "/api/shared/diary",
       "/api/shared/priorities",
       "/api/shared/sync",
       "/api/shared/child",
@@ -1958,7 +2318,7 @@
       "/api/shared/conflicts"
     ];
     if (me.role !== "wallboard") {
-      urls.push("/api/member/state", "/api/health");
+      urls.push("/api/member/state", "/api/member/diary", "/api/health");
     }
 
     setTimeout(async () => {
@@ -2281,7 +2641,7 @@
       await clearUserServerCache(currentServerUser);
       return jsonResponse(200, { ok: true, offline: true });
     }
-    if (basePath === "/api/auth/login" || basePath === "/api/auth/pin") {
+    if (basePath === "/api/auth/login" || basePath === "/api/auth/pin" || basePath.startsWith("/api/admin/")) {
       return jsonResponse(503, { error: "Home Life OS server is offline right now.", offline: true });
     }
 

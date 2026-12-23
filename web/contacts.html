@@ -1,0 +1,1335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Family Life OS — Contacts</title>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#0d1117" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Life OS" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <link rel="icon" type="image/png" href="reminder.png" />
+  <style>
+    :root {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface-2: #1f2630;
+      --border: #2d3540;
+      --border-hover: #445060;
+      --text: #e6edf3;
+      --text-muted: #8b949e;
+      --accent: #58a6ff;
+      --accent-soft: rgba(88, 166, 255, 0.14);
+      --green: #3fb950;
+      --green-soft: rgba(63, 185, 80, 0.14);
+      --yellow: #d29922;
+      --yellow-soft: rgba(210, 153, 34, 0.15);
+      --red: #f85149;
+      --red-soft: rgba(248, 81, 73, 0.14);
+      --purple: #a371f7;
+      --purple-soft: rgba(163, 113, 247, 0.15);
+      --gray-soft: rgba(139, 148, 158, 0.16);
+      --radius: 10px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body.light {
+      --bg: #f6f8fa;
+      --surface: #ffffff;
+      --surface-2: #f0f3f6;
+      --border: #d0d7de;
+      --border-hover: #afb8c1;
+      --text: #1f2328;
+      --text-muted: #57606a;
+      --accent: #0969da;
+      --accent-soft: rgba(9, 105, 218, 0.1);
+      --green: #1a7f37;
+      --green-soft: rgba(26, 127, 55, 0.1);
+      --yellow: #9a6700;
+      --yellow-soft: rgba(154, 103, 0, 0.12);
+      --red: #cf222e;
+      --red-soft: rgba(207, 34, 46, 0.1);
+      --purple: #8250df;
+      --purple-soft: rgba(130, 80, 223, 0.12);
+      --gray-soft: rgba(87, 96, 106, 0.12);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg); color: var(--text); font-family: var(--sans);
+      font-size: 14px; line-height: 1.45; min-height: 100vh; padding: 20px;
+    }
+    .container { max-width: 1360px; margin: 0 auto; }
+
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--border); margin-bottom: 16px;
+    }
+    .title-group h1 { font-size: 20px; font-weight: 650; letter-spacing: -0.02em; }
+    .subtitle-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 3px; font-size: 12px; color: var(--text-muted); }
+    .sync-pill {
+      display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px;
+      border-radius: 99px; font-size: 11px; font-weight: 600; font-family: var(--mono);
+    }
+    .sync-pill.synced { background: var(--green-soft); color: var(--green); }
+    .sync-pill.local { background: var(--yellow-soft); color: var(--yellow); }
+
+    .header-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .reminder-thumb {
+      width: 52px; height: 52px; border-radius: 10px; object-fit: cover; object-position: center 35%;
+      border: 2px solid var(--accent); flex-shrink: 0;
+    }
+
+    button, select, input, textarea {
+      font-family: inherit; font-size: 13px; color: var(--text);
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 6px; padding: 6px 10px; outline: none;
+    }
+    button { cursor: pointer; font-weight: 500; }
+    button:hover, select:hover, input:focus, textarea:focus { border-color: var(--border-hover); }
+    button.primary { background: var(--accent); color: #fff; border-color: transparent; }
+    button.primary:hover { filter: brightness(1.08); }
+    button.small { padding: 4px 9px; font-size: 12px; }
+    button.danger { color: var(--red); }
+    button.ghost { background: transparent; border-color: transparent; }
+    button.ghost:hover { background: var(--surface-2); border-color: var(--border); }
+
+    .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+    .tab-btn {
+      background: transparent; border: 1px solid transparent; color: var(--text-muted);
+      padding: 7px 14px; border-radius: 7px; font-weight: 600; text-decoration: none;
+      display: inline-flex; align-items: center; gap: 5px; font-size: 13px;
+    }
+    .tab-btn:hover { color: var(--text); border-color: var(--border); }
+    .tab-btn.active { background: var(--surface); border-color: var(--border); color: var(--text); }
+
+    .panel {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 16px; margin-bottom: 16px;
+      display: flex; flex-direction: column; gap: 12px;
+    }
+
+    .toolbar {
+      display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
+    }
+    .toolbar-left { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; flex: 1; min-width: 240px; }
+    .toolbar-right { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .search-input { flex: 1; min-width: 200px; max-width: 420px; }
+
+    .filter-pills { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .pill-btn {
+      background: var(--surface-2); border: 1px solid var(--border); color: var(--text-muted);
+      padding: 4px 10px; border-radius: 99px; font-size: 12px; font-weight: 600;
+    }
+    .pill-btn:hover { color: var(--text); border-color: var(--border-hover); }
+    .pill-btn.active { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+
+    .stats-bar {
+      display: flex; flex-wrap: wrap; gap: 12px; align-items: center; font-size: 12px; color: var(--text-muted);
+    }
+
+    .export-wrap { position: relative; display: inline-block; }
+    .export-menu {
+      position: absolute; right: 0; top: calc(100% + 4px); min-width: 190px;
+      background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+      padding: 6px; display: none; flex-direction: column; gap: 4px; z-index: 40;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+    .export-menu.open { display: flex; }
+    .export-menu button { text-align: left; background: transparent; border-color: transparent; padding: 6px 10px; }
+    .export-menu button:hover { background: var(--surface-2); border-color: var(--border); }
+
+    .badge {
+      font-size: 11px; padding: 2px 8px; border-radius: 99px; font-weight: 600;
+      background: var(--gray-soft); color: var(--text-muted); white-space: nowrap;
+      display: inline-flex; align-items: center; gap: 4px;
+    }
+    .badge.green { background: var(--green-soft); color: var(--green); }
+    .badge.accent { background: var(--accent-soft); color: var(--accent); }
+    .badge.yellow { background: var(--yellow-soft); color: var(--yellow); }
+    .badge.red { background: var(--red-soft); color: var(--red); }
+    .badge.purple { background: var(--purple-soft); color: var(--purple); }
+    .badge.mono { font-family: var(--mono); }
+
+    .card-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 12px;
+    }
+    .contact-card {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 9px;
+      padding: 13px 14px; display: flex; flex-direction: column; gap: 8px;
+      transition: border-color 0.15s;
+    }
+    .contact-card:hover { border-color: var(--border-hover); }
+    .contact-card.fav { border-left: 3px solid var(--yellow); }
+
+    .card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+    .card-title-wrap { display: flex; align-items: center; gap: 6px; min-width: 0; }
+    .star-btn {
+      background: transparent; border: none; padding: 0 2px; font-size: 16px; line-height: 1;
+      color: var(--text-muted); cursor: pointer;
+    }
+    .star-btn.active { color: var(--yellow); }
+    .card-name { font-weight: 650; font-size: 15px; word-break: break-word; cursor: pointer; }
+    .card-name:hover { color: var(--accent); }
+    .card-sub { font-size: 12.5px; color: var(--text-muted); }
+
+    .card-lines { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; }
+    .card-line { display: flex; align-items: baseline; gap: 6px; word-break: break-word; }
+    .card-line a { color: var(--accent); text-decoration: none; }
+    .card-line a:hover { text-decoration: underline; }
+    .card-line-lbl { color: var(--text-muted); font-size: 11px; text-transform: uppercase; min-width: 52px; }
+
+    .tag-row { display: flex; flex-wrap: wrap; gap: 4px; }
+    .tag-chip {
+      font-size: 11px; padding: 1px 7px; border-radius: 99px;
+      background: var(--surface-2); border: 1px solid var(--border); color: var(--text-muted);
+    }
+
+    .notes-preview {
+      font-size: 12.5px; color: var(--text-muted); background: var(--surface);
+      border: 1px solid var(--border); border-radius: 6px; padding: 7px 9px;
+      white-space: pre-wrap; max-height: 76px; overflow: hidden;
+    }
+    .card-actions {
+      display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+      padding-top: 8px; border-top: 1px solid var(--border); margin-top: auto;
+    }
+    .card-actions .spacer { margin-left: auto; }
+
+    .empty-state {
+      color: var(--text-muted); font-size: 13px; padding: 28px 16px; text-align: center;
+      border: 1px dashed var(--border); border-radius: 8px;
+    }
+
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.65);
+      display: none; align-items: center; justify-content: center; padding: 16px; z-index: 100;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 18px; width: 100%; max-width: 580px; max-height: 92vh; overflow-y: auto;
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .modal.wide { max-width: 720px; }
+    .modal h3 { font-size: 16px; font-weight: 650; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    .field label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); font-weight: 600; }
+    .field input, .field select, .field textarea { width: 100%; }
+    .field-row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    @media (max-width: 560px) { .field-row { grid-template-columns: 1fr; } }
+    .modal-actions {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      padding-top: 10px; border-top: 1px solid var(--border); flex-wrap: wrap;
+    }
+    .modal-actions-right { display: flex; gap: 8px; margin-left: auto; }
+
+    .detail-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px;
+      background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px;
+    }
+    .detail-item { display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; word-break: break-word; }
+    .detail-item .lbl { font-size: 10.5px; text-transform: uppercase; color: var(--text-muted); font-weight: 600; }
+    .detail-item a { color: var(--accent); text-decoration: none; }
+
+    .note-log-list { display: flex; flex-direction: column; gap: 8px; max-height: 280px; overflow-y: auto; }
+    .note-entry {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 7px; padding: 9px 11px;
+      display: flex; flex-direction: column; gap: 4px;
+    }
+    .note-entry-head {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      font-size: 11.5px; color: var(--text-muted); font-family: var(--mono);
+    }
+    .note-entry-text { font-size: 13px; white-space: pre-wrap; word-break: break-word; }
+
+    .preview-table-wrap {
+      max-height: 240px; overflow: auto; border: 1px solid var(--border); border-radius: 8px;
+    }
+    table.preview-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    table.preview-table th, table.preview-table td {
+      padding: 6px 8px; text-align: left; border-bottom: 1px solid var(--border);
+    }
+    table.preview-table th { background: var(--surface-2); color: var(--text-muted); position: sticky; top: 0; }
+
+    .toast {
+      position: fixed; bottom: 18px; right: 18px; background: var(--surface-2); border: 1px solid var(--accent);
+      color: var(--text); padding: 8px 14px; border-radius: 8px; font-size: 12px; font-weight: 600;
+      opacity: 0; pointer-events: none; transition: opacity 0.2s; z-index: 200;
+    }
+    .toast.show { opacity: 1; }
+  </style>
+  <script src="lifeos-local.js"></script>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="title-group">
+        <h1>Contacts</h1>
+        <div class="subtitle-row">
+          <span class="sync-pill local" id="syncPill">○ Connecting...</span>
+          <span id="updatedAtText">Shared file: contacts.json</span>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="btnReload">Reload Disk</button>
+        <button id="btnTheme">Light / Dark</button>
+        <a href="reminder.png" target="_blank"><img src="reminder.png" alt="Reminder" class="reminder-thumb" /></a>
+      </div>
+    </header>
+
+    <nav class="tabs" data-lifeos-nav="shared"></nav>
+
+    <section class="panel">
+      <div class="toolbar">
+        <div class="toolbar-left">
+          <input type="search" id="searchInput" class="search-input" placeholder="Search name, phone, email, company, tags, notes..." />
+          <select id="sortSelect" aria-label="Sort contacts">
+            <option value="fav-name">Sort: Favorites &amp; Name</option>
+            <option value="name">Sort: Name A–Z</option>
+            <option value="updated">Sort: Recently Updated</option>
+            <option value="category">Sort: Category</option>
+          </select>
+        </div>
+        <div class="toolbar-right">
+          <button id="btnImport">Import</button>
+          <div class="export-wrap">
+            <button id="btnExportMenu">Export ▾</button>
+            <div class="export-menu" id="exportMenu">
+              <button type="button" id="btnExportJson">JSON (Full Backup + Notes)</button>
+              <button type="button" id="btnExportCsv">CSV (Spreadsheet / Google)</button>
+              <button type="button" id="btnExportVcf">vCard (.vcf for Phones)</button>
+            </div>
+          </div>
+          <button class="primary" id="btnAddContact">+ Add Contact</button>
+        </div>
+      </div>
+
+      <div class="filter-pills" id="categoryPills"></div>
+
+      <div class="stats-bar" id="statsBar"></div>
+
+      <div class="card-grid" id="contactsGrid"></div>
+    </section>
+  </div>
+
+  <!-- Add / Edit Contact Modal -->
+  <div class="modal-backdrop" id="editModal">
+    <div class="modal wide">
+      <h3 id="editModalTitle">Add Contact</h3>
+      <input type="hidden" id="fId" />
+      <div class="field-row">
+        <div class="field">
+          <label for="fName">Full Name *</label>
+          <input type="text" id="fName" placeholder="e.g. Dr. Pat Rivera" />
+        </div>
+        <div class="field">
+          <label for="fCategory">Category</label>
+          <select id="fCategory">
+            <option value="Family">Family</option>
+            <option value="Friends">Friends</option>
+            <option value="Medical">Medical</option>
+            <option value="School & Care">School &amp; Care</option>
+            <option value="Work">Work</option>
+            <option value="Services">Services</option>
+            <option value="Emergency">Emergency</option>
+            <option value="General">General</option>
+          </select>
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="fRelationship">Relationship / Label</label>
+          <input type="text" id="fRelationship" placeholder="e.g. Pediatrician, Neighbor, Aunt" />
+        </div>
+        <div class="field">
+          <label for="fCompany">Company / Organization</label>
+          <input type="text" id="fCompany" placeholder="e.g. Oak Creek Clinic" />
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="fRole">Role / Title</label>
+          <input type="text" id="fRole" placeholder="e.g. Office Manager" />
+        </div>
+        <div class="field">
+          <label for="fPhone">Phone</label>
+          <input type="text" id="fPhone" placeholder="e.g. 555-0142" />
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="fEmail">Email</label>
+          <input type="email" id="fEmail" placeholder="name@example.com" />
+        </div>
+        <div class="field">
+          <label for="fBirthday">Birthday</label>
+          <input type="text" id="fBirthday" placeholder="YYYY-MM-DD or MM-DD" />
+        </div>
+      </div>
+      <div class="field">
+        <label for="fAddress">Address</label>
+        <input type="text" id="fAddress" placeholder="Street, City, State, ZIP" />
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="fWebsite">Website / Portal</label>
+          <input type="text" id="fWebsite" placeholder="https://..." />
+        </div>
+        <div class="field">
+          <label for="fTags">Tags (comma-separated)</label>
+          <input type="text" id="fTags" placeholder="e.g. emergency, local, babysitter" />
+        </div>
+      </div>
+      <div class="field">
+        <label for="fNotes">Profile Notes (allergies, preferences, gate code, gift ideas, etc.)</label>
+        <textarea id="fNotes" rows="3" placeholder="Persistent notes stored on this contact..."></textarea>
+      </div>
+      <label style="display:flex; align-items:center; gap:8px; font-size:13px; cursor:pointer;">
+        <input type="checkbox" id="fFavorite" style="width:auto;" /> Pin as Favorite
+      </label>
+      <div class="modal-actions">
+        <button class="danger small" id="btnDeleteContact" style="display:none;">Delete Contact</button>
+        <div class="modal-actions-right">
+          <button id="btnCancelEdit">Cancel</button>
+          <button class="primary" id="btnSaveContact">Save Contact</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Contact Details & Notes Modal -->
+  <div class="modal-backdrop" id="detailModal">
+    <div class="modal wide">
+      <h3>
+        <span id="detailTitle">Contact</span>
+        <span class="badge accent" id="detailCatBadge">General</span>
+      </h3>
+      <div class="detail-grid" id="detailGrid"></div>
+
+      <div class="field">
+        <label for="detailProfileNotes">Profile Notes (auto-saved when you click Save Notes)</label>
+        <textarea id="detailProfileNotes" rows="3" placeholder="Persistent notes on this contact..."></textarea>
+        <div style="display:flex; justify-content:flex-end; margin-top:4px;">
+          <button class="small" id="btnSaveProfileNotes">Save Profile Notes</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>Dated Notes Log</label>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <input type="date" id="newNoteDate" style="width:150px;" />
+          <input type="text" id="newNoteText" placeholder="Add a dated note (e.g. met for coffee, referred by...)" style="flex:1; min-width:200px;" />
+          <button class="primary small" id="btnAddNoteLog">+ Add Note</button>
+        </div>
+      </div>
+
+      <div class="note-log-list" id="detailNoteLog"></div>
+
+      <div class="modal-actions">
+        <button class="small" id="btnDetailEdit">Edit Fields</button>
+        <button class="small" id="btnDetailVcf">Download .vcf</button>
+        <div class="modal-actions-right">
+          <button class="primary" id="btnCloseDetail">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Import Modal -->
+  <div class="modal-backdrop" id="importModal">
+    <div class="modal wide">
+      <h3>Import Contacts (CSV, vCard .vcf, or JSON)</h3>
+      <div style="font-size:12.5px; color:var(--text-muted);">
+        Supports Life OS JSON backups, Google / Apple / Excel CSV exports, and standard vCard (<code>.vcf</code>) files. Nothing is saved until you click <strong>Import</strong>.
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="importFile">Choose File (.vcf, .csv, .json)</label>
+          <input type="file" id="importFile" accept=".vcf,.vcard,.csv,.json,.txt,text/vcard,text/csv,application/json" />
+        </div>
+        <div class="field">
+          <label for="importMode">Duplicate Handling</label>
+          <select id="importMode">
+            <option value="merge">Merge duplicates &amp; add new (Recommended)</option>
+            <option value="append">Add all as new contacts</option>
+            <option value="replace">Replace entire contact list</option>
+          </select>
+        </div>
+      </div>
+      <div class="field">
+        <label for="importRaw">Or paste CSV / vCard / JSON text directly</label>
+        <textarea id="importRaw" rows="4" placeholder="Paste .vcf, .csv, or .json content here..."></textarea>
+      </div>
+      <div id="importPreviewWrap" style="display:none;">
+        <div id="importSummary" style="font-size:12.5px; margin-bottom:6px; font-weight:600;"></div>
+        <div class="preview-table-wrap">
+          <table class="preview-table">
+            <thead>
+              <tr><th>Name</th><th>Category</th><th>Phone</th><th>Email</th><th>Notes</th><th>Status</th></tr>
+            </thead>
+            <tbody id="importPreviewBody"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button class="small" id="btnParseImport">Preview Paste</button>
+        <div class="modal-actions-right">
+          <button id="btnCancelImport">Cancel</button>
+          <button class="primary" id="btnConfirmImport" disabled>Import Contacts</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const $ = id => document.getElementById(id);
+    const DEFAULT_CATEGORIES = ["Family", "Friends", "Medical", "School & Care", "Work", "Services", "Emergency", "General"];
+
+    let state = { version: 1, updatedAt: null, contacts: [] };
+    let currentUser = "family";
+    let activeCategory = "All";
+    let activeDetailId = null;
+    let parsedImportList = [];
+
+    function esc(s) {
+      return String(s ?? "").replace(/[&<>"']/g, c => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[c]));
+    }
+
+    function todayIso() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    }
+
+    function makeId(prefix) {
+      return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    }
+
+    function showToast(msg) {
+      const t = $("toast");
+      t.textContent = msg;
+      t.classList.add("show");
+      clearTimeout(t._timer);
+      t._timer = setTimeout(() => t.classList.remove("show"), 2400);
+    }
+
+    function setSyncPill(ok, text) {
+      const p = $("syncPill");
+      p.className = "sync-pill " + (ok ? "synced" : "local");
+      p.textContent = (ok ? "● " : "○ ") + text;
+    }
+
+    function applyThemeFromStorage() {
+      const saved = localStorage.getItem("lifeos_theme");
+      if (saved === "light") document.body.classList.add("light");
+    }
+
+    $("btnTheme").onclick = () => {
+      document.body.classList.toggle("light");
+      localStorage.setItem("lifeos_theme", document.body.classList.contains("light") ? "light" : "dark");
+    };
+
+    function normalizeContact(raw) {
+      const tags = Array.isArray(raw.tags)
+        ? raw.tags.map(t => String(t || "").trim()).filter(Boolean)
+        : String(raw.tags || "").split(/[;,]/).map(t => t.trim()).filter(Boolean);
+      const noteLog = Array.isArray(raw.noteLog)
+        ? raw.noteLog.filter(n => n && String(n.text || "").trim()).map(n => ({
+            id: String(n.id || makeId("cn")),
+            date: String(n.date || todayIso()),
+            text: String(n.text || "").trim(),
+            author: String(n.author || "")
+          }))
+        : [];
+      return {
+        id: String(raw.id || makeId("ct")),
+        name: String(raw.name || "").trim(),
+        category: String(raw.category || "General").trim() || "General",
+        relationship: String(raw.relationship || "").trim(),
+        company: String(raw.company || "").trim(),
+        role: String(raw.role || "").trim(),
+        phone: String(raw.phone || "").trim(),
+        email: String(raw.email || "").trim(),
+        address: String(raw.address || "").trim(),
+        birthday: String(raw.birthday || "").trim(),
+        website: String(raw.website || "").trim(),
+        tags: [...new Set(tags)],
+        favorite: Boolean(raw.favorite),
+        notes: String(raw.notes || "").trim(),
+        noteLog,
+        createdAt: raw.createdAt || new Date().toISOString(),
+        updatedAt: raw.updatedAt || new Date().toISOString()
+      };
+    }
+
+    async function saveContacts(toastMsg) {
+      state.updatedAt = new Date().toISOString();
+      setSyncPill(false, "Saving...");
+      try {
+        const res = await fetch("/api/shared/contacts", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(state)
+        });
+        if (!res.ok) throw new Error("Save failed");
+        setSyncPill(true, "Synced");
+        $("updatedAtText").textContent = `Updated ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
+        if (toastMsg) showToast(toastMsg);
+      } catch {
+        setSyncPill(false, "Offline / Save queued");
+        if (toastMsg) showToast(toastMsg + " (offline)");
+      }
+      renderAll();
+    }
+
+    function catBadgeClass(cat) {
+      const c = String(cat || "").toLowerCase();
+      if (c === "family") return "accent";
+      if (c === "friends") return "green";
+      if (c === "medical" || c === "emergency") return "red";
+      if (c === "school & care") return "purple";
+      if (c === "services" || c === "work") return "yellow";
+      return "";
+    }
+
+    function getFilteredContacts() {
+      const q = $("searchInput").value.trim().toLowerCase();
+      const sort = $("sortSelect").value;
+      let list = state.contacts.slice();
+
+      if (activeCategory === "Favorites") {
+        list = list.filter(c => c.favorite);
+      } else if (activeCategory !== "All") {
+        list = list.filter(c => (c.category || "General") === activeCategory);
+      }
+
+      if (q) {
+        list = list.filter(c => {
+          const hay = [
+            c.name, c.category, c.relationship, c.company, c.role,
+            c.phone, c.email, c.address, c.birthday, c.website,
+            (c.tags || []).join(" "), c.notes,
+            (c.noteLog || []).map(n => n.text).join(" ")
+          ].join(" ").toLowerCase();
+          return hay.includes(q);
+        });
+      }
+
+      list.sort((a, b) => {
+        if (sort === "fav-name") {
+          if (Boolean(a.favorite) !== Boolean(b.favorite)) return a.favorite ? -1 : 1;
+          return (a.name || "").localeCompare(b.name || "");
+        }
+        if (sort === "name") return (a.name || "").localeCompare(b.name || "");
+        if (sort === "updated") return String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""));
+        if (sort === "category") {
+          const cmp = (a.category || "").localeCompare(b.category || "");
+          return cmp !== 0 ? cmp : (a.name || "").localeCompare(b.name || "");
+        }
+        return 0;
+      });
+      return list;
+    }
+
+    function renderCategoryPills() {
+      const counts = { All: state.contacts.length, Favorites: state.contacts.filter(c => c.favorite).length };
+      const extras = new Set();
+      state.contacts.forEach(c => {
+        const cat = c.category || "General";
+        counts[cat] = (counts[cat] || 0) + 1;
+        if (!DEFAULT_CATEGORIES.includes(cat)) extras.add(cat);
+      });
+      const pills = ["All", "Favorites", ...DEFAULT_CATEGORIES, ...Array.from(extras).sort()];
+      $("categoryPills").innerHTML = pills
+        .filter(p => p === "All" || p === "Favorites" || (counts[p] || 0) > 0)
+        .map(p => {
+          const label = p === "Favorites" ? `★ Favorites (${counts.Favorites})` : `${p} (${counts[p] || 0})`;
+          return `<button type="button" class="pill-btn ${activeCategory === p ? "active" : ""}" data-cat="${esc(p)}">${esc(label)}</button>`;
+        }).join("");
+
+      $("categoryPills").querySelectorAll("button").forEach(btn => {
+        btn.onclick = () => { activeCategory = btn.dataset.cat; renderAll(); };
+      });
+    }
+
+    function renderAll() {
+      renderCategoryPills();
+      const list = getFilteredContacts();
+      const totalNotes = state.contacts.reduce((sum, c) => sum + (c.notes ? 1 : 0) + (c.noteLog || []).length, 0);
+      $("statsBar").innerHTML = `
+        <span>Showing <strong>${list.length}</strong> of <strong>${state.contacts.length}</strong> contacts</span>
+        <span>·</span>
+        <span>${state.contacts.filter(c => c.favorite).length} favorites</span>
+        <span>·</span>
+        <span>${totalNotes} notes stored</span>
+      `;
+
+      const grid = $("contactsGrid");
+      if (!list.length) {
+        grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;">
+          ${state.contacts.length ? "No contacts match the current filter or search." : "No contacts yet. Click <strong>+ Add Contact</strong> or <strong>Import</strong> a CSV, vCard (.vcf), or JSON file."}
+        </div>`;
+        return;
+      }
+
+      grid.innerHTML = list.map(c => {
+        const subBits = [c.relationship, c.role, c.company].filter(Boolean);
+        const noteCount = (c.noteLog || []).length;
+        const lines = [];
+        if (c.phone) lines.push(`<div class="card-line"><span class="card-line-lbl">Phone</span><a href="tel:${esc(c.phone)}">${esc(c.phone)}</a></div>`);
+        if (c.email) lines.push(`<div class="card-line"><span class="card-line-lbl">Email</span><a href="mailto:${esc(c.email)}">${esc(c.email)}</a></div>`);
+        if (c.address) lines.push(`<div class="card-line"><span class="card-line-lbl">Addr</span><span>${esc(c.address)}</span></div>`);
+        if (c.birthday) lines.push(`<div class="card-line"><span class="card-line-lbl">B-Day</span><span>${esc(c.birthday)}</span></div>`);
+        if (c.website) {
+          const href = /^https?:\/\//i.test(c.website) ? c.website : `https://${c.website}`;
+          lines.push(`<div class="card-line"><span class="card-line-lbl">Web</span><a href="${esc(href)}" target="_blank" rel="noopener">${esc(c.website)}</a></div>`);
+        }
+
+        const latestLog = (c.noteLog || [])[0];
+        const previewText = c.notes || (latestLog ? `[${latestLog.date}] ${latestLog.text}` : "");
+
+        return `<article class="contact-card ${c.favorite ? "fav" : ""}">
+          <div class="card-head">
+            <div class="card-title-wrap">
+              <button type="button" class="star-btn ${c.favorite ? "active" : ""}" data-star="${esc(c.id)}" title="Toggle favorite">${c.favorite ? "★" : "☆"}</button>
+              <div>
+                <div class="card-name" data-open="${esc(c.id)}">${esc(c.name || c.company || "Unnamed")}</div>
+                ${subBits.length ? `<div class="card-sub">${esc(subBits.join(" · "))}</div>` : ""}
+              </div>
+            </div>
+            <span class="badge ${catBadgeClass(c.category)}">${esc(c.category || "General")}</span>
+          </div>
+          ${lines.length ? `<div class="card-lines">${lines.join("")}</div>` : ""}
+          ${(c.tags || []).length ? `<div class="tag-row">${c.tags.map(t => `<span class="tag-chip">#${esc(t)}</span>`).join("")}</div>` : ""}
+          ${previewText ? `<div class="notes-preview">${esc(previewText)}</div>` : ""}
+          <div class="card-actions">
+            <button class="small" data-open="${esc(c.id)}">Notes${noteCount ? ` (${noteCount})` : ""}</button>
+            <button class="small" data-edit="${esc(c.id)}">Edit</button>
+            <button class="small ghost" data-vcf="${esc(c.id)}" title="Download vCard">.vcf</button>
+            <span class="spacer"></span>
+            <button class="small danger ghost" data-del="${esc(c.id)}">Delete</button>
+          </div>
+        </article>`;
+      }).join("");
+
+      grid.querySelectorAll("[data-star]").forEach(el => {
+        el.onclick = () => {
+          const c = state.contacts.find(x => x.id === el.dataset.star);
+          if (!c) return;
+          c.favorite = !c.favorite;
+          c.updatedAt = new Date().toISOString();
+          saveContacts(c.favorite ? `Pinned ${c.name}` : `Unpinned ${c.name}`);
+        };
+      });
+      grid.querySelectorAll("[data-open]").forEach(el => {
+        el.onclick = () => openDetailModal(el.dataset.open);
+      });
+      grid.querySelectorAll("[data-edit]").forEach(el => {
+        el.onclick = () => openEditModal(el.dataset.edit);
+      });
+      grid.querySelectorAll("[data-vcf]").forEach(el => {
+        el.onclick = () => {
+          const c = state.contacts.find(x => x.id === el.dataset.vcf);
+          if (c) downloadFile(`${slugify(c.name || "contact")}.vcf`, contactsToVcf([c]), "text/vcard;charset=utf-8");
+        };
+      });
+      grid.querySelectorAll("[data-del]").forEach(el => {
+        el.onclick = () => deleteContactById(el.dataset.del);
+      });
+    }
+
+    function openEditModal(id) {
+      const c = id ? state.contacts.find(x => x.id === id) : null;
+      $("editModalTitle").textContent = c ? "Edit Contact" : "Add Contact";
+      $("fId").value = c ? c.id : "";
+      $("fName").value = c ? c.name : "";
+      const catSel = $("fCategory");
+      const catVal = c ? (c.category || "General") : "General";
+      if (!Array.from(catSel.options).some(o => o.value === catVal)) {
+        const opt = document.createElement("option");
+        opt.value = catVal; opt.textContent = catVal;
+        catSel.appendChild(opt);
+      }
+      catSel.value = catVal;
+      $("fRelationship").value = c ? c.relationship : "";
+      $("fCompany").value = c ? c.company : "";
+      $("fRole").value = c ? c.role : "";
+      $("fPhone").value = c ? c.phone : "";
+      $("fEmail").value = c ? c.email : "";
+      $("fAddress").value = c ? c.address : "";
+      $("fBirthday").value = c ? c.birthday : "";
+      $("fWebsite").value = c ? c.website : "";
+      $("fTags").value = c ? (c.tags || []).join(", ") : "";
+      $("fNotes").value = c ? c.notes : "";
+      $("fFavorite").checked = c ? Boolean(c.favorite) : false;
+      $("btnDeleteContact").style.display = c ? "inline-block" : "none";
+      $("editModal").classList.add("open");
+      setTimeout(() => $("fName").focus(), 40);
+    }
+
+    function closeEditModal() { $("editModal").classList.remove("open"); }
+
+    function deleteContactById(id) {
+      const c = state.contacts.find(x => x.id === id);
+      if (!c) return;
+      if (!confirm(`Delete contact "${c.name || "Unnamed"}" and all its notes?`)) return;
+      state.contacts = state.contacts.filter(x => x.id !== id);
+      closeEditModal();
+      closeDetailModal();
+      saveContacts(`Deleted ${c.name || "contact"}`);
+    }
+
+    $("btnAddContact").onclick = () => openEditModal(null);
+    $("btnCancelEdit").onclick = closeEditModal;
+    $("btnDeleteContact").onclick = () => deleteContactById($("fId").value);
+    $("btnSaveContact").onclick = () => {
+      const name = $("fName").value.trim();
+      const company = $("fCompany").value.trim();
+      if (!name && !company) { showToast("Enter a name or company"); return; }
+      const id = $("fId").value;
+      const existing = id ? state.contacts.find(x => x.id === id) : null;
+      const now = new Date().toISOString();
+      const payload = normalizeContact({
+        id: existing ? existing.id : makeId("ct"),
+        name: name || company,
+        category: $("fCategory").value,
+        relationship: $("fRelationship").value,
+        company,
+        role: $("fRole").value,
+        phone: $("fPhone").value,
+        email: $("fEmail").value,
+        address: $("fAddress").value,
+        birthday: $("fBirthday").value,
+        website: $("fWebsite").value,
+        tags: $("fTags").value,
+        favorite: $("fFavorite").checked,
+        notes: $("fNotes").value,
+        noteLog: existing ? existing.noteLog : [],
+        createdAt: existing ? existing.createdAt : now,
+        updatedAt: now
+      });
+      if (existing) {
+        const idx = state.contacts.findIndex(x => x.id === existing.id);
+        state.contacts[idx] = payload;
+      } else {
+        state.contacts.push(payload);
+      }
+      closeEditModal();
+      saveContacts(existing ? `Updated ${payload.name}` : `Added ${payload.name}`);
+    };
+
+    function openDetailModal(id) {
+      const c = state.contacts.find(x => x.id === id);
+      if (!c) return;
+      activeDetailId = c.id;
+      $("detailTitle").textContent = (c.favorite ? "★ " : "") + (c.name || c.company || "Unnamed");
+      const badge = $("detailCatBadge");
+      badge.textContent = c.category || "General";
+      badge.className = "badge " + catBadgeClass(c.category);
+
+      const fields = [
+        ["Relationship", c.relationship],
+        ["Company", c.company],
+        ["Role", c.role],
+        ["Phone", c.phone, c.phone ? `tel:${c.phone}` : null],
+        ["Email", c.email, c.email ? `mailto:${c.email}` : null],
+        ["Address", c.address],
+        ["Birthday", c.birthday],
+        ["Website", c.website, c.website ? (/^https?:\/\//i.test(c.website) ? c.website : `https://${c.website}`) : null],
+        ["Tags", (c.tags || []).join(", ")]
+      ].filter(([, val]) => val);
+
+      $("detailGrid").innerHTML = fields.length
+        ? fields.map(([lbl, val, href]) => `<div class="detail-item">
+            <span class="lbl">${esc(lbl)}</span>
+            <span>${href ? `<a href="${esc(href)}" ${href.startsWith("http") ? 'target="_blank" rel="noopener"' : ""}>${esc(val)}</a>` : esc(val)}</span>
+          </div>`).join("")
+        : `<div style="color:var(--text-muted); font-size:12.5px;">No contact details yet. Click Edit Fields to add phone, email, or address.</div>`;
+
+      $("detailProfileNotes").value = c.notes || "";
+      $("newNoteDate").value = todayIso();
+      $("newNoteText").value = "";
+      renderDetailNoteLog(c);
+      $("detailModal").classList.add("open");
+    }
+
+    function renderDetailNoteLog(c) {
+      const logs = c.noteLog || [];
+      if (!logs.length) {
+        $("detailNoteLog").innerHTML = `<div class="empty-state" style="padding:14px;">No dated notes yet. Add one above to keep a running history on this contact.</div>`;
+        return;
+      }
+      $("detailNoteLog").innerHTML = logs.map(n => `<div class="note-entry">
+        <div class="note-entry-head">
+          <span>${esc(n.date || "")}${n.author ? ` · ${esc(n.author)}` : ""}</span>
+          <button type="button" class="small danger ghost" data-del-note="${esc(n.id)}">Remove</button>
+        </div>
+        <div class="note-entry-text">${esc(n.text)}</div>
+      </div>`).join("");
+
+      $("detailNoteLog").querySelectorAll("[data-del-note]").forEach(btn => {
+        btn.onclick = () => {
+          c.noteLog = (c.noteLog || []).filter(n => n.id !== btn.dataset.delNote);
+          c.updatedAt = new Date().toISOString();
+          renderDetailNoteLog(c);
+          saveContacts("Removed note");
+        };
+      });
+    }
+
+    function closeDetailModal() { $("detailModal").classList.remove("open"); activeDetailId = null; }
+
+    $("btnCloseDetail").onclick = closeDetailModal;
+    $("btnDetailEdit").onclick = () => { const id = activeDetailId; closeDetailModal(); openEditModal(id); };
+    $("btnDetailVcf").onclick = () => {
+      const c = state.contacts.find(x => x.id === activeDetailId);
+      if (c) downloadFile(`${slugify(c.name || "contact")}.vcf`, contactsToVcf([c]), "text/vcard;charset=utf-8");
+    };
+    $("btnSaveProfileNotes").onclick = () => {
+      const c = state.contacts.find(x => x.id === activeDetailId);
+      if (!c) return;
+      c.notes = $("detailProfileNotes").value.trim();
+      c.updatedAt = new Date().toISOString();
+      saveContacts("Saved profile notes");
+    };
+    $("btnAddNoteLog").onclick = () => {
+      const c = state.contacts.find(x => x.id === activeDetailId);
+      const text = $("newNoteText").value.trim();
+      if (!c || !text) { showToast("Enter note text first"); return; }
+      c.noteLog = c.noteLog || [];
+      c.noteLog.unshift({
+        id: makeId("cn"),
+        date: $("newNoteDate").value || todayIso(),
+        text,
+        author: currentUser
+      });
+      c.updatedAt = new Date().toISOString();
+      $("newNoteText").value = "";
+      renderDetailNoteLog(c);
+      saveContacts("Added dated note");
+    };
+    $("newNoteText").addEventListener("keydown", e => { if (e.key === "Enter") $("btnAddNoteLog").click(); });
+
+    /* ---------------- Export Helpers (JSON, CSV, vCard 3.0) ---------------- */
+    function slugify(s) {
+      return String(s || "contacts").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "contacts";
+    }
+
+    function downloadFile(filename, content, mime) {
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url; a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    function csvCell(val) {
+      const s = String(val ?? "");
+      if (/[",\r\n]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
+      return s;
+    }
+
+    function contactsToCsv(list) {
+      const headers = ["Name", "Category", "Relationship", "Company", "Role", "Phone", "Email", "Address", "Birthday", "Website", "Tags", "Favorite", "Notes", "NoteLog"];
+      const rows = [headers.join(",")];
+      list.forEach(c => {
+        const logStr = (c.noteLog || []).map(n => `[${n.date || ""}] ${n.text || ""}`).join(" | ");
+        rows.push([
+          c.name, c.category, c.relationship, c.company, c.role, c.phone, c.email,
+          c.address, c.birthday, c.website, (c.tags || []).join("; "),
+          c.favorite ? "yes" : "no", c.notes, logStr
+        ].map(csvCell).join(","));
+      });
+      return rows.join("\r\n");
+    }
+
+    function vcfEscape(s) {
+      return String(s ?? "")
+        .replace(/\\/g, "\\\\")
+        .replace(/\r\n|\r|\n/g, "\\n")
+        .replace(/;/g, "\\;")
+        .replace(/,/g, "\\,");
+    }
+
+    function contactsToVcf(list) {
+      return list.map(c => {
+        const parts = (c.name || "").trim().split(/\s+/);
+        const first = parts[0] || "";
+        const last = parts.length > 1 ? parts.slice(1).join(" ") : "";
+        const lines = ["BEGIN:VCARD", "VERSION:3.0"];
+        lines.push(`FN:${vcfEscape(c.name || c.company || "Unnamed")}`);
+        lines.push(`N:${vcfEscape(last)};${vcfEscape(first)};;;`);
+        if (c.company) lines.push(`ORG:${vcfEscape(c.company)}`);
+        if (c.role) lines.push(`TITLE:${vcfEscape(c.role)}`);
+        if (c.phone) lines.push(`TEL;TYPE=CELL:${c.phone.replace(/[\r\n]/g, "")}`);
+        if (c.email) lines.push(`EMAIL;TYPE=INTERNET:${c.email.replace(/[\r\n]/g, "")}`);
+        if (c.address) lines.push(`ADR;TYPE=HOME:;;${vcfEscape(c.address)};;;;`);
+        if (c.birthday) lines.push(`BDAY:${c.birthday.replace(/[\r\n]/g, "")}`);
+        if (c.website) lines.push(`URL:${c.website.replace(/[\r\n]/g, "")}`);
+        const cats = [c.category, ...(c.tags || [])].filter(Boolean);
+        if (cats.length) lines.push(`CATEGORIES:${cats.map(vcfEscape).join(",")}`);
+        const noteChunks = [];
+        if (c.relationship) noteChunks.push(`Relationship: ${c.relationship}`);
+        if (c.notes) noteChunks.push(c.notes);
+        if ((c.noteLog || []).length) {
+          noteChunks.push("Notes Log:\n" + c.noteLog.map(n => `- ${n.date || ""}: ${n.text}`).join("\n"));
+        }
+        if (noteChunks.length) lines.push(`NOTE:${vcfEscape(noteChunks.join("\n\n"))}`);
+        lines.push("END:VCARD");
+        return lines.join("\r\n");
+      }).join("\r\n");
+    }
+
+    $("btnExportMenu").onclick = (e) => {
+      e.stopPropagation();
+      $("exportMenu").classList.toggle("open");
+    };
+    document.addEventListener("click", () => $("exportMenu").classList.remove("open"));
+
+    $("btnExportJson").onclick = () => {
+      downloadFile(`lifeos-contacts-${todayIso()}.json`, JSON.stringify(state, null, 2), "application/json");
+      showToast(`Exported ${state.contacts.length} contacts as JSON`);
+    };
+    $("btnExportCsv").onclick = () => {
+      downloadFile(`lifeos-contacts-${todayIso()}.csv`, contactsToCsv(state.contacts), "text/csv;charset=utf-8");
+      showToast(`Exported ${state.contacts.length} contacts as CSV`);
+    };
+    $("btnExportVcf").onclick = () => {
+      downloadFile(`lifeos-contacts-${todayIso()}.vcf`, contactsToVcf(state.contacts), "text/vcard;charset=utf-8");
+      showToast(`Exported ${state.contacts.length} contacts as vCard (.vcf)`);
+    };
+
+    /* ---------------- Import Helpers (JSON, CSV, vCard) ---------------- */
+    function parseCsvRows(text) {
+      const rows = [];
+      let row = [], cell = "", inQuotes = false;
+      for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        if (inQuotes) {
+          if (ch === '"' && text[i + 1] === '"') { cell += '"'; i++; }
+          else if (ch === '"') inQuotes = false;
+          else cell += ch;
+        } else {
+          if (ch === '"') inQuotes = true;
+          else if (ch === ",") { row.push(cell); cell = ""; }
+          else if (ch === "\n") { row.push(cell); rows.push(row); row = []; cell = ""; }
+          else if (ch !== "\r") cell += ch;
+        }
+      }
+      if (cell.length || row.length) { row.push(cell); rows.push(row); }
+      return rows.filter(r => r.some(c => String(c || "").trim() !== ""));
+    }
+
+    function parseCsvContacts(text) {
+      const rows = parseCsvRows(text);
+      if (rows.length < 2) return [];
+      const headers = rows[0].map(h => String(h || "").trim().toLowerCase());
+      const idx = (...names) => {
+        for (const n of names) {
+          const i = headers.indexOf(n);
+          if (i !== -1) return i;
+        }
+        for (const n of names) {
+          const i = headers.findIndex(h => h.includes(n));
+          if (i !== -1) return i;
+        }
+        return -1;
+      };
+      const iName = idx("name", "full name", "display name", "fn");
+      const iFirst = idx("first name", "given name");
+      const iLast = idx("last name", "family name", "surname");
+      const iCat = idx("category", "group membership", "group");
+      const iRel = idx("relationship", "relation");
+      const iComp = idx("company", "organization name", "organization", "org");
+      const iRole = idx("role", "organization title", "title", "job title");
+      const iPhone = idx("phone", "phone 1 - value", "mobile phone", "telephone", "tel");
+      const iEmail = idx("email", "e-mail 1 - value", "e-mail address", "mail");
+      const iAddr = idx("address", "address 1 - formatted", "home address", "street");
+      const iBday = idx("birthday", "bday");
+      const iWeb = idx("website", "website 1 - value", "url");
+      const iTags = idx("tags", "labels");
+      const iFav = idx("favorite", "starred");
+      const iNotes = idx("notes", "note");
+      const iLog = idx("notelog", "note log");
+
+      const get = (r, i) => (i >= 0 && i < r.length) ? String(r[i] || "").trim() : "";
+      const out = [];
+      for (let rIdx = 1; rIdx < rows.length; rIdx++) {
+        const r = rows[rIdx];
+        const combinedName = [get(r, iFirst), get(r, iLast)].filter(Boolean).join(" ").trim();
+        const name = get(r, iName) || combinedName;
+        const company = get(r, iComp);
+        if (!name && !company && !get(r, iPhone) && !get(r, iEmail)) continue;
+        const rawLog = get(r, iLog);
+        const noteLog = rawLog ? rawLog.split(/\s*\|\s*/).map(chunk => {
+          const m = chunk.match(/^\[([^\]]*)\]\s*(.*)$/);
+          return m ? { id: makeId("cn"), date: m[1] || todayIso(), text: m[2] } : { id: makeId("cn"), date: todayIso(), text: chunk };
+        }).filter(n => n.text) : [];
+        let cat = get(r, iCat);
+        if (cat.includes(":::")) cat = cat.split(":::")[0].replace(/^\*\s*/, "").trim();
+        out.push(normalizeContact({
+          name: name || company || get(r, iEmail) || get(r, iPhone),
+          category: cat || "General",
+          relationship: get(r, iRel),
+          company,
+          role: get(r, iRole),
+          phone: get(r, iPhone),
+          email: get(r, iEmail),
+          address: get(r, iAddr),
+          birthday: get(r, iBday),
+          website: get(r, iWeb),
+          tags: get(r, iTags),
+          favorite: /^(yes|true|1|★)$/i.test(get(r, iFav)),
+          notes: get(r, iNotes),
+          noteLog
+        }));
+      }
+      return out;
+    }
+
+    function vcfUnescape(s) {
+      return String(s ?? "")
+        .replace(/\\n/gi, "\n")
+        .replace(/\\,/g, ",")
+        .replace(/\\;/g, ";")
+        .replace(/\\\\/g, "\\");
+    }
+
+    function parseVcfContacts(text) {
+      // Unfold folded vCard lines (CRLF/LF followed by space or tab)
+      const unfolded = text.replace(/\r\n/g, "\n").replace(/\r/g, "\n").replace(/\n[ \t]/g, "");
+      const blocks = unfolded.split(/BEGIN:VCARD/i).slice(1);
+      const out = [];
+      for (const blk of blocks) {
+        const body = blk.split(/END:VCARD/i)[0] || "";
+        const lines = body.split("\n").map(l => l.trim()).filter(Boolean);
+        const rec = { name: "", company: "", role: "", phone: "", email: "", address: "", birthday: "", website: "", category: "General", tags: [], notes: "" };
+        for (const line of lines) {
+          const colon = line.indexOf(":");
+          if (colon === -1) continue;
+          const keyPart = line.slice(0, colon).toUpperCase();
+          const key = keyPart.split(";")[0].replace(/^ITEM\d+\./, "");
+          let val = line.slice(colon + 1).trim();
+          if (keyPart.includes("ENCODING=QUOTED-PRINTABLE")) {
+            val = val.replace(/=([0-9A-F]{2})/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
+          }
+          val = vcfUnescape(val);
+          if (key === "FN" && !rec.name) rec.name = val;
+          else if (key === "N" && !rec.name) {
+            const p = val.split(";");
+            rec.name = [p[1], p[0]].filter(Boolean).join(" ").trim();
+          }
+          else if (key === "ORG" && !rec.company) rec.company = val.split(";")[0].trim();
+          else if (key === "TITLE" && !rec.role) rec.role = val;
+          else if (key === "TEL" && !rec.phone) rec.phone = val;
+          else if (key === "EMAIL" && !rec.email) rec.email = val;
+          else if (key === "ADR" && !rec.address) {
+            rec.address = val.split(";").map(x => x.trim()).filter(Boolean).join(", ");
+          }
+          else if (key === "BDAY" && !rec.birthday) rec.birthday = val;
+          else if (key === "URL" && !rec.website) rec.website = val;
+          else if (key === "CATEGORIES") {
+            const cats = val.split(",").map(x => x.trim()).filter(Boolean);
+            if (cats.length) {
+              rec.category = cats[0];
+              rec.tags.push(...cats.slice(1));
+            }
+          }
+          else if (key === "NOTE") {
+            rec.notes = rec.notes ? `${rec.notes}\n${val}` : val;
+          }
+        }
+        if (rec.name || rec.company || rec.phone || rec.email) {
+          if (!rec.name) rec.name = rec.company || rec.email || rec.phone;
+          out.push(normalizeContact(rec));
+        }
+      }
+      return out;
+    }
+
+    function parseImportText(rawText) {
+      const trimmed = String(rawText || "").trim();
+      if (!trimmed) return [];
+      if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+        const parsed = JSON.parse(trimmed);
+        const arr = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.contacts) ? parsed.contacts : []);
+        return arr.filter(x => x && typeof x === "object").map(normalizeContact);
+      }
+      if (/BEGIN:VCARD/i.test(trimmed)) {
+        return parseVcfContacts(trimmed);
+      }
+      return parseCsvContacts(trimmed);
+    }
+
+    function normDigits(s) { return String(s || "").replace(/\D/g, ""); }
+
+    function findExistingMatch(incoming) {
+      const incEmail = incoming.email.toLowerCase();
+      const incPhone = normDigits(incoming.phone);
+      const incName = incoming.name.toLowerCase();
+      return state.contacts.find(c => {
+        if (incEmail && c.email && c.email.toLowerCase() === incEmail) return true;
+        if (incPhone.length >= 7 && normDigits(c.phone) === incPhone) return true;
+        if (incName && c.name && c.name.toLowerCase() === incName) return true;
+        return false;
+      });
+    }
+
+    function renderImportPreview() {
+      const wrap = $("importPreviewWrap");
+      const btn = $("btnConfirmImport");
+      if (!parsedImportList.length) {
+        wrap.style.display = "none";
+        btn.disabled = true;
+        return;
+      }
+      const mode = $("importMode").value;
+      let matchCount = 0;
+      const rowsHtml = parsedImportList.slice(0, 100).map(c => {
+        const m = mode === "merge" ? findExistingMatch(c) : null;
+        if (m) matchCount++;
+        const status = mode === "replace" ? "Replace" : (m ? "Merge" : "New");
+        return `<tr>
+          <td><strong>${esc(c.name)}</strong></td>
+          <td>${esc(c.category)}</td>
+          <td>${esc(c.phone)}</td>
+          <td>${esc(c.email)}</td>
+          <td>${esc((c.notes || "").slice(0, 45))}</td>
+          <td><span class="badge ${m ? "yellow" : "green"}">${status}</span></td>
+        </tr>`;
+      }).join("");
+      $("importSummary").textContent = `Parsed ${parsedImportList.length} contact${parsedImportList.length === 1 ? "" : "s"}${mode === "merge" ? ` (${parsedImportList.length - matchCount} new, ${matchCount} matching existing)` : ""}.`;
+      $("importPreviewBody").innerHTML = rowsHtml;
+      wrap.style.display = "block";
+      btn.disabled = false;
+    }
+
+    function runImportParse(text) {
+      try {
+        parsedImportList = parseImportText(text);
+        if (!parsedImportList.length) showToast("No contacts found in that data");
+        renderImportPreview();
+      } catch (err) {
+        parsedImportList = [];
+        renderImportPreview();
+        showToast("Could not parse import data: " + err.message);
+      }
+    }
+
+    $("btnImport").onclick = () => {
+      parsedImportList = [];
+      $("importFile").value = "";
+      $("importRaw").value = "";
+      $("importPreviewWrap").style.display = "none";
+      $("btnConfirmImport").disabled = true;
+      $("importModal").classList.add("open");
+    };
+    $("btnCancelImport").onclick = () => $("importModal").classList.remove("open");
+    $("importMode").onchange = renderImportPreview;
+    $("btnParseImport").onclick = () => runImportParse($("importRaw").value);
+    $("importFile").onchange = async (e) => {
+      const f = e.target.files && e.target.files[0];
+      if (!f) return;
+      const text = await f.text();
+      $("importRaw").value = text;
+      runImportParse(text);
+    };
+
+    $("btnConfirmImport").onclick = () => {
+      if (!parsedImportList.length) return;
+      const mode = $("importMode").value;
+      if (mode === "replace") {
+        if (!confirm(`Replace all ${state.contacts.length} existing contacts with ${parsedImportList.length} imported contacts?`)) return;
+        state.contacts = parsedImportList.map(c => ({ ...c, id: makeId("ct") }));
+      } else if (mode === "append") {
+        parsedImportList.forEach(c => state.contacts.push({ ...c, id: makeId("ct") }));
+      } else {
+        parsedImportList.forEach(inc => {
+          const ex = findExistingMatch(inc);
+          if (!ex) {
+            state.contacts.push({ ...inc, id: makeId("ct") });
+          } else {
+            ["relationship", "company", "role", "phone", "email", "address", "birthday", "website"].forEach(k => {
+              if (!ex[k] && inc[k]) ex[k] = inc[k];
+            });
+            if ((!ex.category || ex.category === "General") && inc.category && inc.category !== "General") {
+              ex.category = inc.category;
+            }
+            ex.tags = [...new Set([...(ex.tags || []), ...(inc.tags || [])])];
+            if (inc.notes && !String(ex.notes || "").includes(inc.notes)) {
+              ex.notes = ex.notes ? `${ex.notes}\n\n${inc.notes}` : inc.notes;
+            }
+            if ((inc.noteLog || []).length) {
+              const seen = new Set((ex.noteLog || []).map(n => `${n.date}|${n.text}`));
+              inc.noteLog.forEach(n => {
+                if (!seen.has(`${n.date}|${n.text}`)) ex.noteLog.push(n);
+              });
+            }
+            ex.favorite = ex.favorite || inc.favorite;
+            ex.updatedAt = new Date().toISOString();
+          }
+        });
+      }
+      $("importModal").classList.remove("open");
+      saveContacts(`Imported ${parsedImportList.length} contact${parsedImportList.length === 1 ? "" : "s"}`);
+    };
+
+    /* ---------------- Load & Init ---------------- */
+    $("searchInput").oninput = renderAll;
+    $("sortSelect").onchange = renderAll;
+    ["editModal", "detailModal", "importModal"].forEach(mid => {
+      $(mid).addEventListener("click", e => { if (e.target === $(mid)) $(mid).classList.remove("open"); });
+    });
+
+    async function loadMe() {
+      try {
+        const res = await fetch("/api/auth/me", { cache: "no-store" });
+        if (res.ok) {
+          const me = await res.json();
+          if (me && (me.displayName || me.user)) currentUser = me.displayName || me.user;
+        }
+      } catch {}
+    }
+
+    async function loadContacts() {
+      setSyncPill(false, "Loading...");
+      try {
+        const res = await fetch("/api/shared/contacts", { cache: "no-store" });
+        if (!res.ok) throw new Error("Failed");
+        const data = await res.json();
+        state = {
+          version: data.version || 1,
+          updatedAt: data.updatedAt || null,
+          contacts: Array.isArray(data.contacts) ? data.contacts.map(normalizeContact) : []
+        };
+        setSyncPill(true, "Synced");
+        if (state.updatedAt) {
+          $("updatedAtText").textContent = `Updated ${new Date(state.updatedAt).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}`;
+        }
+        renderAll();
+      } catch {
+        setSyncPill(false, "Offline");
+        renderAll();
+      }
+    }
+
+    $("btnReload").onclick = () => { loadContacts(); showToast("Reloaded from disk"); };
+
+    applyThemeFromStorage();
+    loadMe();
+    loadContacts();
+  </script>
+  <script src="lifeos-session.js"></script>
+</body>
+</html>

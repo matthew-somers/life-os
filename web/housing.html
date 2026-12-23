@@ -116,6 +116,23 @@
     }
     .tab-btn.active { background: var(--surface); border-color: var(--border); color: var(--text); }
 
+    .sub-tabs {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+      padding: 6px 10px; margin-bottom: 16px;
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+    }
+    .sub-tabs-label {
+      font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
+      color: var(--text-muted); margin-right: 4px;
+    }
+    .sub-tab {
+      text-decoration: none; color: var(--text-muted); font-size: 12.5px; font-weight: 600;
+      padding: 5px 11px; border-radius: 7px; border: 1px solid transparent;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .sub-tab:hover { color: var(--text); background: var(--surface-2); border-color: var(--border); }
+    .sub-tab.active { color: var(--accent); background: var(--accent-soft); border-color: var(--accent); }
+
     .panel {
       background: var(--surface);
       border: 1px solid var(--border);
@@ -212,6 +229,13 @@
     </header>
 
     <nav class="tabs" data-lifeos-nav="shared"></nav>
+
+    <nav class="sub-tabs" aria-label="House sub-pages">
+      <span class="sub-tabs-label">House</span>
+      <a href="house.html" class="sub-tab">House Facts</a>
+      <a href="maintenance.html" class="sub-tab">Home Maintenance</a>
+      <a href="housing.html" class="sub-tab active">Housing Financial Model</a>
+    </nav>
 
     <section class="panel">
       <h2>Model Inputs <span class="badge accent">Adjust any number to recalculate live</span></h2>

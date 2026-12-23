@@ -43,8 +43,9 @@ Pull a specific module only when the conversation actually needs it (hot/active 
 python3 scripts/lifeos_cli.py read --profile <id> --module <mod> [--all] [--days 14] [--limit 20]
 python3 scripts/lifeos_cli.py search --profile <id> --query "<term>"
 ```
-- **Shared modules (any profile):** `family-context`, `priorities`, `meals`, `sync`, `conflicts`, `child`, `finances`, `activity`, `history`, `digest`, `custom-pages`
+- **Shared modules (any profile):** `family-context`, `priorities`, `meals`, `maintenance`, `sync`, `conflicts`, `child`, `finances`, `activity`, `history`, `digest`, `custom-pages`
 - **Personal modules (member profile only):** `state`, `coach`, `health`, `history-personal`, `housing`, `care-log`
+- **Consent-gated diary modules (explicit user consent required):** `diary` (shared Family Diary) and `private-diary` (member's own Private Diary). **NEVER read, search, or inspect `shared/diary.json` or `<member>/diary.json`** unless the user explicitly grants consent in the current conversation—and only then pass `--consent` to `lifeos_cli.py read --module diary|private-diary --consent`.
 - Never read raw `system/health_data.json` or full `history.json` directly—always use `read --module health` or `read --module history`.
 
 ## 3. Surgical Writes (Auto-Logs Activity & History)

@@ -10,6 +10,7 @@ description: Template for a dedicated per-member Life OS workspace. Copy to prof
 ## 1. Strict Privacy Firewall
 - **Allowed:** `$LIFE_OS_DATA_DIR/<DATA_DIR>/*` and `$LIFE_OS_DATA_DIR/shared/*`.
 - **Strictly Forbidden:** **NEVER read, search, quote, inspect, or reveal any other household member's private directory.**
+- **Consent-Gated Diary:** **NEVER read, search, summarize, or inspect `shared/diary.json` or `<DATA_DIR>/diary.json`** unless **<DISPLAY_NAME>** explicitly grants consent in the current conversation (only then use `lifeos_cli.py read --module diary|private-diary --consent`).
 
 ## 2. Token-Efficient Check-In & Updates
 - **Turn 1 (single call):** Run:

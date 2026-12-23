@@ -4,13 +4,31 @@
     "/priorities.html",
     "/child.html",
     "/meals.html",
+    "/house.html",
+    "/maintenance.html",
+    "/contacts.html",
+    "/media.html",
+    "/diary.html",
     "/sync.html",
     "/conflicts.html",
     "/finances.html",
     "/health.html",
     "/history.html",
-    "/goal-page.html"
+    "/goal-page.html",
+    "/admin.html"
   ]);
+
+  const TOP_NAV_EXCLUDED_PATHS = new Set([
+    "/maintenance.html",
+    "/housing.html",
+    "/history.html",
+    "/admin.html"
+  ]);
+
+  const NAV_PARENT_MAP = {
+    "/maintenance.html": "/house.html",
+    "/housing.html": "/house.html"
+  };
 
   function esc(s) {
     return String(s ?? "").replace(/[&<>"']/g, c => ({
@@ -759,15 +777,75 @@
     }).catch(() => {});
   }
 
+  function navLabelsStorageKey(me) {
+    return "lifeos_nav_labels_" + String(me?.id || "default");
+  }
+
+  function sanitizeNavLabels(raw) {
+    const out = {};
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
+    Object.entries(raw).forEach(([k, v]) => {
+      const key = normHrefKey(k);
+      const val = String(v || "").trim().slice(0, 60);
+      if (key && val) out[key] = val;
+    });
+    return out;
+  }
+
+  function getNavLabels(me, household) {
+    const cfg = household?.ui?.navLabels;
+    if (cfg && typeof cfg === "object" && !Array.isArray(cfg)) {
+      const cleaned = sanitizeNavLabels(cfg);
+      try {
+        if (Object.keys(cleaned).length) localStorage.setItem(navLabelsStorageKey(me), JSON.stringify(cleaned));
+        else localStorage.removeItem(navLabelsStorageKey(me));
+      } catch {}
+      return cleaned;
+    }
+    try {
+      const raw = localStorage.getItem(navLabelsStorageKey(me));
+      if (raw) return sanitizeNavLabels(JSON.parse(raw));
+    } catch {}
+    return {};
+  }
+
+  function setNavLabels(labelsMap) {
+    const cleaned = sanitizeNavLabels(labelsMap);
+    const me = _navState.me;
+    const hh = _navState.household;
+    if (me) {
+      try {
+        if (Object.keys(cleaned).length) localStorage.setItem(navLabelsStorageKey(me), JSON.stringify(cleaned));
+        else localStorage.removeItem(navLabelsStorageKey(me));
+      } catch {}
+    }
+    if (hh) {
+      hh.ui = hh.ui || {};
+      hh.ui.navLabels = cleaned;
+    }
+    if (me && hh) {
+      renderStandardNav(me, hh);
+      syncHeaderNavLimitControl();
+    }
+    fetch("/api/household/ui", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ navLabels: cleaned })
+    }).catch(() => {});
+  }
+
   function buildStandardNavItems(me, household, ignoreCustomOrder) {
     const items = [];
     const seen = new Set();
+    const customLabels = getNavLabels(me, household);
     function addItem(hrefRaw, label, scope) {
       const href = relHref(hrefRaw);
       const key = normHrefKey(hrefRaw);
-      if (!href || !key || seen.has(key)) return;
+      const np = normPath(hrefRaw);
+      if (!href || !key || seen.has(key) || (np && TOP_NAV_EXCLUDED_PATHS.has(np))) return;
       seen.add(key);
-      items.push({ href, key, path: normPath(hrefRaw), label: String(label || href), scope });
+      const defaultLabel = String(label || href);
+      items.push({ href, key, path: np, defaultLabel, label: customLabels[key] || defaultLabel, scope });
     }
 
     const personalNav = (me && me.role !== "wallboard" && Array.isArray(me.nav)) ? me.nav : [];
@@ -926,6 +1004,125 @@
     };
   }
 
+  function openNavRenameModal(initialKey) {
+    if (document.getElementById("lifeosRenameBackdrop")) return;
+    const me = _navState.me;
+    const household = _navState.household;
+    if (!me || !household) return;
+
+    const items = buildStandardNavItems(me, household, false);
+    if (!items.length) return;
+    const activeItem = (initialKey && items.find(i => i.key === initialKey))
+      || items.find(isNavItemActive)
+      || items[0];
+
+    const backdrop = document.createElement("div");
+    backdrop.className = "lifeos-pin-backdrop";
+    backdrop.id = "lifeosRenameBackdrop";
+    backdrop.innerHTML = `
+      <div class="lifeos-pin-modal">
+        <div>
+          <h3 style="font-size:16px; margin-bottom:3px;">Rename Nav Header Tab</h3>
+          <p style="font-size:12px; color:var(--text-muted, #8b949e);">
+            Customize the navigation tab label for <strong>${esc(me.displayName || "your profile")}</strong>.
+          </p>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:6px;">
+          <label for="lifeosRenameSelect" style="font-size:11.5px; color:var(--text-muted, #8b949e);">Tab</label>
+          <select id="lifeosRenameSelect" style="width:100%; padding:8px 10px; border-radius:7px; border:1px solid var(--border, #2d3540); background:var(--bg, #0d1117); color:var(--text, #e6edf3); font-size:13px;"></select>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:6px;">
+          <label for="lifeosRenameInput" style="font-size:11.5px; color:var(--text-muted, #8b949e);">Tab label</label>
+          <input type="text" id="lifeosRenameInput" maxlength="60" autocomplete="off" placeholder="Enter tab name..." style="width:100%; padding:8px 10px; border-radius:7px; border:1px solid var(--border, #2d3540); background:var(--bg, #0d1117); color:var(--text, #e6edf3); font-size:13.5px;" />
+          <div id="lifeosRenameHint" style="font-size:11.5px; color:var(--text-muted, #8b949e);"></div>
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:4px;">
+          <button type="button" id="lifeosRenameReset" style="font-size:12px;">Reset Default</button>
+          <div style="display:flex; gap:8px;">
+            <button type="button" id="lifeosRenameCancel">Cancel</button>
+            <button type="button" class="primary" id="lifeosRenameSave">Save</button>
+          </div>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(backdrop);
+
+    const sel = backdrop.querySelector("#lifeosRenameSelect");
+    const inp = backdrop.querySelector("#lifeosRenameInput");
+    const hint = backdrop.querySelector("#lifeosRenameHint");
+    const resetBtn = backdrop.querySelector("#lifeosRenameReset");
+
+    items.forEach(it => {
+      const opt = document.createElement("option");
+      opt.value = it.key;
+      opt.textContent = it.label + (it.scope === "personal" ? " (Private)" : "") + (isNavItemActive(it) ? " • Current page" : "");
+      if (it.key === activeItem.key) opt.selected = true;
+      sel.appendChild(opt);
+    });
+
+    function getSelectedItem() {
+      return items.find(i => i.key === sel.value) || activeItem;
+    }
+
+    function syncSelectedUI(selectText) {
+      const item = getSelectedItem();
+      const labels = getNavLabels(me, household);
+      const currentVal = labels[item.key] || item.defaultLabel;
+      inp.value = currentVal;
+      inp.placeholder = item.defaultLabel;
+      const isCustom = Boolean(labels[item.key] && labels[item.key] !== item.defaultLabel);
+      hint.textContent = isCustom
+        ? `Default name: "${item.defaultLabel}"`
+        : `Currently using default name ("${item.defaultLabel}").`;
+      resetBtn.disabled = !isCustom;
+      if (selectText) {
+        inp.focus();
+        inp.select();
+      }
+    }
+
+    syncSelectedUI(true);
+    sel.addEventListener("change", () => syncSelectedUI(true));
+
+    function close() {
+      document.removeEventListener("keydown", onEsc);
+      backdrop.remove();
+    }
+    function onEsc(e) {
+      if (e.key === "Escape") close();
+    }
+    function saveCurrent() {
+      const item = getSelectedItem();
+      const next = inp.value.trim().slice(0, 60);
+      const labels = Object.assign({}, getNavLabels(me, household));
+      if (!next || next === item.defaultLabel) {
+        delete labels[item.key];
+      } else {
+        labels[item.key] = next;
+      }
+      setNavLabels(labels);
+      close();
+    }
+
+    document.addEventListener("keydown", onEsc);
+    backdrop.addEventListener("click", (e) => { if (e.target === backdrop) close(); });
+    backdrop.querySelector("#lifeosRenameCancel").onclick = close;
+    resetBtn.onclick = () => {
+      const item = getSelectedItem();
+      const labels = Object.assign({}, getNavLabels(me, household));
+      delete labels[item.key];
+      setNavLabels(labels);
+      close();
+    };
+    backdrop.querySelector("#lifeosRenameSave").onclick = saveCurrent;
+    inp.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        saveCurrent();
+      }
+    });
+  }
+
   function isNavItemActive(item) {
     const curFull = currentHrefKey();
     let curPath = pagePath();
@@ -933,7 +1130,7 @@
     if (item.key.includes("?")) {
       return curFull === item.key;
     }
-    return curPath === item.path;
+    return curPath === item.path || NAV_PARENT_MAP[curPath] === item.path;
   }
 
   function createLimitRowElement(maxCats, totalItems) {
@@ -1060,6 +1257,17 @@
       });
       menu.appendChild(reorderBtn);
 
+      const renameBtn = document.createElement("button");
+      renameBtn.type = "button";
+      renameBtn.className = "lifeos-cat-reorder-btn";
+      renameBtn.textContent = "Rename nav tab...";
+      renameBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        setOpen(false);
+        openNavRenameModal();
+      });
+      menu.appendChild(renameBtn);
+
       wrap.appendChild(trigger);
       wrap.appendChild(menu);
       navEl.appendChild(wrap);
@@ -1103,6 +1311,8 @@
     if (existing) existing.remove();
     const existingReorder = menu.querySelector("#lifeosHeaderNavReorder");
     if (existingReorder) existingReorder.remove();
+    const existingRename = menu.querySelector("#lifeosHeaderNavRename");
+    if (existingRename) existingRename.remove();
     if (!document.querySelector('nav.tabs[data-lifeos-nav]')) return;
     const items = buildStandardNavItems(_navState.me, _navState.household);
     const row = createLimitRowElement(getMaxNavCategories(_navState.household), items.length);
@@ -1115,13 +1325,23 @@
     reorderBtn.addEventListener("click", () => {
       openNavReorderModal();
     });
+    const renameBtn = document.createElement("button");
+    renameBtn.type = "button";
+    renameBtn.id = "lifeosHeaderNavRename";
+    renameBtn.setAttribute("role", "menuitem");
+    renameBtn.textContent = "Rename nav tab...";
+    renameBtn.addEventListener("click", () => {
+      openNavRenameModal();
+    });
     const dangerBtn = menu.querySelector("button.danger");
     if (dangerBtn) {
       menu.insertBefore(row, dangerBtn);
       menu.insertBefore(reorderBtn, dangerBtn);
+      menu.insertBefore(renameBtn, dangerBtn);
     } else {
       menu.appendChild(row);
       menu.appendChild(reorderBtn);
+      menu.appendChild(renameBtn);
     }
   }
 
@@ -1129,6 +1349,10 @@
     _navState = { me, household };
     const modules = (household?.shared?.modules || []).filter(m => m.enabled !== false && m.status !== "archived");
     const enabledSharedPaths = new Set(modules.map(m => normPath(m.href)).filter(Boolean));
+    if (enabledSharedPaths.has("/house.html")) enabledSharedPaths.add("/maintenance.html");
+    enabledSharedPaths.add("/history.html");
+    enabledSharedPaths.add("/goal-page.html");
+    enabledSharedPaths.add("/admin.html");
     const allowedPrivate = new Set((me.pages || []).map(normPath).filter(Boolean));
     const allPrivate = new Set();
     (household?.members || []).forEach(m => {
@@ -1321,23 +1545,35 @@
 
   function openQuickJump(me, household) {
     if (document.getElementById("lifeosJumpBackdrop")) return;
+    const customLabels = getNavLabels(me, household);
     const items = [];
+    const seenJump = new Set();
+    function pushJump(hrefRaw, defaultLabel, tag) {
+      const key = normHrefKey(hrefRaw);
+      const href = (hrefRaw || "").replace(/^\//, "");
+      if (!href || !key || seenJump.has(key)) return;
+      seenJump.add(key);
+      items.push({
+        label: (key && customLabels[key]) || defaultLabel,
+        defaultLabel,
+        href,
+        tag
+      });
+    }
     (household?.shared?.modules || []).forEach(m => {
       const archived = m.status === "archived" || m.enabled === false;
-      items.push({
-        label: m.label,
-        href: (m.href || "").replace(/^\//, ""),
-        tag: archived ? "Archived Reference" : "Shared Page"
-      });
+      pushJump(m.href, m.label, archived ? "Archived Reference" : "Shared Page");
     });
+    pushJump("/maintenance.html", "Home Maintenance", "House Sub-page");
+    pushJump("/history.html", "History & Audit", "Top Menu");
+    pushJump("/admin.html", "Admin Settings", "Top Menu");
     if (me && me.role !== "wallboard") {
       (me.nav || []).forEach(n => {
-        items.push({
-          label: n.label,
-          href: (n.href || "").replace(/^\//, ""),
-          tag: `${me.displayName} (Private)`
-        });
+        pushJump(n.href, n.label, `${me.displayName} (Private)`);
       });
+      if ((me.pages || []).map(normPath).includes("/housing.html")) {
+        pushJump("/housing.html", "Housing Financial Model", "House Sub-page (Private)");
+      }
     }
 
     const backdrop = document.createElement("div");
@@ -1361,7 +1597,7 @@
 
     function renderCombined(contentHits) {
       const q = inp.value.trim().toLowerCase();
-      const matchedPages = items.filter(it => !q || it.label.toLowerCase().includes(q) || it.tag.toLowerCase().includes(q));
+      const matchedPages = items.filter(it => !q || it.label.toLowerCase().includes(q) || (it.defaultLabel || "").toLowerCase().includes(q) || it.tag.toLowerCase().includes(q));
       currentTargets = [];
       let html = "";
 
@@ -1571,6 +1807,8 @@
         goals: "Goals",
         priorities: "Priority Goals",
         finances: "Financial Health",
+        house: "House",
+        maintenance: "Home Maintenance",
         meals: "Meals",
         sync: "Weekly Sync",
         conflicts: "Conflicts",
@@ -1655,6 +1893,17 @@
     menu.id = "lifeosMoreMenu";
     menu.className = "lifeos-more-menu";
     menu.setAttribute("role", "menu");
+
+    const adminBtn = document.createElement("button");
+    adminBtn.type = "button";
+    adminBtn.id = "lifeosAdminMenuBtn";
+    adminBtn.setAttribute("role", "menuitem");
+    adminBtn.textContent = "Admin";
+    adminBtn.title = "Open Admin settings (PIN, household metadata, history & audit, reset defaults)";
+    adminBtn.addEventListener("click", () => {
+      window.location.href = "admin.html";
+    });
+    menu.appendChild(adminBtn);
 
     const interstitialBtn = document.createElement("button");
     interstitialBtn.type = "button";

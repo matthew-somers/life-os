@@ -1,0 +1,837 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Life OS — Admin Settings</title>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#0d1117" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Life OS" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <link rel="icon" type="image/png" href="reminder.png" />
+  <style>
+    :root {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface-2: #1f2630;
+      --border: #2d3540;
+      --border-hover: #445060;
+      --text: #e6edf3;
+      --text-muted: #8b949e;
+      --accent: #58a6ff;
+      --accent-soft: rgba(88, 166, 255, 0.14);
+      --green: #3fb950;
+      --green-soft: rgba(63, 185, 80, 0.14);
+      --yellow: #d29922;
+      --yellow-soft: rgba(210, 153, 34, 0.15);
+      --red: #f85149;
+      --red-soft: rgba(248, 81, 73, 0.14);
+      --purple: #a371f7;
+      --purple-soft: rgba(163, 113, 247, 0.15);
+      --gray-soft: rgba(139, 148, 158, 0.16);
+      --radius: 10px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body.light {
+      --bg: #f6f8fa;
+      --surface: #ffffff;
+      --surface-2: #f0f3f6;
+      --border: #d0d7de;
+      --border-hover: #afb8c1;
+      --text: #1f2328;
+      --text-muted: #57606a;
+      --accent: #0969da;
+      --accent-soft: rgba(9, 105, 218, 0.1);
+      --green: #1a7f37;
+      --green-soft: rgba(26, 127, 55, 0.1);
+      --yellow: #9a6700;
+      --yellow-soft: rgba(154, 103, 0, 0.12);
+      --red: #cf222e;
+      --red-soft: rgba(207, 34, 46, 0.1);
+      --purple: #8250df;
+      --purple-soft: rgba(130, 80, 223, 0.12);
+      --gray-soft: rgba(87, 96, 106, 0.12);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 14px;
+      line-height: 1.45;
+      min-height: 100vh;
+      padding: 20px;
+    }
+    .container { max-width: 1120px; width: 100%; margin: 0 auto; }
+
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--border); margin-bottom: 16px;
+    }
+    .title-group h1 { font-size: 20px; font-weight: 650; letter-spacing: -0.02em; }
+    .subtitle-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 3px; font-size: 12px; color: var(--text-muted); }
+    .sync-pill { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 99px; font-size: 11px; font-weight: 600; font-family: var(--mono); }
+    .sync-pill.synced { background: var(--green-soft); color: var(--green); }
+    .sync-pill.local { background: var(--yellow-soft); color: var(--yellow); }
+
+    .header-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .reminder-thumb {
+      width: 50px; height: 50px; border-radius: 10px; object-fit: cover; object-position: center 35%;
+      border: 2px solid var(--accent); flex-shrink: 0;
+    }
+
+    button, select, input, textarea, a.nav-btn {
+      font-family: inherit; font-size: 13px; color: var(--text);
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 6px; padding: 6px 10px; outline: none; text-decoration: none;
+    }
+    input:focus, select:focus { border-color: var(--accent); }
+    button, a.nav-btn { cursor: pointer; font-weight: 500; display: inline-flex; align-items: center; gap: 6px; }
+    button:hover, a.nav-btn:hover { border-color: var(--border-hover); }
+    button.primary { background: var(--accent); color: #fff; border-color: transparent; }
+    button.primary:hover { filter: brightness(1.06); }
+    button.danger { color: var(--red); border-color: rgba(248, 81, 73, 0.35); background: var(--red-soft); }
+    button.danger:hover { border-color: var(--red); }
+    button.small { padding: 4px 9px; font-size: 12px; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+    .tab-btn {
+      background: transparent; border: 1px solid transparent; color: var(--text-muted);
+      padding: 7px 14px; border-radius: 7px; font-weight: 600; text-decoration: none;
+      display: inline-flex; align-items: center; gap: 5px; font-size: 13px; cursor: pointer;
+    }
+    .tab-btn:hover { color: var(--text); border-color: var(--border); }
+    .tab-btn.active { background: var(--surface); border-color: var(--border); color: var(--text); }
+
+    .badge {
+      display: inline-flex; align-items: center; font-size: 11px; padding: 2px 8px;
+      border-radius: 99px; font-weight: 600; background: var(--gray-soft); color: var(--text-muted);
+      white-space: nowrap;
+    }
+    .badge.green { background: var(--green-soft); color: var(--green); }
+    .badge.yellow { background: var(--yellow-soft); color: var(--yellow); }
+    .badge.accent { background: var(--accent-soft); color: var(--accent); }
+    .badge.red { background: var(--red-soft); color: var(--red); }
+
+    .lock-card {
+      max-width: 440px; margin: 40px auto; background: var(--surface);
+      border: 1px solid var(--border); border-radius: 12px; padding: 24px;
+      display: flex; flex-direction: column; gap: 14px;
+    }
+    .lock-card h2 { font-size: 17px; font-weight: 650; }
+    .lock-card p { font-size: 13px; color: var(--text-muted); }
+
+    .admin-grid {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px;
+      align-items: start;
+    }
+    @media (max-width: 860px) {
+      .admin-grid { grid-template-columns: minmax(0, 1fr); }
+    }
+    .span-2 { grid-column: 1 / -1; }
+
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 16px 18px;
+      display: flex; flex-direction: column; gap: 14px;
+    }
+    .card.danger-card { border-color: rgba(248, 81, 73, 0.35); }
+    .card-head {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 8px; padding-bottom: 10px; border-bottom: 1px solid var(--border);
+    }
+    .card-head h2 { font-size: 15px; font-weight: 650; }
+    .card-desc { font-size: 12.5px; color: var(--text-muted); }
+
+    .form-grid {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px;
+    }
+    @media (max-width: 640px) {
+      .form-grid { grid-template-columns: minmax(0, 1fr); }
+    }
+    .field { display: flex; flex-direction: column; gap: 5px; }
+    .field label { font-size: 12px; font-weight: 600; color: var(--text-muted); }
+    .field input, .field select { width: 100%; }
+
+    .sub-heading {
+      font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;
+      color: var(--text-muted); margin-top: 4px;
+    }
+
+    .item-list { display: flex; flex-direction: column; gap: 8px; }
+    .item-row {
+      display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) auto;
+      gap: 8px; align-items: center; padding: 8px 10px;
+      background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px;
+    }
+    @media (max-width: 600px) {
+      .item-row { grid-template-columns: minmax(0, 1fr); }
+    }
+    .item-row.mod-row {
+      grid-template-columns: minmax(0, 1.4fr) auto auto;
+    }
+    .mono-id { font-family: var(--mono); font-size: 11.5px; color: var(--text-muted); }
+
+    .checkbox-row {
+      display: inline-flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer;
+    }
+    .checkbox-row input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--accent); cursor: pointer; }
+
+    .audit-list { display: flex; flex-direction: column; gap: 7px; }
+    .audit-item {
+      padding: 8px 10px; background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 8px; display: flex; flex-direction: column; gap: 3px;
+    }
+    .audit-top {
+      display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px;
+      font-size: 11.5px; color: var(--text-muted);
+    }
+    .audit-summary { font-size: 13px; font-weight: 500; color: var(--text); }
+
+    .reset-row {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 10px; padding: 10px 12px; background: var(--surface-2);
+      border: 1px solid var(--border); border-radius: 8px;
+    }
+    .reset-info { flex: 1; min-width: 200px; }
+    .reset-info strong { display: block; font-size: 13.5px; margin-bottom: 2px; }
+    .reset-info span { font-size: 12px; color: var(--text-muted); }
+
+    .msg-line { font-size: 12.5px; min-height: 18px; }
+    .msg-line.err { color: var(--red); }
+    .msg-line.ok { color: var(--green); }
+
+    .actions-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; }
+    .actions-row.left { justify-content: flex-start; }
+
+    .toast {
+      position: fixed; bottom: 18px; right: 18px; background: var(--surface-2); border: 1px solid var(--accent);
+      color: var(--text); padding: 8px 14px; border-radius: 8px; font-size: 12px; font-weight: 600;
+      opacity: 0; pointer-events: none; transition: opacity 0.2s; z-index: 600;
+    }
+    .toast.show { opacity: 1; }
+  </style>
+  <script src="lifeos-local.js"></script>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="title-group">
+        <h1>Admin Settings</h1>
+        <div class="subtitle-row">
+          <span class="sync-pill local" id="syncPill">○ Connecting...</span>
+          <span id="statusSummary">Household configuration, Admin PIN, audit log, and defaults</span>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="btnLockAdmin" style="display:none;" title="Lock Admin settings now">Lock Admin</button>
+        <button id="btnReload">Reload</button>
+        <button id="btnTheme">Light / Dark</button>
+        <a href="reminder.png" target="_blank" title="Reminder">
+          <img src="reminder.png" alt="Reminder" class="reminder-thumb" onerror="this.style.display='none'" />
+        </a>
+      </div>
+    </header>
+
+    <nav class="tabs" data-lifeos-nav="shared"></nav>
+
+    <section class="lock-card" id="lockGate" style="display:none;">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+        <h2>Admin PIN Required</h2>
+        <span class="badge yellow">Locked</span>
+      </div>
+      <p>Enter the Admin PIN to view and modify household settings, Admin security, and reset defaults.</p>
+      <form id="unlockForm" style="display:flex; flex-direction:column; gap:10px;">
+        <input type="password" id="unlockPinInput" placeholder="Enter Admin PIN" autocomplete="current-password" required />
+        <div class="msg-line err" id="unlockMsg"></div>
+        <div class="actions-row">
+          <button type="submit" class="primary" id="btnUnlock">Unlock Admin</button>
+        </div>
+      </form>
+    </section>
+
+    <main class="admin-grid" id="adminMain" style="display:none;">
+      <!-- Admin PIN Security -->
+      <section class="card">
+        <div class="card-head">
+          <h2>Admin PIN Security</h2>
+          <span class="badge" id="pinStatusBadge">Checking...</span>
+        </div>
+        <p class="card-desc">
+          Protect this Admin Settings page with a 4–16 character PIN. Leave <strong>New Admin PIN</strong> blank to remove an existing PIN.
+        </p>
+        <form id="pinForm" style="display:flex; flex-direction:column; gap:10px;">
+          <div class="field" id="curPinWrap" style="display:none;">
+            <label for="adminCurPin">Current Admin PIN</label>
+            <input type="password" id="adminCurPin" placeholder="Enter current Admin PIN" autocomplete="current-password" />
+          </div>
+          <div class="form-grid">
+            <div class="field">
+              <label for="adminNewPin">New Admin PIN</label>
+              <input type="password" id="adminNewPin" placeholder="4–16 chars (blank to remove)" autocomplete="new-password" />
+            </div>
+            <div class="field">
+              <label for="adminConfirmPin">Confirm New PIN</label>
+              <input type="password" id="adminConfirmPin" placeholder="Re-enter new PIN" autocomplete="new-password" />
+            </div>
+          </div>
+          <div class="msg-line" id="pinMsg"></div>
+          <div class="actions-row">
+            <button type="submit" class="primary" id="btnSavePin">Save Admin PIN</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- History & Audit -->
+      <section class="card">
+        <div class="card-head">
+          <h2>History &amp; Audit</h2>
+          <span class="badge accent" id="auditCountBadge">Loading...</span>
+        </div>
+        <p class="card-desc">
+          Review timestamped changes across shared and personal modules, save manual snapshots, or export a privacy-scoped backup.
+        </p>
+        <div class="audit-list" id="auditPreviewList">
+          <div class="card-desc">Loading recent audit entries...</div>
+        </div>
+        <div class="actions-row left">
+          <a href="history.html" class="nav-btn" style="background:var(--accent); color:#fff; border-color:transparent;">Open Full History &amp; Audit</a>
+          <a href="/api/backup" class="nav-btn">Backup ZIP</a>
+        </div>
+      </section>
+
+      <!-- Household Overall Metadata -->
+      <section class="card span-2">
+        <div class="card-head">
+          <h2>Household Metadata</h2>
+          <span class="badge accent" id="hhMetaBadge">household.json</span>
+        </div>
+        <p class="card-desc">
+          Edit household-wide metadata, member display names and accents, dependent names, wallboard settings, and shared page visibility.
+        </p>
+        <form id="householdForm" style="display:flex; flex-direction:column; gap:14px;">
+          <div class="form-grid">
+            <div class="field">
+              <label for="hhName">Household Name</label>
+              <input type="text" id="hhName" maxlength="80" required placeholder="Family Life OS" />
+            </div>
+            <div class="field">
+              <label for="hhTimezone">Timezone (IANA)</label>
+              <input type="text" id="hhTimezone" list="tzSuggestions" maxlength="64" required placeholder="America/Los_Angeles" />
+              <datalist id="tzSuggestions">
+                <option value="America/Los_Angeles"></option>
+                <option value="America/Denver"></option>
+                <option value="America/Chicago"></option>
+                <option value="America/New_York"></option>
+                <option value="America/Anchorage"></option>
+                <option value="Pacific/Honolulu"></option>
+                <option value="America/Toronto"></option>
+                <option value="America/Vancouver"></option>
+                <option value="Europe/London"></option>
+                <option value="Europe/Paris"></option>
+                <option value="Europe/Berlin"></option>
+                <option value="Asia/Tokyo"></option>
+                <option value="Australia/Sydney"></option>
+                <option value="UTC"></option>
+              </datalist>
+            </div>
+            <div class="field">
+              <label for="wbName">Wallboard Display Name</label>
+              <input type="text" id="wbName" maxlength="60" placeholder="Family Wallboard" />
+            </div>
+            <div class="field">
+              <label for="hhMaxNav">Default Visible Nav Tabs (0 = all)</label>
+              <input type="number" id="hhMaxNav" min="0" max="20" step="1" value="6" />
+            </div>
+          </div>
+
+          <label class="checkbox-row">
+            <input type="checkbox" id="wbEnabled" />
+            <span>Enable shared Family Wallboard profile on sign-in screen</span>
+          </label>
+
+          <div class="sub-heading">Members</div>
+          <div class="item-list" id="membersList"></div>
+
+          <div class="sub-heading" id="dependentsHeading" style="display:none;">Dependents</div>
+          <div class="item-list" id="dependentsList"></div>
+
+          <div class="sub-heading">Shared Pages &amp; Modules</div>
+          <div class="item-list" id="modulesList"></div>
+
+          <div class="msg-line" id="hhMsg"></div>
+          <div class="actions-row">
+            <button type="button" id="btnRevertMeta">Discard Unsaved</button>
+            <button type="submit" class="primary" id="btnSaveMeta">Save Household Metadata</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- Reset Defaults -->
+      <section class="card danger-card span-2">
+        <div class="card-head">
+          <h2>Reset Defaults</h2>
+          <span class="badge red">Caution</span>
+        </div>
+        <p class="card-desc">
+          Restore navigation, module visibility, or personal dashboard defaults. Every reset asks for confirmation and records an audit entry.
+        </p>
+
+        <div class="reset-row">
+          <div class="reset-info">
+            <strong>Reset Navigation &amp; UI Preferences</strong>
+            <span>Restores visible tab count to 6, clears custom tab ordering, and resets renamed tab labels for all profiles.</span>
+          </div>
+          <button type="button" class="danger" id="btnResetUi">Reset UI Defaults</button>
+        </div>
+
+        <div class="reset-row">
+          <div class="reset-info">
+            <strong>Restore All Shared Modules</strong>
+            <span>Unarchives and re-enables all shared modules in household metadata without deleting any saved data.</span>
+          </div>
+          <button type="button" class="danger" id="btnResetModules">Restore Modules</button>
+        </div>
+
+        <div class="reset-row" id="resetPersonalRow">
+          <div class="reset-info">
+            <strong>Reset Personal Dashboard Defaults (<span id="resetPersonalUser">Current Member</span>)</strong>
+            <span>Resets your private goals, weekly habits, schedule, upcoming tasks, and baseline metrics back to empty defaults.</span>
+          </div>
+          <button type="button" class="danger" id="btnResetPersonal">Reset Personal Defaults</button>
+        </div>
+
+        <div class="reset-row">
+          <div class="reset-info">
+            <strong>Clear Local Browser Theme &amp; UI Cache</strong>
+            <span>Resets light/dark theme and local browser UI preferences on this device only.</span>
+          </div>
+          <button type="button" id="btnResetBrowser">Clear Browser Cache</button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    }[c]));
+
+    const CORE_PINNED_MODS = new Set(["family", "priorities", "history"]);
+    const ACCENTS = [
+      { value: "accent", label: "Blue (Accent)" },
+      { value: "purple", label: "Purple" },
+      { value: "green", label: "Green" },
+      { value: "yellow", label: "Yellow" },
+      { value: "red", label: "Red" }
+    ];
+
+    let currentMe = null;
+    let currentHousehold = null;
+    let adminStatus = { hasPin: false, unlocked: false, isMember: false };
+
+    function showToast(msg) {
+      const t = $("toast");
+      t.textContent = msg;
+      t.classList.add("show");
+      clearTimeout(t._timer);
+      t._timer = setTimeout(() => t.classList.remove("show"), 2600);
+    }
+
+    function applyTheme(theme) {
+      document.body.classList.toggle("light", theme === "light");
+      try { localStorage.setItem("lifeos_theme", theme); } catch {}
+    }
+
+    try {
+      const savedTheme = localStorage.getItem("lifeos_theme");
+      if (savedTheme === "light") applyTheme("light");
+    } catch {}
+
+    $("btnTheme").onclick = () => {
+      applyTheme(document.body.classList.contains("light") ? "dark" : "light");
+    };
+    $("btnReload").onclick = () => loadAll();
+
+    function formatStamp(iso) {
+      if (!iso) return "";
+      const d = new Date(iso);
+      if (isNaN(d.getTime())) return iso;
+      return d.toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+    }
+
+    function setSyncPill(synced, label) {
+      const pill = $("syncPill");
+      pill.className = "sync-pill " + (synced ? "synced" : "local");
+      pill.textContent = label;
+    }
+
+    function renderPinState() {
+      const badge = $("pinStatusBadge");
+      const curWrap = $("curPinWrap");
+      const lockBtn = $("btnLockAdmin");
+      if (adminStatus.hasPin) {
+        badge.className = "badge green";
+        badge.textContent = "PIN Enabled";
+        curWrap.style.display = "flex";
+        lockBtn.style.display = adminStatus.unlocked ? "inline-flex" : "none";
+      } else {
+        badge.className = "badge yellow";
+        badge.textContent = "No PIN Set";
+        curWrap.style.display = "none";
+        lockBtn.style.display = "none";
+      }
+    }
+
+    function renderHouseholdForm(hh) {
+      if (!hh) return;
+      $("hhName").value = hh.householdName || "Family Life OS";
+      $("hhTimezone").value = hh.timezone || "America/Los_Angeles";
+      const wb = (hh.shared && hh.shared.wallboard) || {};
+      $("wbName").value = wb.displayName || "Family Wallboard";
+      $("wbEnabled").checked = wb.enabled !== false;
+      const maxNav = hh.ui && typeof hh.ui.maxNavCategories === "number" ? hh.ui.maxNavCategories : 6;
+      $("hhMaxNav").value = String(maxNav);
+
+      const members = Array.isArray(hh.members) ? hh.members : [];
+      $("membersList").innerHTML = members.length
+        ? members.map((m) => `
+          <div class="item-row" data-member-id="${esc(m.id)}">
+            <input type="text" data-field="displayName" value="${esc(m.displayName || m.id)}" maxlength="60" aria-label="Member display name" />
+            <select data-field="accent" aria-label="Member accent color">
+              ${ACCENTS.map((a) => `<option value="${a.value}" ${(m.accent || "accent") === a.value ? "selected" : ""}>${a.label}</option>`).join("")}
+            </select>
+            <span class="mono-id">${esc(m.id)} · ${esc(m.role || "adult")}</span>
+          </div>
+        `).join("")
+        : `<div class="card-desc">No members configured.</div>`;
+
+      const deps = Array.isArray(hh.dependents) ? hh.dependents : [];
+      $("dependentsHeading").style.display = deps.length ? "block" : "none";
+      $("dependentsList").innerHTML = deps.map((d) => `
+        <div class="item-row" data-dep-id="${esc(d.id)}">
+          <input type="text" data-field="displayName" value="${esc(d.displayName || d.id)}" maxlength="60" aria-label="Dependent display name" />
+          <span class="mono-id">${esc(d.page || "")}</span>
+          <span class="mono-id">${esc(d.id)}</span>
+        </div>
+      `).join("");
+
+      const mods = (hh.shared && Array.isArray(hh.shared.modules)) ? hh.shared.modules : [];
+      $("modulesList").innerHTML = mods.length
+        ? mods.map((mod) => {
+          const pinned = CORE_PINNED_MODS.has(mod.id);
+          const status = mod.status === "archived" ? "archived" : "active";
+          return `
+            <div class="item-row mod-row" data-mod-id="${esc(mod.id)}">
+              <input type="text" data-field="label" value="${esc(mod.label || mod.id)}" maxlength="60" aria-label="Module label" />
+              <span class="mono-id">${esc(mod.href || "")}</span>
+              ${pinned
+                ? `<span class="badge green">Core Pinned</span>`
+                : `<select data-field="status" aria-label="Module status">
+                     <option value="active" ${status === "active" ? "selected" : ""}>Active</option>
+                     <option value="archived" ${status === "archived" ? "selected" : ""}>Archived</option>
+                   </select>`
+              }
+            </div>
+          `;
+        }).join("")
+        : `<div class="card-desc">No shared modules configured.</div>`;
+    }
+
+    async function loadAuditPreview() {
+      try {
+        const res = await fetch("/api/history?scope=all&limit=5", { cache: "no-store" });
+        if (!res.ok) {
+          $("auditCountBadge").textContent = "Unavailable";
+          $("auditPreviewList").innerHTML = `<div class="card-desc">Could not load audit preview.</div>`;
+          return;
+        }
+        const data = await res.json();
+        const entries = Array.isArray(data.entries) ? data.entries : [];
+        const total = typeof data.total === "number" ? data.total : entries.length;
+        $("auditCountBadge").textContent = `${total} total entries`;
+        if (!entries.length) {
+          $("auditPreviewList").innerHTML = `<div class="card-desc">No audit entries recorded yet.</div>`;
+          return;
+        }
+        $("auditPreviewList").innerHTML = entries.slice(0, 5).map((e) => `
+          <div class="audit-item">
+            <div class="audit-top">
+              <span><strong>${esc(e.actor || "system")}</strong> · ${esc(e.category || e.area || "General")}</span>
+              <span>${esc(formatStamp(e.timestamp))}</span>
+            </div>
+            <div class="audit-summary">${esc(e.summary || "")}</div>
+          </div>
+        `).join("");
+      } catch {
+        $("auditCountBadge").textContent = "Offline";
+        $("auditPreviewList").innerHTML = `<div class="card-desc">Audit preview unavailable offline.</div>`;
+      }
+    }
+
+    async function loadAll() {
+      try {
+        const [stRes, hhRes] = await Promise.all([
+          fetch("/api/admin/status", { cache: "no-store" }),
+          fetch("/api/household", { cache: "no-store" })
+        ]);
+        if (!stRes.ok) {
+          setSyncPill(false, "○ Sign in required");
+          return;
+        }
+        adminStatus = await stRes.json();
+        currentHousehold = hhRes.ok ? await hhRes.json() : null;
+        setSyncPill(true, "● Synced");
+        renderPinState();
+
+        if (adminStatus.hasPin && !adminStatus.unlocked) {
+          $("lockGate").style.display = "flex";
+          $("adminMain").style.display = "none";
+          $("unlockPinInput").value = "";
+          $("unlockMsg").textContent = "";
+          $("unlockPinInput").focus();
+          return;
+        }
+
+        $("lockGate").style.display = "none";
+        $("adminMain").style.display = "grid";
+        renderHouseholdForm(currentHousehold);
+
+        const personalRow = $("resetPersonalRow");
+        if (currentMe && currentMe.role !== "wallboard") {
+          personalRow.style.display = "flex";
+          $("resetPersonalUser").textContent = currentMe.displayName || currentMe.user;
+          $("btnResetPersonal").disabled = false;
+        } else {
+          personalRow.style.display = "flex";
+          $("resetPersonalUser").textContent = "Sign in as a member";
+          $("btnResetPersonal").disabled = true;
+        }
+
+        loadAuditPreview();
+      } catch {
+        setSyncPill(false, "○ Offline");
+      }
+    }
+
+    $("unlockForm").onsubmit = async (e) => {
+      e.preventDefault();
+      $("unlockMsg").textContent = "";
+      const pin = $("unlockPinInput").value.trim();
+      try {
+        const res = await fetch("/api/admin/unlock", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ pin })
+        });
+        const out = await res.json();
+        if (!res.ok) {
+          $("unlockMsg").textContent = out.error || "Incorrect Admin PIN";
+          return;
+        }
+        showToast("Admin unlocked");
+        await loadAll();
+      } catch {
+        $("unlockMsg").textContent = "Could not reach server";
+      }
+    };
+
+    $("btnLockAdmin").onclick = async () => {
+      try {
+        await fetch("/api/admin/lock", { method: "POST" });
+        showToast("Admin locked");
+        await loadAll();
+      } catch {}
+    };
+
+    $("pinForm").onsubmit = async (e) => {
+      e.preventDefault();
+      const msg = $("pinMsg");
+      msg.className = "msg-line";
+      msg.textContent = "";
+      const currentPin = $("adminCurPin").value.trim();
+      const newPin = $("adminNewPin").value.trim();
+      const confirmPin = $("adminConfirmPin").value.trim();
+
+      if (newPin !== confirmPin) {
+        msg.className = "msg-line err";
+        msg.textContent = "New Admin PIN and confirmation do not match.";
+        return;
+      }
+      if (newPin && (newPin.length < 4 || newPin.length > 16)) {
+        msg.className = "msg-line err";
+        msg.textContent = "Admin PIN must be 4–16 characters (or blank to remove).";
+        return;
+      }
+
+      try {
+        const res = await fetch("/api/admin/pin", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ currentPin, newPin })
+        });
+        const out = await res.json();
+        if (!res.ok) {
+          msg.className = "msg-line err";
+          msg.textContent = out.error || "Failed to update Admin PIN";
+          return;
+        }
+        $("adminCurPin").value = "";
+        $("adminNewPin").value = "";
+        $("adminConfirmPin").value = "";
+        adminStatus.hasPin = Boolean(out.hasPin);
+        adminStatus.unlocked = true;
+        renderPinState();
+        msg.className = "msg-line ok";
+        msg.textContent = out.hasPin ? "Admin PIN saved." : "Admin PIN removed.";
+        showToast(out.hasPin ? "Admin PIN updated" : "Admin PIN removed");
+        loadAuditPreview();
+      } catch {
+        msg.className = "msg-line err";
+        msg.textContent = "Server error updating PIN";
+      }
+    };
+
+    $("btnRevertMeta").onclick = () => {
+      renderHouseholdForm(currentHousehold);
+      $("hhMsg").textContent = "";
+      showToast("Reverted unsaved edits");
+    };
+
+    $("householdForm").onsubmit = async (e) => {
+      e.preventDefault();
+      const msg = $("hhMsg");
+      msg.className = "msg-line";
+      msg.textContent = "";
+
+      const members = Array.from(document.querySelectorAll("#membersList .item-row")).map((row) => ({
+        id: row.dataset.memberId,
+        displayName: row.querySelector('[data-field="displayName"]').value.trim(),
+        accent: row.querySelector('[data-field="accent"]').value
+      }));
+      const dependents = Array.from(document.querySelectorAll("#dependentsList .item-row")).map((row) => ({
+        id: row.dataset.depId,
+        displayName: row.querySelector('[data-field="displayName"]').value.trim()
+      }));
+      const modules = Array.from(document.querySelectorAll("#modulesList .item-row")).map((row) => {
+        const statusEl = row.querySelector('[data-field="status"]');
+        return {
+          id: row.dataset.modId,
+          label: row.querySelector('[data-field="label"]').value.trim(),
+          status: statusEl ? statusEl.value : "active"
+        };
+      });
+
+      const payload = {
+        householdName: $("hhName").value.trim(),
+        timezone: $("hhTimezone").value.trim(),
+        wallboard: {
+          displayName: $("wbName").value.trim(),
+          enabled: $("wbEnabled").checked
+        },
+        ui: {
+          maxNavCategories: Number($("hhMaxNav").value)
+        },
+        members,
+        dependents,
+        modules
+      };
+
+      try {
+        const res = await fetch("/api/admin/household", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const out = await res.json();
+        if (res.status === 403 && out.adminLocked) {
+          await loadAll();
+          return;
+        }
+        if (!res.ok) {
+          msg.className = "msg-line err";
+          msg.textContent = out.error || "Could not save household metadata";
+          return;
+        }
+        currentHousehold = out.household || currentHousehold;
+        renderHouseholdForm(currentHousehold);
+        msg.className = "msg-line ok";
+        msg.textContent = (out.changes && out.changes.length)
+          ? `Saved ${out.changes.length} change${out.changes.length === 1 ? "" : "s"}.`
+          : "No changes to save.";
+        showToast("Household metadata saved");
+        loadAuditPreview();
+      } catch {
+        msg.className = "msg-line err";
+        msg.textContent = "Server error saving metadata";
+      }
+    };
+
+    async function runReset(scope, confirmText) {
+      if (!confirm(confirmText)) return;
+      try {
+        const res = await fetch("/api/admin/reset", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ scope })
+        });
+        const out = await res.json();
+        if (res.status === 403 && out.adminLocked) {
+          await loadAll();
+          return;
+        }
+        if (!res.ok) {
+          alert(out.error || "Reset failed");
+          return;
+        }
+        showToast(out.summary || "Reset complete");
+        await loadAll();
+      } catch {
+        alert("Server error running reset");
+      }
+    }
+
+    $("btnResetUi").onclick = () => runReset(
+      "ui",
+      "Reset visible nav tab count to 6, clear custom tab order, and remove custom tab labels for all profiles?"
+    );
+    $("btnResetModules").onclick = () => runReset(
+      "modules",
+      "Restore all shared modules to active and visible? (Your saved data will not be deleted.)"
+    );
+    $("btnResetPersonal").onclick = () => runReset(
+      "personal",
+      "Reset your personal dashboard goals, weekly habits, schedule, upcoming tasks, and baseline metrics back to defaults? This cannot be undone."
+    );
+    $("btnResetBrowser").onclick = () => {
+      if (!confirm("Clear local browser theme and UI preferences on this device and reload?")) return;
+      try {
+        localStorage.removeItem("lifeos_theme");
+        localStorage.removeItem("lifeos_ios_install_dismissed");
+      } catch {}
+      window.location.reload();
+    };
+
+    window.addEventListener("DOMContentLoaded", async () => {
+      try {
+        if (window.LIFEOS_CONTEXT) {
+          const ctx = await window.LIFEOS_CONTEXT;
+          if (ctx && ctx.me) currentMe = ctx.me;
+        }
+      } catch {}
+      await loadAll();
+    });
+  </script>
+  <script src="lifeos-session.js"></script>
+</body>
+</html>

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Family Life OS — Child Schedule &amp; Milestones</title>
+  <title>Family Life OS — Child Profile, Growth &amp; Schedule</title>
   <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#0d1117" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -92,10 +92,12 @@
     button { cursor: pointer; font-weight: 500; }
     button:hover, select:hover, input:focus, textarea:focus { border-color: var(--border-hover); }
     button.primary { background: var(--accent); color: #fff; border-color: transparent; }
+    button.green { background: var(--green-soft); color: var(--green); border-color: transparent; font-weight: 600; }
+    button.green:hover { border-color: var(--green); }
     button.small { padding: 3px 8px; font-size: 12px; }
     button.danger { color: var(--red); }
 
-    .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+    .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
     .tab-btn {
       background: transparent; border: 1px solid transparent; color: var(--text-muted);
       padding: 7px 14px; border-radius: 7px; font-weight: 600; text-decoration: none;
@@ -103,6 +105,27 @@
     }
     .tab-btn:hover { color: var(--text); border-color: var(--border); }
     .tab-btn.active { background: var(--surface); border-color: var(--border); color: var(--text); }
+
+    /* Sub-page navigation bar */
+    .subnav-bar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 8px 12px; margin-bottom: 16px;
+    }
+    .subnav-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+    .subnav-btn {
+      background: transparent; border: 1px solid transparent; color: var(--text-muted);
+      padding: 7px 14px; border-radius: 8px; font-weight: 650; font-size: 13px;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .subnav-btn:hover { color: var(--text); background: var(--surface-2); }
+    .subnav-btn.active {
+      background: var(--accent-soft); color: var(--accent); border-color: rgba(88, 166, 255, 0.35);
+    }
+    .subnav-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px; color: var(--text-muted); }
+
+    .subpage { display: none; }
+    .subpage.active { display: block; }
 
     .meta-bar {
       display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between;
@@ -125,6 +148,28 @@
     .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
     @media (max-width: 880px) { .grid-2 { grid-template-columns: 1fr; } }
 
+    .profile-summary {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px;
+    }
+    .profile-badges { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+
+    .profile-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px;
+    }
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    .field label { font-size: 11.5px; color: var(--text-muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; }
+    .field input, .field textarea, .field select { width: 100%; }
+    .field.wide { grid-column: 1 / -1; }
+
+    .filter-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+    .filter-pill {
+      background: var(--bg); border: 1px solid var(--border); color: var(--text-muted);
+      padding: 4px 10px; border-radius: 99px; font-size: 12px; font-weight: 600;
+    }
+    .filter-pill:hover { color: var(--text); border-color: var(--border-hover); }
+    .filter-pill.active { background: var(--purple-soft); color: var(--purple); border-color: rgba(163, 113, 247, 0.4); }
+
     .badge {
       font-size: 11px; padding: 2px 8px; border-radius: 99px; font-weight: 600;
       background: var(--gray-soft); color: var(--text-muted); white-space: nowrap;
@@ -132,8 +177,17 @@
     .badge.accent { background: var(--accent-soft); color: var(--accent); }
     .badge.green { background: var(--green-soft); color: var(--green); }
     .badge.yellow { background: var(--yellow-soft); color: var(--yellow); }
+    .badge.red { background: var(--red-soft); color: var(--red); }
     .badge.purple { background: var(--purple-soft); color: var(--purple); }
     .badge.mono { font-family: var(--mono); }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 10px; }
+    .kpi-box {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px;
+    }
+    .kpi-label { font-size: 11px; color: var(--text-muted); text-transform: uppercase; font-weight: 700; }
+    .kpi-val { font-family: var(--mono); font-size: 19px; font-weight: 700; margin-top: 2px; }
+    .kpi-sub { font-size: 11.5px; color: var(--text-muted); margin-top: 2px; }
 
     .table-wrap { overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; min-width: 680px; }
@@ -162,6 +216,32 @@
     }
     .form-row input, .form-row select { flex: 1; min-width: 130px; }
 
+    .upcoming-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 14px; }
+    @media (max-width: 520px) { .upcoming-grid { grid-template-columns: 1fr; } }
+    .upcoming-card {
+      background: var(--bg); border: 1px solid var(--border); border-left: 3px solid var(--accent);
+      border-radius: 8px; padding: 14px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .upcoming-card.st-practicing { border-left-color: var(--yellow); }
+    .upcoming-card.st-emerging { border-left-color: var(--purple); }
+    .upcoming-card.st-achieved { border-left-color: var(--green); opacity: 0.78; }
+    .steps-box {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 7px;
+      padding: 10px; display: flex; flex-direction: column; gap: 6px;
+    }
+    .steps-box-title {
+      font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--green);
+    }
+    .step-list { list-style: none; display: flex; flex-direction: column; gap: 6px; }
+    .step-row { display: flex; align-items: center; gap: 6px; }
+    .step-num {
+      font-family: var(--mono); font-size: 11px; font-weight: 700; color: var(--text-muted);
+      min-width: 20px; text-align: right;
+    }
+    .step-row input { flex: 1; font-size: 12.5px; padding: 4px 8px; }
+    .add-step-row { display: flex; gap: 6px; margin-top: 2px; }
+    .add-step-row input { flex: 1; font-size: 12.5px; padding: 4px 8px; }
+
     .toast {
       position: fixed; bottom: 18px; right: 18px; background: var(--surface-2); border: 1px solid var(--accent);
       color: var(--text); padding: 8px 14px; border-radius: 8px; font-size: 12px; font-weight: 600;
@@ -175,14 +255,14 @@
   <div class="container">
     <header>
       <div class="title-group">
-        <h1 id="pageTitle">Child Schedule &amp; 30-Day Plan</h1>
+        <h1 id="pageTitle">Child — Facts, Growth &amp; Schedule</h1>
         <div class="subtitle-row">
           <span class="sync-pill local" id="syncPill">○ Connecting...</span>
-          <span id="updatedAtText">Shared child schedule</span>
+          <span id="updatedAtText">Shared child profile</span>
         </div>
       </div>
       <div class="header-actions">
-        <button class="primary" id="btnSaveSnapshot" title="Freeze a readable timestamped snapshot of this development window in History">Save Snapshot</button>
+        <button class="primary" id="btnSaveSnapshot" title="Freeze a readable timestamped snapshot in History">Save Snapshot</button>
         <button id="btnReload">Reload Disk</button>
         <button id="btnTheme">Light / Dark</button>
         <a href="reminder.png" target="_blank"><img src="reminder.png" alt="Reminder" class="reminder-thumb" /></a>
@@ -191,149 +271,363 @@
 
     <nav class="tabs" data-lifeos-nav="shared">
       <a href="family.html" class="tab-btn">Family Today</a>
-      <a href="child.html" class="tab-btn active">Child Schedule</a>
+      <a href="child.html" class="tab-btn active">Child</a>
       <a href="meals.html" class="tab-btn">Weekly Meals</a>
       <a href="sync.html" class="tab-btn">Weekly Sync</a>
       <a href="conflicts.html" class="tab-btn">Conflicts</a>
     </nav>
 
-    <section class="meta-bar">
-      <div class="meta-fields">
-        <label>Name <input type="text" id="metaName" style="width:120px;" /></label>
-        <label>Age (mo) <input type="number" id="metaAge" min="0" max="240" style="width:74px;" /></label>
-        <label>30-Day Window <input type="text" id="metaWindow" style="width:320px; max-width:100%;" /></label>
+    <!-- Sub-page Navigation -->
+    <div class="subnav-bar" role="tablist" aria-label="Child sub-pages">
+      <div class="subnav-pills">
+        <button type="button" class="subnav-btn active" data-subpage="facts" role="tab" aria-selected="true">
+          Facts &amp; Growth
+        </button>
+        <button type="button" class="subnav-btn" data-subpage="schedule" role="tab" aria-selected="false">
+          Schedule &amp; Plan
+        </button>
+        <button type="button" class="subnav-btn" data-subpage="milestones" role="tab" aria-selected="false">
+          Milestones
+        </button>
+        <button type="button" class="subnav-btn" data-subpage="upcoming" role="tab" aria-selected="false">
+          Upcoming &amp; How to Encourage
+        </button>
       </div>
-      <button class="primary small" id="btnSaveMeta">Save Header</button>
-    </section>
+      <div class="subnav-meta" id="subnavMeta"></div>
+    </div>
 
-    <!-- Daily Rhythm -->
-    <section class="panel accent-top">
-      <h2>
-        Daily Rhythm &amp; Ownership
-        <span class="badge accent" id="rhythmCount">0 blocks</span>
-      </h2>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th style="width:155px;">Time</th>
-              <th style="width:210px;">Block</th>
-              <th style="width:210px;">Owner</th>
-              <th>Minutiae &amp; Expectations</th>
-              <th style="width:70px;"></th>
-            </tr>
-          </thead>
-          <tbody id="rhythmBody"></tbody>
-        </table>
-      </div>
-      <div class="form-row">
-        <input type="text" id="newRTime" placeholder="Time (e.g., ~6:00am)" style="max-width:160px;" />
-        <input type="text" id="newRBlock" placeholder="Block name" />
-        <input type="text" id="newROwner" placeholder="Owner" />
-        <input type="text" id="newRMin" placeholder="Minutiae / exact expectations..." style="flex:2;" />
-        <button class="primary small" id="btnAddRhythm">+ Add Block</button>
-      </div>
-    </section>
+    <!-- ============================================================
+         SUB-PAGE 1: FACTS & GROWTH (DEFAULT)
+         ============================================================ -->
+    <div id="subpage-facts" class="subpage active">
+      <!-- Profile & Quick Facts -->
+      <section class="panel accent-top">
+        <h2>
+          <span>Quick Facts &amp; Profile</span>
+          <button class="primary small" id="btnSaveProfile">Save Profile</button>
+        </h2>
 
-    <!-- 30-Day Shared Expectations -->
-    <section class="panel green-top">
-      <h2>
-        30-Day Shared Expectations
-        <span class="badge green" id="expCount">0 active</span>
-      </h2>
-      <div class="card-grid" id="expGrid"></div>
-      <div class="form-row">
-        <input type="text" id="newExpArea" placeholder="Area (e.g., Sleep, Speech)" style="max-width:200px;" />
-        <input type="text" id="newExpText" placeholder="Written expectation for the next 30 days..." style="flex:3;" />
-        <button class="primary small" id="btnAddExp">+ Add Expectation</button>
-      </div>
-    </section>
+        <div class="profile-summary" id="profileSummary"></div>
 
-    <div class="grid-2">
-      <!-- Play & Language Games -->
-      <section class="panel purple-top">
-        <h2>Play &amp; Language Games</h2>
-        <div style="display:flex; flex-direction:column; gap:8px;" id="gamesList"></div>
-        <div class="form-row">
-          <input type="text" id="newGameName" placeholder="Game name" />
-          <input type="text" id="newGameGoal" placeholder="Goal / cues..." style="flex:2;" />
-          <button class="primary small" id="btnAddGame">+ Add</button>
+        <div class="profile-grid">
+          <div class="field">
+            <label for="profName">Name</label>
+            <input type="text" id="profName" placeholder="Child name" />
+          </div>
+          <div class="field">
+            <label for="profBirthDate">Birthdate</label>
+            <input type="date" id="profBirthDate" />
+          </div>
+          <div class="field">
+            <label for="profAge">Age (months)</label>
+            <input type="number" id="profAge" min="0" max="240" step="0.5" placeholder="Auto from DOB" />
+          </div>
+          <div class="field">
+            <label for="profNickname">Nickname</label>
+            <input type="text" id="profNickname" placeholder="Optional" />
+          </div>
+          <div class="field">
+            <label for="profClothing">Clothing Size</label>
+            <input type="text" id="profClothing" placeholder="e.g., 18-24m / 2T" />
+          </div>
+          <div class="field">
+            <label for="profShoe">Shoe Size</label>
+            <input type="text" id="profShoe" placeholder="e.g., 5C" />
+          </div>
+          <div class="field">
+            <label for="profDiaper">Diaper / Pull-Up Size</label>
+            <input type="text" id="profDiaper" placeholder="e.g., Size 4" />
+          </div>
+          <div class="field">
+            <label for="profBloodType">Blood Type</label>
+            <input type="text" id="profBloodType" placeholder="e.g., O+" />
+          </div>
+          <div class="field">
+            <label for="profAllergies">Allergies / Sensitivities</label>
+            <input type="text" id="profAllergies" placeholder="None known" />
+          </div>
+          <div class="field">
+            <label for="profPediatrician">Pediatrician / Clinic</label>
+            <input type="text" id="profPediatrician" placeholder="Doctor name &amp; phone" />
+          </div>
+          <div class="field">
+            <label for="profEmergency">Emergency / Care Contact</label>
+            <input type="text" id="profEmergency" placeholder="Backup caregiver / phone" />
+          </div>
+          <div class="field wide">
+            <label for="profNotes">General Notes (comfort items, sleep cues, meds, etc.)</label>
+            <textarea id="profNotes" rows="2" placeholder="Helpful everyday reference notes for parents &amp; caregivers..." style="resize:vertical;"></textarea>
+          </div>
         </div>
       </section>
 
-      <!-- Word & Milestone Log -->
-      <section class="panel">
+      <!-- Growth Information (Length / Height / Weight) -->
+      <section class="panel green-top" id="growthPanel">
         <h2>
-          Word &amp; Milestone Log
-          <select id="logFilter" style="font-size:12px; padding:3px 8px;">
-            <option value="ALL">All Types</option>
-            <option value="Word">Word</option>
-            <option value="Comprehension">Comprehension</option>
-            <option value="Motor">Motor</option>
-            <option value="Sleep">Sleep</option>
-            <option value="Social">Social</option>
-          </select>
+          <span>Growth Tracking (Length / Height &amp; Weight)</span>
+          <span class="badge green" id="growthSummaryBadge">0 readings</span>
         </h2>
-        <ul class="log-list" id="milestoneList"></ul>
+        <div class="kpi-grid" id="growthKpis"></div>
+        <div id="growthCharts" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:10px;"></div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Age (mo)</th>
+                <th>Weight (lbs / kg)</th>
+                <th>Length / Height (in / cm)</th>
+                <th>Head (in / cm)</th>
+                <th>Pediatric / Health Notes</th>
+                <th style="width:112px;"></th>
+              </tr>
+            </thead>
+            <tbody id="growthBody"></tbody>
+          </table>
+        </div>
         <div class="form-row">
-          <input type="date" id="newLogDate" style="max-width:145px;" />
-          <select id="newLogType" style="max-width:140px;">
-            <option value="Word">Word</option>
-            <option value="Comprehension">Comprehension</option>
-            <option value="Motor">Motor</option>
-            <option value="Sleep">Sleep</option>
-            <option value="Social">Social</option>
+          <input type="date" id="newGrDate" style="max-width:145px;" />
+          <input type="number" id="newGrAge" placeholder="Age (mo)" step="0.5" style="max-width:95px;" />
+          <input type="number" id="newGrWeight" placeholder="Weight (lbs)" step="0.1" style="max-width:120px;" />
+          <input type="number" id="newGrHeight" placeholder="Length/Height (in)" step="0.1" style="max-width:145px;" />
+          <input type="number" id="newGrHead" placeholder="Head (in, opt)" step="0.1" style="max-width:120px;" />
+          <input type="text" id="newGrNotes" placeholder="Checkup notes, percentiles, vaccines..." style="flex:2; min-width:160px;" />
+          <button class="primary small" id="btnAddGrowth">+ Log Growth</button>
+        </div>
+      </section>
+
+      <!-- Custom Facts & Reference Info -->
+      <section class="panel purple-top">
+        <h2>
+          <span>Other Facts &amp; Reference Info</span>
+          <span class="badge purple" id="factsCount">0 facts</span>
+        </h2>
+        <div class="filter-pills" id="factCategoryPills">
+          <button type="button" class="filter-pill active" data-fcat="ALL">All</button>
+          <button type="button" class="filter-pill" data-fcat="Sizes">Sizes</button>
+          <button type="button" class="filter-pill" data-fcat="Medical">Medical</button>
+          <button type="button" class="filter-pill" data-fcat="Favorites">Favorites</button>
+          <button type="button" class="filter-pill" data-fcat="Care">Care</button>
+          <button type="button" class="filter-pill" data-fcat="General">General</button>
+        </div>
+        <div class="card-grid" id="factsGrid"></div>
+        <div class="form-row">
+          <select id="newFactCat" style="max-width:130px;">
+            <option value="General">General</option>
+            <option value="Sizes">Sizes</option>
+            <option value="Medical">Medical</option>
+            <option value="Favorites">Favorites</option>
+            <option value="Care">Care</option>
           </select>
-          <input type="text" id="newLogEntry" placeholder="New word or milestone..." style="flex:2;" />
-          <button class="primary small" id="btnAddLog">+ Log</button>
+          <input type="text" id="newFactLabel" placeholder="Fact label (e.g., Car Seat, Favorite Book, Insurance ID)" style="max-width:260px;" />
+          <input type="text" id="newFactValue" placeholder="Details / value..." style="flex:2;" />
+          <button class="primary small" id="btnAddFact">+ Add Fact</button>
         </div>
       </section>
     </div>
 
-    <!-- Growth & Health Tracking (Weight / Height / Pediatric Notes) -->
-    <section class="panel" id="growthPanel">
-      <h2>
-        Growth &amp; Health Log (Weight / Height)
-        <span class="badge green" id="growthSummaryBadge">0 readings</span>
-      </h2>
-      <div id="growthKpis" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(175px, 1fr)); gap:10px;"></div>
-      <div id="growthCharts" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:10px;"></div>
-      <div style="overflow-x:auto;">
-        <table>
-          <thead>
-            <tr>
-              <th>Date</th>
-              <th>Age (mo)</th>
-              <th>Weight (lbs)</th>
-              <th>Height (in)</th>
-              <th>Head (in)</th>
-              <th>Pediatric / Health Notes</th>
-              <th style="width:42px;"></th>
-            </tr>
-          </thead>
-          <tbody id="growthBody"></tbody>
-        </table>
-      </div>
-      <div class="form-row">
-        <input type="date" id="newGrDate" style="max-width:140px;" />
-        <input type="number" id="newGrAge" placeholder="Age (mo)" step="0.5" style="max-width:95px;" />
-        <input type="number" id="newGrWeight" placeholder="Weight (lbs)" step="0.1" style="max-width:115px;" />
-        <input type="number" id="newGrHeight" placeholder="Height (in)" step="0.1" style="max-width:110px;" />
-        <input type="number" id="newGrHead" placeholder="Head (in, opt)" step="0.1" style="max-width:115px;" />
-        <input type="text" id="newGrNotes" placeholder="Checkup notes, vaccines, percentiles..." style="flex:2; min-width:160px;" />
-        <button class="primary small" id="btnAddGrowth">+ Log Growth</button>
-      </div>
-    </section>
+    <!-- ============================================================
+         SUB-PAGE 2: SCHEDULE & PLAN
+         ============================================================ -->
+    <div id="subpage-schedule" class="subpage">
+      <section class="meta-bar">
+        <div class="meta-fields">
+          <label>30-Day Window <input type="text" id="metaWindow" style="width:340px; max-width:100%;" placeholder="e.g., Dec–Jan Focus Window" /></label>
+        </div>
+        <button class="primary small" id="btnSaveWindow">Save Window</button>
+      </section>
 
-    <!-- Caregiver Notes -->
-    <section class="panel">
-      <h2>Caregiver Coverage &amp; Protected Windows</h2>
-      <ul class="log-list" id="caregiverList"></ul>
-      <div class="form-row">
-        <input type="text" id="newCareNote" placeholder="Add recurring coverage window or caregiver note..." style="flex:3;" />
-        <button class="primary small" id="btnAddCare">+ Add Note</button>
+      <!-- Daily Rhythm -->
+      <section class="panel accent-top">
+        <h2>
+          Daily Rhythm &amp; Ownership
+          <span class="badge accent" id="rhythmCount">0 blocks</span>
+        </h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th style="width:155px;">Time</th>
+                <th style="width:210px;">Block</th>
+                <th style="width:210px;">Owner</th>
+                <th>Minutiae &amp; Expectations</th>
+                <th style="width:70px;"></th>
+              </tr>
+            </thead>
+            <tbody id="rhythmBody"></tbody>
+          </table>
+        </div>
+        <div class="form-row">
+          <input type="text" id="newRTime" placeholder="Time (e.g., ~6:00am)" style="max-width:160px;" />
+          <input type="text" id="newRBlock" placeholder="Block name" />
+          <input type="text" id="newROwner" placeholder="Owner" />
+          <input type="text" id="newRMin" placeholder="Minutiae / exact expectations..." style="flex:2;" />
+          <button class="primary small" id="btnAddRhythm">+ Add Block</button>
+        </div>
+      </section>
+
+      <!-- 30-Day Shared Expectations -->
+      <section class="panel green-top">
+        <h2>
+          30-Day Shared Expectations
+          <span class="badge green" id="expCount">0 active</span>
+        </h2>
+        <div class="card-grid" id="expGrid"></div>
+        <div class="form-row">
+          <input type="text" id="newExpArea" placeholder="Area (e.g., Sleep, Speech)" style="max-width:200px;" />
+          <input type="text" id="newExpText" placeholder="Written expectation for the next 30 days..." style="flex:3;" />
+          <button class="primary small" id="btnAddExp">+ Add Expectation</button>
+        </div>
+      </section>
+
+      <div class="grid-2">
+        <!-- Play & Language Games -->
+        <section class="panel purple-top">
+          <h2>Play &amp; Language Games</h2>
+          <div style="display:flex; flex-direction:column; gap:8px;" id="gamesList"></div>
+          <div class="form-row">
+            <input type="text" id="newGameName" placeholder="Game name" />
+            <input type="text" id="newGameGoal" placeholder="Goal / cues..." style="flex:2;" />
+            <button class="primary small" id="btnAddGame">+ Add</button>
+          </div>
+        </section>
+
+        <!-- Caregiver Notes -->
+        <section class="panel">
+          <h2>Caregiver Coverage &amp; Protected Windows</h2>
+          <ul class="log-list" id="caregiverList"></ul>
+          <div class="form-row">
+            <input type="text" id="newCareNote" placeholder="Add recurring coverage window or caregiver note..." style="flex:3;" />
+            <button class="primary small" id="btnAddCare">+ Add Note</button>
+          </div>
+        </section>
       </div>
-    </section>
+    </div>
+
+    <!-- ============================================================
+         SUB-PAGE 3: DEVELOPMENT MILESTONES
+         ============================================================ -->
+    <div id="subpage-milestones" class="subpage">
+      <section class="panel purple-top">
+        <h2>
+          <span>Development Milestones &amp; Words</span>
+          <span class="badge purple" id="milestoneCountBadge">0 logged</span>
+        </h2>
+
+        <div class="kpi-grid" id="milestoneKpis"></div>
+
+        <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between;">
+          <div class="filter-pills" id="milestoneTypePills">
+            <button type="button" class="filter-pill active" data-mtype="ALL">All</button>
+            <button type="button" class="filter-pill" data-mtype="Word">Word</button>
+            <button type="button" class="filter-pill" data-mtype="Comprehension">Comprehension</button>
+            <button type="button" class="filter-pill" data-mtype="Motor">Motor</button>
+            <button type="button" class="filter-pill" data-mtype="Cognitive">Cognitive</button>
+            <button type="button" class="filter-pill" data-mtype="Social">Social</button>
+            <button type="button" class="filter-pill" data-mtype="Self-Care">Self-Care</button>
+            <button type="button" class="filter-pill" data-mtype="Sleep">Sleep</button>
+          </div>
+          <input type="search" id="milestoneSearch" placeholder="Filter milestones..." style="min-width:190px;" />
+        </div>
+
+        <ul class="log-list" id="milestoneList"></ul>
+
+        <div class="form-row">
+          <input type="date" id="newLogDate" style="max-width:145px;" />
+          <input type="number" id="newLogAge" placeholder="Age (mo)" step="0.5" style="max-width:95px;" />
+          <select id="newLogType" style="max-width:145px;">
+            <option value="Word">Word</option>
+            <option value="Comprehension">Comprehension</option>
+            <option value="Motor">Motor</option>
+            <option value="Cognitive">Cognitive</option>
+            <option value="Social">Social</option>
+            <option value="Self-Care">Self-Care</option>
+            <option value="Sleep">Sleep</option>
+          </select>
+          <input type="text" id="newLogEntry" placeholder="Milestone or new word..." style="flex:2; min-width:180px;" />
+          <input type="text" id="newLogNotes" placeholder="Context / notes (optional)..." style="flex:1.5; min-width:150px;" />
+          <button class="primary small" id="btnAddLog">+ Log Milestone</button>
+        </div>
+      </section>
+    </div>
+
+    <!-- ============================================================
+         SUB-PAGE 4: UPCOMING & HOW TO ENCOURAGE
+         ============================================================ -->
+    <div id="subpage-upcoming" class="subpage">
+      <section class="panel green-top">
+        <h2>
+          <span>Expected / Coming Up &amp; How to Encourage</span>
+          <span class="badge green" id="upcomingCountBadge">0 active</span>
+        </h2>
+
+        <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between;">
+          <div class="filter-pills" id="upcomingStatusPills">
+            <button type="button" class="filter-pill active" data-ustatus="ACTIVE">Active (Not Achieved)</button>
+            <button type="button" class="filter-pill" data-ustatus="Coming Up">Coming Up</button>
+            <button type="button" class="filter-pill" data-ustatus="Practicing">Practicing</button>
+            <button type="button" class="filter-pill" data-ustatus="Emerging">Emerging</button>
+            <button type="button" class="filter-pill" data-ustatus="Achieved">Achieved</button>
+            <button type="button" class="filter-pill" data-ustatus="ALL">All</button>
+          </div>
+          <select id="upcomingDomainFilter" style="font-size:12px; padding:4px 8px;">
+            <option value="ALL">All Domains</option>
+            <option value="Language">Language</option>
+            <option value="Motor">Motor</option>
+            <option value="Cognitive">Cognitive</option>
+            <option value="Social">Social</option>
+            <option value="Self-Care">Self-Care</option>
+            <option value="Sleep">Sleep</option>
+          </select>
+        </div>
+
+        <div class="upcoming-grid" id="upcomingGrid"></div>
+      </section>
+
+      <section class="panel accent-top">
+        <h2>Add Expected / Coming-Up Milestone</h2>
+        <div class="profile-grid">
+          <div class="field" style="grid-column: span 2;">
+            <label for="newUpTitle">Milestone / Skill</label>
+            <input type="text" id="newUpTitle" placeholder="e.g., Two-word phrases, Drinking from open cup, Stacking 4 blocks" />
+          </div>
+          <div class="field">
+            <label for="newUpDomain">Domain</label>
+            <select id="newUpDomain">
+              <option value="Language">Language</option>
+              <option value="Motor">Motor</option>
+              <option value="Cognitive">Cognitive</option>
+              <option value="Social">Social</option>
+              <option value="Self-Care">Self-Care</option>
+              <option value="Sleep">Sleep</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="newUpAge">Target Age Window</label>
+            <input type="text" id="newUpAge" placeholder="e.g., 18–24 mo" />
+          </div>
+          <div class="field">
+            <label for="newUpStatus">Status</label>
+            <select id="newUpStatus">
+              <option value="Coming Up">Coming Up</option>
+              <option value="Practicing">Practicing</option>
+              <option value="Emerging">Emerging</option>
+            </select>
+          </div>
+          <div class="field wide">
+            <label for="newUpWhy">What to Look For / Context (optional)</label>
+            <input type="text" id="newUpWhy" placeholder="Signs they're ready or why this skill is next..." />
+          </div>
+          <div class="field wide">
+            <label for="newUpSteps">Steps to Encourage the Behavior (one step per line)</label>
+            <textarea id="newUpSteps" rows="3" placeholder="Example:&#10;Model 2-word phrases during meals and bath time&#10;Pause 5 seconds after asking a question so they can try&#10;Celebrate attempts without correcting pronunciation" style="resize:vertical;"></textarea>
+          </div>
+        </div>
+        <div style="display:flex; justify-content:flex-end;">
+          <button class="primary" id="btnAddUpcoming">+ Add Expected Milestone</button>
+        </div>
+      </section>
+    </div>
   </div>
 
   <div class="toast" id="toast"></div>
@@ -344,13 +638,21 @@
       childName: "Child",
       currentAgeMonths: 0,
       windowLabel: "",
+      profile: {},
+      facts: [],
+      growthLog: [],
+      upcomingMilestones: [],
       dailyRhythm: [],
       monthlyExpectations: [],
       games: [],
       wordAndMilestoneLog: [],
-      growthLog: [],
       caregiverNotes: []
     };
+    let activeSubpage = "facts";
+    let activeFactCategory = "ALL";
+    let activeMilestoneType = "ALL";
+    let activeUpcomingStatus = "ACTIVE";
+    let editingGrowthRef = null;
 
     function esc(s) {
       return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -359,6 +661,30 @@
     function todayISO() {
       const d = new Date();
       return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    }
+
+    function computeAgeFromDob(birthDate) {
+      if (!birthDate) return null;
+      const parts = String(birthDate).split("-").map(Number);
+      if (parts.length !== 3 || parts.some(Number.isNaN)) return null;
+      const dob = new Date(parts[0], parts[1] - 1, parts[2]);
+      const now = new Date();
+      if (dob > now) return null;
+      let months = (now.getFullYear() - dob.getFullYear()) * 12 + (now.getMonth() - dob.getMonth());
+      if (now.getDate() < dob.getDate()) months -= 1;
+      months = Math.max(0, months);
+      const yrs = Math.floor(months / 12);
+      const remMo = months % 12;
+      const label = yrs > 0 ? `${yrs} yr ${remMo} mo (${months} mo)` : `${months} mo`;
+      return { months, yrs, remMo, label };
+    }
+
+    function lbsToKg(lbs) {
+      return (Number(lbs) * 0.45359237).toFixed(1);
+    }
+
+    function inToCm(inches) {
+      return (Number(inches) * 2.54).toFixed(1);
     }
 
     function showToast(msg) {
@@ -378,12 +704,61 @@
       applyTheme();
     });
 
+    const VALID_SUBPAGES = ["facts", "schedule", "milestones", "upcoming"];
+
+    function setSubpage(tab, updateUrl = true) {
+      activeSubpage = VALID_SUBPAGES.includes(tab) ? tab : "facts";
+      document.querySelectorAll(".subnav-btn[data-subpage]").forEach(btn => {
+        const isActive = btn.dataset.subpage === activeSubpage;
+        btn.classList.toggle("active", isActive);
+        btn.setAttribute("aria-selected", isActive ? "true" : "false");
+      });
+      VALID_SUBPAGES.forEach(sp => {
+        const el = document.getElementById(`subpage-${sp}`);
+        if (el) el.classList.toggle("active", activeSubpage === sp);
+      });
+      if (updateUrl) {
+        const url = new URL(window.location.href);
+        if (activeSubpage !== "facts") url.searchParams.set("tab", activeSubpage);
+        else url.searchParams.delete("tab");
+        history.replaceState(null, "", url.pathname + url.search);
+      }
+      updateTitle();
+    }
+
+    function readInitialSubpage() {
+      const params = new URLSearchParams(window.location.search);
+      const t = (params.get("tab") || window.location.hash.replace(/^#/, "") || "facts").toLowerCase();
+      return VALID_SUBPAGES.includes(t) ? t : "facts";
+    }
+
+    function updateTitle() {
+      const name = data.childName || "Child";
+      const labelMap = {
+        facts: "Facts & Growth",
+        schedule: "Schedule & 30-Day Plan",
+        milestones: "Development Milestones",
+        upcoming: "Upcoming & How to Encourage"
+      };
+      const subLabel = labelMap[activeSubpage] || "Facts & Growth";
+      document.getElementById("pageTitle").textContent = `${name} — ${subLabel}`;
+      document.title = `Family Life OS — ${name} (${subLabel})`;
+    }
+
+    document.querySelectorAll(".subnav-btn[data-subpage]").forEach(btn => {
+      btn.addEventListener("click", () => setSubpage(btn.dataset.subpage, true));
+    });
+
     async function loadData(notify = false) {
       const pill = document.getElementById("syncPill");
       try {
         const res = await fetch("/api/shared/child", { cache: "no-store" });
         if (!res.ok) throw new Error("Failed");
         data = await res.json();
+        if (!data.profile || typeof data.profile !== "object") data.profile = {};
+        if (!Array.isArray(data.facts)) data.facts = [];
+        if (!Array.isArray(data.growthLog)) data.growthLog = [];
+        if (!Array.isArray(data.upcomingMilestones)) data.upcomingMilestones = [];
         pill.className = "sync-pill synced";
         pill.textContent = "● Synced to Disk";
         render();
@@ -413,12 +788,311 @@
       }
     }
 
-    function render() {
+    function renderProfile() {
       const name = data.childName || "Child";
-      document.getElementById("pageTitle").textContent = `${name} — Schedule, 30-Day Plan & Milestones`;
-      document.getElementById("updatedAtText").textContent = data.updatedAt ? `Updated: ${data.updatedAt}` : "Shared child schedule";
-      document.getElementById("metaName").value = name;
-      document.getElementById("metaAge").value = data.currentAgeMonths ?? "";
+      const prof = data.profile || {};
+      const dobInfo = computeAgeFromDob(prof.birthDate);
+      const effectiveAgeMo = dobInfo ? dobInfo.months : (data.currentAgeMonths ?? "");
+
+      document.getElementById("profName").value = name;
+      document.getElementById("profBirthDate").value = prof.birthDate || "";
+      document.getElementById("profAge").value = effectiveAgeMo !== "" && effectiveAgeMo != null ? effectiveAgeMo : "";
+      document.getElementById("profNickname").value = prof.nickname || "";
+      document.getElementById("profClothing").value = prof.clothingSize || "";
+      document.getElementById("profShoe").value = prof.shoeSize || "";
+      document.getElementById("profDiaper").value = prof.diaperSize || "";
+      document.getElementById("profBloodType").value = prof.bloodType || "";
+      document.getElementById("profAllergies").value = prof.allergies || "";
+      document.getElementById("profPediatrician").value = prof.pediatrician || "";
+      document.getElementById("profEmergency").value = prof.emergencyContact || "";
+      document.getElementById("profNotes").value = prof.notes || "";
+
+      // Pre-fill default age in growth form if empty
+      const grAgeInput = document.getElementById("newGrAge");
+      if (!grAgeInput.value && effectiveAgeMo !== "" && effectiveAgeMo != null) {
+        grAgeInput.placeholder = `Age (${effectiveAgeMo} mo)`;
+      }
+
+      const ageDisplay = dobInfo ? dobInfo.label : (data.currentAgeMonths ? `${data.currentAgeMonths} mo` : "Age not set");
+      const badges = [];
+      if (prof.birthDate) badges.push(`<span class="badge mono">DOB ${esc(prof.birthDate)}</span>`);
+      badges.push(`<span class="badge accent">${esc(ageDisplay)}</span>`);
+      if (prof.clothingSize) badges.push(`<span class="badge">Clothes: ${esc(prof.clothingSize)}</span>`);
+      if (prof.shoeSize) badges.push(`<span class="badge">Shoes: ${esc(prof.shoeSize)}</span>`);
+      if (prof.diaperSize) badges.push(`<span class="badge">Diaper: ${esc(prof.diaperSize)}</span>`);
+      if (prof.bloodType) badges.push(`<span class="badge purple">Blood: ${esc(prof.bloodType)}</span>`);
+      if (prof.allergies && !/^none/i.test(prof.allergies.trim())) {
+        badges.push(`<span class="badge red">Allergies: ${esc(prof.allergies)}</span>`);
+      }
+
+      document.getElementById("profileSummary").innerHTML = `
+        <div>
+          <strong style="font-size:15px;">${esc(name)}</strong>${prof.nickname ? ` <span style="color:var(--text-muted); font-size:12.5px;">("${esc(prof.nickname)}")</span>` : ""}
+          ${prof.pediatrician ? `<div style="font-size:12px; color:var(--text-muted); margin-top:2px;">Pediatrician: ${esc(prof.pediatrician)}</div>` : ""}
+        </div>
+        <div class="profile-badges">${badges.join("")}</div>
+      `;
+
+      // Subnav quick glance
+      const growthLen = (data.growthLog || []).length;
+      const msLen = (data.wordAndMilestoneLog || []).length;
+      const upActive = (data.upcomingMilestones || []).filter(u => u && u.status !== "Achieved").length;
+      document.getElementById("subnavMeta").innerHTML = `
+        <span class="badge accent">${esc(ageDisplay)}</span>
+        <span class="badge green">${growthLen} growth</span>
+        <span class="badge purple">${msLen} milestones</span>
+        <span class="badge yellow">${upActive} upcoming</span>
+      `;
+    }
+
+    function renderFacts() {
+      const allFacts = (data.facts || []).map((f, idx) => ({ ...f, _idx: idx }));
+      document.getElementById("factsCount").textContent = `${allFacts.length} fact${allFacts.length === 1 ? "" : "s"}`;
+
+      document.querySelectorAll("#factCategoryPills .filter-pill").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.fcat === activeFactCategory);
+      });
+
+      const filtered = allFacts.filter(f => activeFactCategory === "ALL" || (f.category || "General") === activeFactCategory);
+      const grid = document.getElementById("factsGrid");
+      if (!filtered.length) {
+        grid.innerHTML = `<div style="color:var(--text-muted); font-style:italic; font-size:13px;">No facts in this category yet. Add sizes, favorites, medical details, car seat info, or any quick reference below.</div>`;
+        return;
+      }
+
+      grid.innerHTML = filtered.map(f => `
+        <div class="card">
+          <div class="card-top">
+            <input type="text" value="${esc(f.label || "")}" data-f-idx="${f._idx}" data-f-field="label" style="font-weight:650; flex:1; min-width:100px;" />
+            <div style="display:flex; gap:6px; align-items:center;">
+              <select data-f-idx="${f._idx}" data-f-field="category" style="font-size:11.5px; padding:2px 6px;">
+                ${["General", "Sizes", "Medical", "Favorites", "Care"].map(c => `<option value="${c}" ${(f.category || "General") === c ? "selected" : ""}>${c}</option>`).join("")}
+              </select>
+              <button class="small danger" data-f-del="${f._idx}" title="Remove fact">✕</button>
+            </div>
+          </div>
+          <textarea rows="2" data-f-idx="${f._idx}" data-f-field="value" style="width:100%; font-size:12.5px; resize:vertical;">${esc(f.value || "")}</textarea>
+          ${f.updatedAt ? `<div style="font-size:11px; color:var(--text-muted); font-family:var(--mono);">Updated ${esc(f.updatedAt)}</div>` : ""}
+        </div>
+      `).join("");
+
+      grid.querySelectorAll("[data-f-field]").forEach(el => {
+        el.addEventListener("change", () => {
+          const idx = Number(el.dataset.fIdx);
+          data.facts[idx][el.dataset.fField] = el.value.trim();
+          data.facts[idx].updatedAt = todayISO();
+          saveData("Fact updated");
+        });
+      });
+      grid.querySelectorAll("[data-f-del]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          data.facts.splice(Number(btn.dataset.fDel), 1);
+          renderFacts();
+          saveData("Fact removed");
+        });
+      });
+    }
+
+    function buildSparkline(title, unit, points, color) {
+      if (points.length < 2) return "";
+      const vals = points.map(p => p.v);
+      const minV = Math.min(...vals);
+      const maxV = Math.max(...vals);
+      const span = maxV - minV || 1;
+      const w = 260, h = 68, pad = 10;
+      const coords = points.map((p, idx) => {
+        const x = pad + (idx / (points.length - 1)) * (w - pad * 2);
+        const y = h - pad - ((p.v - minV) / span) * (h - pad * 2);
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      });
+      const last = points[points.length - 1];
+      const first = points[0];
+      const delta = (last.v - first.v).toFixed(1);
+      return `
+        <div style="background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:10px 12px;">
+          <div style="display:flex; justify-content:space-between; font-size:12px; margin-bottom:4px;">
+            <strong>${esc(title)}</strong>
+            <span style="font-family:var(--mono); color:var(--text-muted);">${first.v} → ${last.v} ${esc(unit)} (${Number(delta) >= 0 ? "+" : ""}${delta})</span>
+          </div>
+          <svg viewBox="0 0 ${w} ${h}" style="width:100%; height:64px; display:block;">
+            <polyline fill="none" stroke="${color}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" points="${coords.join(" ")}" />
+            ${coords.map(c => { const [cx, cy] = c.split(","); return `<circle cx="${cx}" cy="${cy}" r="3.2" fill="${color}" />`; }).join("")}
+          </svg>
+        </div>
+      `;
+    }
+
+    function renderGrowthLog() {
+      const raw = (data.growthLog || []).map((g, idx) => ({ ...g, _idx: idx, _ref: g }));
+      if (editingGrowthRef && !raw.some(g => g._ref === editingGrowthRef)) {
+        editingGrowthRef = null;
+      }
+      const sortedAsc = [...raw].sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")));
+      const sortedDesc = [...sortedAsc].reverse();
+
+      document.getElementById("growthSummaryBadge").textContent = `${raw.length} reading${raw.length === 1 ? "" : "s"}`;
+
+      const wPts = sortedAsc.filter(g => g.weightLbs !== null && g.weightLbs !== undefined && g.weightLbs !== "").map(g => ({ d: g.date, v: Number(g.weightLbs) }));
+      const hPts = sortedAsc.filter(g => g.heightIn !== null && g.heightIn !== undefined && g.heightIn !== "").map(g => ({ d: g.date, v: Number(g.heightIn) }));
+      const hdPts = sortedAsc.filter(g => g.headCircumferenceIn !== null && g.headCircumferenceIn !== undefined && g.headCircumferenceIn !== "").map(g => ({ d: g.date, v: Number(g.headCircumferenceIn) }));
+
+      const latestW = wPts.length ? wPts[wPts.length - 1] : null;
+      const prevW = wPts.length > 1 ? wPts[wPts.length - 2] : null;
+      const latestH = hPts.length ? hPts[hPts.length - 1] : null;
+      const prevH = hPts.length > 1 ? hPts[hPts.length - 2] : null;
+      const latestHd = hdPts.length ? hdPts[hdPts.length - 1] : null;
+      const latestAny = sortedDesc[0] || null;
+
+      const kpiBox = (k, v, s) => `<div class="kpi-box"><div class="kpi-label">${k}</div><div class="kpi-val">${v}</div><div class="kpi-sub">${s}</div></div>`;
+      const kpis = [
+        kpiBox(
+          "Latest Weight",
+          latestW ? `${latestW.v} lbs` : "—",
+          latestW ? `${lbsToKg(latestW.v)} kg · ${latestW.d}${prevW ? ` (${(latestW.v - prevW.v) >= 0 ? "+" : ""}${(latestW.v - prevW.v).toFixed(1)} lbs)` : ""}` : "Log first weight below"
+        ),
+        kpiBox(
+          "Latest Length / Height",
+          latestH ? `${latestH.v} in` : "—",
+          latestH ? `${inToCm(latestH.v)} cm · ${latestH.d}${prevH ? ` (${(latestH.v - prevH.v) >= 0 ? "+" : ""}${(latestH.v - prevH.v).toFixed(1)} in)` : ""}` : "Log first length/height below"
+        )
+      ];
+      if (latestHd) {
+        kpis.push(kpiBox("Latest Head Circ.", `${latestHd.v} in`, `${inToCm(latestHd.v)} cm · ${latestHd.d}`));
+      }
+      kpis.push(kpiBox(
+        "Latest Checkup",
+        latestAny ? esc(latestAny.date) : "—",
+        latestAny && latestAny.ageMonths != null && latestAny.ageMonths !== "" ? `Age: ${latestAny.ageMonths} mo` : "Tracked in History & Audit"
+      ));
+      document.getElementById("growthKpis").innerHTML = kpis.join("");
+
+      const chartsHtml = [
+        buildSparkline("Weight Trend", "lbs", wPts, "var(--green)"),
+        buildSparkline("Length / Height Trend", "in", hPts, "var(--accent)"),
+        buildSparkline("Head Circumference Trend", "in", hdPts, "var(--purple)")
+      ].filter(Boolean).join("");
+      document.getElementById("growthCharts").innerHTML = chartsHtml;
+      document.getElementById("growthCharts").style.display = chartsHtml ? "grid" : "none";
+
+      const tbody = document.getElementById("growthBody");
+      tbody.innerHTML = sortedDesc.length
+        ? sortedDesc.map(g => {
+            if (editingGrowthRef && g._ref === editingGrowthRef) {
+              return `
+                <tr data-gr-editing="${g._idx}" style="background:var(--accent-soft);">
+                  <td><input type="date" data-gr-edit-field="date" value="${esc(g.date || "")}" style="width:134px; font-family:var(--mono); font-size:12px;" /></td>
+                  <td><input type="number" step="0.5" data-gr-edit-field="ageMonths" value="${g.ageMonths != null && g.ageMonths !== "" ? esc(g.ageMonths) : ""}" placeholder="mo" style="width:76px; font-family:var(--mono); font-size:12px;" /></td>
+                  <td><input type="number" step="0.1" data-gr-edit-field="weightLbs" value="${g.weightLbs != null && g.weightLbs !== "" ? esc(g.weightLbs) : ""}" placeholder="lbs" style="width:88px; font-family:var(--mono); font-size:12px;" /></td>
+                  <td><input type="number" step="0.1" data-gr-edit-field="heightIn" value="${g.heightIn != null && g.heightIn !== "" ? esc(g.heightIn) : ""}" placeholder="in" style="width:88px; font-family:var(--mono); font-size:12px;" /></td>
+                  <td><input type="number" step="0.1" data-gr-edit-field="headCircumferenceIn" value="${g.headCircumferenceIn != null && g.headCircumferenceIn !== "" ? esc(g.headCircumferenceIn) : ""}" placeholder="in" style="width:82px; font-family:var(--mono); font-size:12px;" /></td>
+                  <td><input type="text" data-gr-edit-field="notes" value="${esc(g.notes || "")}" placeholder="Checkup notes, percentiles, vaccines..." style="width:100%; min-width:160px; font-size:12.5px;" /></td>
+                  <td>
+                    <div style="display:flex; gap:4px; align-items:center;">
+                      <button type="button" class="small primary" data-gr-save="${g._idx}">Save</button>
+                      <button type="button" class="small" data-gr-cancel>Cancel</button>
+                    </div>
+                  </td>
+                </tr>
+              `;
+            }
+            return `
+              <tr>
+                <td style="font-family:var(--mono);">${esc(g.date || "")}</td>
+                <td style="font-family:var(--mono);">${g.ageMonths != null && g.ageMonths !== "" ? `${g.ageMonths} mo` : "—"}</td>
+                <td style="font-family:var(--mono); font-weight:600;">${g.weightLbs != null && g.weightLbs !== "" ? `${g.weightLbs} lbs <span style="color:var(--text-muted); font-weight:400;">(${lbsToKg(g.weightLbs)} kg)</span>` : "—"}</td>
+                <td style="font-family:var(--mono); font-weight:600;">${g.heightIn != null && g.heightIn !== "" ? `${g.heightIn} in <span style="color:var(--text-muted); font-weight:400;">(${inToCm(g.heightIn)} cm)</span>` : "—"}</td>
+                <td style="font-family:var(--mono);">${g.headCircumferenceIn != null && g.headCircumferenceIn !== "" ? `${g.headCircumferenceIn} in <span style="color:var(--text-muted);">(${inToCm(g.headCircumferenceIn)} cm)</span>` : "—"}</td>
+                <td style="color:var(--text-muted);">${esc(g.notes || "")}</td>
+                <td>
+                  <div style="display:flex; gap:4px; align-items:center;">
+                    <button type="button" class="small" data-gr-edit="${g._idx}">Edit</button>
+                    <button type="button" class="small danger" data-gr-del="${g._idx}" title="Remove entry">✕</button>
+                  </div>
+                </td>
+              </tr>
+            `;
+          }).join("")
+        : `<tr><td colspan="7" style="color:var(--text-muted); font-style:italic;">No growth readings logged yet. Add weight, length/height, or checkup notes below (automatically timestamped in History &amp; Audit).</td></tr>`;
+
+      const saveGrowthEdit = (idx) => {
+        const row = tbody.querySelector(`tr[data-gr-editing="${idx}"]`);
+        if (!row) return;
+        const getVal = (field) => {
+          const el = row.querySelector(`[data-gr-edit-field="${field}"]`);
+          return el ? el.value.trim() : "";
+        };
+        const dateRaw = getVal("date");
+        const ageRaw = getVal("ageMonths");
+        const wRaw = getVal("weightLbs");
+        const hRaw = getVal("heightIn");
+        const hdRaw = getVal("headCircumferenceIn");
+        const notes = getVal("notes");
+        if (!wRaw && !hRaw && !hdRaw && !notes) {
+          showToast("Enter at least weight, length/height, or a health note");
+          return;
+        }
+        const prev = data.growthLog[idx] || {};
+        data.growthLog[idx] = {
+          ...prev,
+          id: prev.id || `gr-${Date.now()}`,
+          date: dateRaw || prev.date || todayISO(),
+          ageMonths: ageRaw !== "" ? Number(ageRaw) : null,
+          weightLbs: wRaw !== "" ? Number(wRaw) : null,
+          heightIn: hRaw !== "" ? Number(hRaw) : null,
+          headCircumferenceIn: hdRaw !== "" ? Number(hdRaw) : null,
+          notes
+        };
+        editingGrowthRef = null;
+        render();
+        saveData("Growth entry updated");
+      };
+
+      tbody.querySelectorAll("[data-gr-edit]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          editingGrowthRef = data.growthLog[Number(btn.dataset.grEdit)] || null;
+          renderGrowthLog();
+          const focusEl = tbody.querySelector('tr[data-gr-editing] [data-gr-edit-field="weightLbs"]');
+          if (focusEl) focusEl.focus();
+        });
+      });
+
+      tbody.querySelectorAll("[data-gr-save]").forEach(btn => {
+        btn.addEventListener("click", () => saveGrowthEdit(Number(btn.dataset.grSave)));
+      });
+
+      tbody.querySelectorAll("[data-gr-cancel]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          editingGrowthRef = null;
+          renderGrowthLog();
+        });
+      });
+
+      tbody.querySelectorAll("tr[data-gr-editing] [data-gr-edit-field]").forEach(el => {
+        el.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            const row = el.closest("tr[data-gr-editing]");
+            if (row) saveGrowthEdit(Number(row.dataset.grEditing));
+          } else if (e.key === "Escape") {
+            e.preventDefault();
+            editingGrowthRef = null;
+            renderGrowthLog();
+          }
+        });
+      });
+
+      tbody.querySelectorAll("[data-gr-del]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const idx = Number(btn.dataset.grDel);
+          if (data.growthLog[idx] === editingGrowthRef) editingGrowthRef = null;
+          data.growthLog.splice(idx, 1);
+          render();
+          saveData("Growth entry removed");
+        });
+      });
+    }
+
+    function renderSchedule() {
       document.getElementById("metaWindow").value = data.windowLabel || "";
 
       // Daily Rhythm
@@ -511,31 +1185,6 @@
         });
       });
 
-      // Word & Milestone Log
-      const filter = document.getElementById("logFilter").value;
-      const logs = (data.wordAndMilestoneLog || [])
-        .map((item, idx) => ({ ...item, _idx: idx }))
-        .filter(item => filter === "ALL" || item.type === filter)
-        .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
-      const logWrap = document.getElementById("milestoneList");
-      logWrap.innerHTML = logs.length
-        ? logs.map(l => `
-            <li class="log-item">
-              <span class="log-date">${esc(l.date)}</span>
-              <span class="badge purple">${esc(l.type || "Note")}</span>
-              <span style="flex:1;">${esc(l.entry)}</span>
-              <button class="small danger" data-log-del="${l._idx}">✕</button>
-            </li>
-          `).join("")
-        : `<li class="log-item" style="color:var(--text-muted); font-style:italic;">No entries matching filter.</li>`;
-      logWrap.querySelectorAll("[data-log-del]").forEach(btn => {
-        btn.addEventListener("click", () => {
-          data.wordAndMilestoneLog.splice(Number(btn.dataset.logDel), 1);
-          render();
-          saveData("Entry removed");
-        });
-      });
-
       // Caregiver Notes
       const notes = data.caregiverNotes || [];
       const careWrap = document.getElementById("caregiverList");
@@ -552,98 +1201,316 @@
           saveData("Note removed");
         });
       });
-
-      renderGrowthLog();
     }
 
-    function buildSparkline(title, unit, points, color) {
-      if (points.length < 2) return "";
-      const vals = points.map(p => p.v);
-      const minV = Math.min(...vals);
-      const maxV = Math.max(...vals);
-      const span = maxV - minV || 1;
-      const w = 260, h = 68, pad = 10;
-      const coords = points.map((p, idx) => {
-        const x = pad + (idx / (points.length - 1)) * (w - pad * 2);
-        const y = h - pad - ((p.v - minV) / span) * (h - pad * 2);
-        return `${x.toFixed(1)},${y.toFixed(1)}`;
+    function renderMilestones() {
+      const all = (data.wordAndMilestoneLog || []).map((item, idx) => ({ ...item, _idx: idx }));
+      document.getElementById("milestoneCountBadge").textContent = `${all.length} logged`;
+
+      const counts = {};
+      all.forEach(m => {
+        const t = m.type || "Note";
+        counts[t] = (counts[t] || 0) + 1;
       });
-      const last = points[points.length - 1];
-      const first = points[0];
-      const delta = (last.v - first.v).toFixed(1);
-      return `
-        <div style="background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:10px 12px;">
-          <div style="display:flex; justify-content:space-between; font-size:12px; margin-bottom:4px;">
-            <strong>${esc(title)}</strong>
-            <span style="font-family:var(--mono); color:var(--text-muted);">${first.v} → ${last.v} ${esc(unit)} (${Number(delta) >= 0 ? "+" : ""}${delta})</span>
-          </div>
-          <svg viewBox="0 0 ${w} ${h}" style="width:100%; height:64px; display:block;">
-            <polyline fill="none" stroke="${color}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" points="${coords.join(" ")}" />
-            ${coords.map(c => { const [cx, cy] = c.split(","); return `<circle cx="${cx}" cy="${cy}" r="3.2" fill="${color}" />`; }).join("")}
-          </svg>
-        </div>
-      `;
-    }
-
-    function renderGrowthLog() {
-      const raw = (data.growthLog || []).map((g, idx) => ({ ...g, _idx: idx }));
-      const sortedAsc = [...raw].sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")));
-      const sortedDesc = [...sortedAsc].reverse();
-
-      document.getElementById("growthSummaryBadge").textContent = `${raw.length} reading${raw.length === 1 ? "" : "s"}`;
-
-      const wPts = sortedAsc.filter(g => g.weightLbs !== null && g.weightLbs !== undefined && g.weightLbs !== "").map(g => ({ d: g.date, v: Number(g.weightLbs) }));
-      const hPts = sortedAsc.filter(g => g.heightIn !== null && g.heightIn !== undefined && g.heightIn !== "").map(g => ({ d: g.date, v: Number(g.heightIn) }));
-      const latestW = wPts.length ? wPts[wPts.length - 1] : null;
-      const prevW = wPts.length > 1 ? wPts[wPts.length - 2] : null;
-      const latestH = hPts.length ? hPts[hPts.length - 1] : null;
-      const prevH = hPts.length > 1 ? hPts[hPts.length - 2] : null;
-      const latestAny = sortedDesc[0] || null;
-
-      const kpiBox = (k, v, s) => `<div style="background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:10px 12px;"><div style="font-size:11px; color:var(--text-muted); text-transform:uppercase; font-weight:700;">${k}</div><div style="font-family:var(--mono); font-size:19px; font-weight:700; margin-top:2px;">${v}</div><div style="font-size:11.5px; color:var(--text-muted); margin-top:2px;">${s}</div></div>`;
-      document.getElementById("growthKpis").innerHTML = [
-        kpiBox("Latest Weight", latestW ? `${latestW.v} lbs` : "—", latestW ? `${latestW.d}${prevW ? ` (${(latestW.v - prevW.v) >= 0 ? "+" : ""}${(latestW.v - prevW.v).toFixed(1)} lbs)` : ""}` : "Log first weight below"),
-        kpiBox("Latest Height", latestH ? `${latestH.v} in` : "—", latestH ? `${latestH.d}${prevH ? ` (${(latestH.v - prevH.v) >= 0 ? "+" : ""}${(latestH.v - prevH.v).toFixed(1)} in)` : ""}` : "Log first height below"),
-        kpiBox("Latest Checkup", latestAny ? esc(latestAny.date) : "—", latestAny && latestAny.ageMonths != null && latestAny.ageMonths !== "" ? `Age: ${latestAny.ageMonths} mo` : "Tracked in History & Audit")
+      const kpiBox = (k, v, s) => `<div class="kpi-box"><div class="kpi-label">${k}</div><div class="kpi-val">${v}</div><div class="kpi-sub">${s}</div></div>`;
+      const topDomains = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 3);
+      document.getElementById("milestoneKpis").innerHTML = [
+        kpiBox("Total Milestones", all.length, "Tracked in History & Audit"),
+        ...topDomains.map(([k, v]) => kpiBox(esc(k), v, "Logged entries"))
       ].join("");
 
-      const chartsHtml = [
-        buildSparkline("Weight Trend", "lbs", wPts, "var(--green)"),
-        buildSparkline("Height Trend", "in", hPts, "var(--accent)")
-      ].filter(Boolean).join("");
-      document.getElementById("growthCharts").innerHTML = chartsHtml;
-      document.getElementById("growthCharts").style.display = chartsHtml ? "grid" : "none";
+      document.querySelectorAll("#milestoneTypePills .filter-pill").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.mtype === activeMilestoneType);
+      });
 
-      const tbody = document.getElementById("growthBody");
-      tbody.innerHTML = sortedDesc.length
-        ? sortedDesc.map(g => `
-            <tr>
-              <td style="font-family:var(--mono);">${esc(g.date || "")}</td>
-              <td style="font-family:var(--mono);">${g.ageMonths != null && g.ageMonths !== "" ? `${g.ageMonths} mo` : "—"}</td>
-              <td style="font-family:var(--mono); font-weight:600;">${g.weightLbs != null && g.weightLbs !== "" ? `${g.weightLbs} lbs` : "—"}</td>
-              <td style="font-family:var(--mono); font-weight:600;">${g.heightIn != null && g.heightIn !== "" ? `${g.heightIn} in` : "—"}</td>
-              <td style="font-family:var(--mono);">${g.headCircumferenceIn != null && g.headCircumferenceIn !== "" ? `${g.headCircumferenceIn} in` : "—"}</td>
-              <td style="color:var(--text-muted);">${esc(g.notes || "")}</td>
-              <td><button class="small danger" data-gr-del="${g._idx}">✕</button></td>
-            </tr>
+      const q = (document.getElementById("milestoneSearch").value || "").trim().toLowerCase();
+      const filtered = all
+        .filter(item => activeMilestoneType === "ALL" || (item.type || "") === activeMilestoneType)
+        .filter(item => !q || `${item.entry || ""} ${item.notes || ""} ${item.type || ""} ${item.date || ""}`.toLowerCase().includes(q))
+        .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+
+      const logWrap = document.getElementById("milestoneList");
+      logWrap.innerHTML = filtered.length
+        ? filtered.map(l => `
+            <li class="log-item">
+              <span class="log-date">${esc(l.date || "")}</span>
+              ${l.ageMonths != null && l.ageMonths !== "" ? `<span class="badge mono">${esc(l.ageMonths)} mo</span>` : ""}
+              <span class="badge purple">${esc(l.type || "Note")}</span>
+              <span style="flex:1;">
+                <strong>${esc(l.entry || "")}</strong>
+                ${l.notes ? `<span style="color:var(--text-muted); font-size:12.5px;"> — ${esc(l.notes)}</span>` : ""}
+              </span>
+              <button class="small danger" data-log-del="${l._idx}" title="Remove milestone">✕</button>
+            </li>
           `).join("")
-        : `<tr><td colspan="7" style="color:var(--text-muted); font-style:italic;">No growth readings logged yet. Add height, weight, or checkup notes below (automatically timestamped in History &amp; Audit).</td></tr>`;
+        : `<li class="log-item" style="color:var(--text-muted); font-style:italic;">No milestones matching this filter yet.</li>`;
 
-      tbody.querySelectorAll("[data-gr-del]").forEach(btn => {
+      logWrap.querySelectorAll("[data-log-del]").forEach(btn => {
         btn.addEventListener("click", () => {
-          data.growthLog.splice(Number(btn.dataset.grDel), 1);
+          data.wordAndMilestoneLog.splice(Number(btn.dataset.logDel), 1);
           render();
-          saveData("Growth entry removed");
+          saveData("Milestone removed");
         });
       });
     }
 
-    document.getElementById("btnSaveMeta").addEventListener("click", () => {
-      data.childName = document.getElementById("metaName").value.trim() || "Child";
-      data.currentAgeMonths = Number(document.getElementById("metaAge").value) || 0;
+    function renderUpcoming() {
+      const all = (data.upcomingMilestones || []).map((u, idx) => ({ ...u, _idx: idx }));
+      const activeCount = all.filter(u => u.status !== "Achieved").length;
+      document.getElementById("upcomingCountBadge").textContent = `${activeCount} active / ${all.length} total`;
+
+      document.querySelectorAll("#upcomingStatusPills .filter-pill").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.ustatus === activeUpcomingStatus);
+      });
+
+      const domFilter = document.getElementById("upcomingDomainFilter").value;
+      const filtered = all.filter(u => {
+        if (domFilter !== "ALL" && (u.domain || "") !== domFilter) return false;
+        if (activeUpcomingStatus === "ALL") return true;
+        if (activeUpcomingStatus === "ACTIVE") return u.status !== "Achieved";
+        return (u.status || "Coming Up") === activeUpcomingStatus;
+      });
+
+      const grid = document.getElementById("upcomingGrid");
+      if (!filtered.length) {
+        grid.innerHTML = `<div style="color:var(--text-muted); font-style:italic; font-size:13px;">No expected milestones in this view yet. Add one below with concrete steps on how to encourage the behavior.</div>`;
+        return;
+      }
+
+      const statusClass = s => s === "Practicing" ? "st-practicing" : s === "Emerging" ? "st-emerging" : s === "Achieved" ? "st-achieved" : "";
+      grid.innerHTML = filtered.map(u => {
+        const steps = Array.isArray(u.encourageSteps) ? u.encourageSteps : [];
+        const isAchieved = u.status === "Achieved";
+        return `
+          <div class="upcoming-card ${statusClass(u.status)}">
+            <div class="card-top">
+              <div style="flex:1; display:flex; flex-direction:column; gap:4px;">
+                <input type="text" value="${esc(u.title || "")}" data-u-idx="${u._idx}" data-u-field="title" style="font-weight:650; width:100%;" />
+                <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
+                  <select data-u-idx="${u._idx}" data-u-field="domain" style="font-size:11.5px; padding:2px 6px;">
+                    ${["Language", "Motor", "Cognitive", "Social", "Self-Care", "Sleep"].map(d => `<option value="${d}" ${(u.domain || "Language") === d ? "selected" : ""}>${d}</option>`).join("")}
+                  </select>
+                  <input type="text" value="${esc(u.targetAge || "")}" data-u-idx="${u._idx}" data-u-field="targetAge" placeholder="Target age" style="width:105px; font-size:11.5px; font-family:var(--mono); padding:2px 6px;" />
+                  <select data-u-idx="${u._idx}" data-u-field="status" style="font-size:11.5px; padding:2px 6px;">
+                    ${["Coming Up", "Practicing", "Emerging", "Achieved"].map(st => `<option value="${st}" ${(u.status || "Coming Up") === st ? "selected" : ""}>${st}</option>`).join("")}
+                  </select>
+                </div>
+              </div>
+              <button class="small danger" data-u-del="${u._idx}" title="Remove">✕</button>
+            </div>
+
+            <input type="text" value="${esc(u.whyItMatters || "")}" data-u-idx="${u._idx}" data-u-field="whyItMatters" placeholder="What to look for / context..." style="font-size:12.5px; color:var(--text-muted);" />
+
+            <div class="steps-box">
+              <div class="steps-box-title">How to Encourage</div>
+              <ul class="step-list">
+                ${steps.length
+                  ? steps.map((st, si) => `
+                      <li class="step-row">
+                        <span class="step-num">${si + 1}.</span>
+                        <input type="text" value="${esc(st)}" data-u-idx="${u._idx}" data-u-step="${si}" />
+                        <button class="small danger" data-u-step-del="${u._idx}:${si}" title="Remove step">✕</button>
+                      </li>
+                    `).join("")
+                  : `<li style="font-size:12px; color:var(--text-muted); font-style:italic;">No steps added yet.</li>`
+                }
+              </ul>
+              <div class="add-step-row">
+                <input type="text" data-u-newstep="${u._idx}" placeholder="+ Add a step to encourage this behavior..." />
+                <button class="small" data-u-addstep="${u._idx}">+ Step</button>
+              </div>
+            </div>
+
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+              ${isAchieved
+                ? `<span class="badge green">✓ Achieved${u.achievedDate ? ` · ${esc(u.achievedDate)}` : ""}</span>`
+                : `<button class="small green" data-u-achieve="${u._idx}">✓ Mark Achieved → Log Milestone</button>`
+              }
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      grid.querySelectorAll("[data-u-field]").forEach(el => {
+        el.addEventListener("change", () => {
+          const idx = Number(el.dataset.uIdx);
+          const field = el.dataset.uField;
+          data.upcomingMilestones[idx][field] = el.value.trim();
+          if (field === "status" && el.value === "Achieved" && !data.upcomingMilestones[idx].achievedDate) {
+            data.upcomingMilestones[idx].achievedDate = todayISO();
+          }
+          render();
+          saveData("Upcoming milestone updated");
+        });
+      });
+
+      grid.querySelectorAll("[data-u-step]").forEach(el => {
+        el.addEventListener("change", () => {
+          const idx = Number(el.dataset.uIdx);
+          const si = Number(el.dataset.uStep);
+          data.upcomingMilestones[idx].encourageSteps[si] = el.value.trim();
+          saveData("Step updated");
+        });
+      });
+
+      grid.querySelectorAll("[data-u-step-del]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const [idx, si] = btn.dataset.uStepDel.split(":").map(Number);
+          data.upcomingMilestones[idx].encourageSteps.splice(si, 1);
+          renderUpcoming();
+          saveData("Step removed");
+        });
+      });
+
+      grid.querySelectorAll("[data-u-addstep]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const idx = Number(btn.dataset.uAddstep);
+          const inp = grid.querySelector(`[data-u-newstep="${idx}"]`);
+          const val = (inp ? inp.value : "").trim();
+          if (!val) return;
+          data.upcomingMilestones[idx].encourageSteps = data.upcomingMilestones[idx].encourageSteps || [];
+          data.upcomingMilestones[idx].encourageSteps.push(val);
+          renderUpcoming();
+          saveData("Encouragement step added");
+        });
+      });
+
+      grid.querySelectorAll("[data-u-achieve]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const idx = Number(btn.dataset.uAchieve);
+          const item = data.upcomingMilestones[idx];
+          const today = todayISO();
+          item.status = "Achieved";
+          item.achievedDate = today;
+          const dobInfo = computeAgeFromDob((data.profile || {}).birthDate);
+          const ageMo = dobInfo ? dobInfo.months : (data.currentAgeMonths || null);
+          const domainToType = { Language: "Word", Motor: "Motor", Cognitive: "Cognitive", Social: "Social", "Self-Care": "Self-Care", Sleep: "Sleep" };
+          data.wordAndMilestoneLog = data.wordAndMilestoneLog || [];
+          data.wordAndMilestoneLog.unshift({
+            date: today,
+            ageMonths: ageMo,
+            type: domainToType[item.domain] || item.domain || "Milestone",
+            entry: item.title,
+            notes: item.whyItMatters ? `Achieved from upcoming (${item.whyItMatters})` : "Achieved from upcoming milestones"
+          });
+          render();
+          saveData("Marked achieved & logged to Milestones!");
+        });
+      });
+
+      grid.querySelectorAll("[data-u-del]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          data.upcomingMilestones.splice(Number(btn.dataset.uDel), 1);
+          render();
+          saveData("Upcoming milestone removed");
+        });
+      });
+    }
+
+    function render() {
+      updateTitle();
+      document.getElementById("updatedAtText").textContent = data.updatedAt ? `Updated: ${data.updatedAt}` : "Shared child profile";
+      renderProfile();
+      renderGrowthLog();
+      renderFacts();
+      renderSchedule();
+      renderMilestones();
+      renderUpcoming();
+    }
+
+    // Profile Save
+    document.getElementById("btnSaveProfile").addEventListener("click", () => {
+      data.childName = document.getElementById("profName").value.trim() || "Child";
+      const birthDate = document.getElementById("profBirthDate").value.trim();
+      const dobInfo = computeAgeFromDob(birthDate);
+      const ageRaw = document.getElementById("profAge").value.trim();
+      data.currentAgeMonths = ageRaw !== "" ? Number(ageRaw) : (dobInfo ? dobInfo.months : 0);
+      data.profile = {
+        birthDate,
+        nickname: document.getElementById("profNickname").value.trim(),
+        clothingSize: document.getElementById("profClothing").value.trim(),
+        shoeSize: document.getElementById("profShoe").value.trim(),
+        diaperSize: document.getElementById("profDiaper").value.trim(),
+        bloodType: document.getElementById("profBloodType").value.trim(),
+        allergies: document.getElementById("profAllergies").value.trim(),
+        pediatrician: document.getElementById("profPediatrician").value.trim(),
+        emergencyContact: document.getElementById("profEmergency").value.trim(),
+        notes: document.getElementById("profNotes").value.trim()
+      };
+      render();
+      saveData("Profile saved");
+    });
+
+    document.getElementById("profBirthDate").addEventListener("change", () => {
+      const dobInfo = computeAgeFromDob(document.getElementById("profBirthDate").value.trim());
+      if (dobInfo) document.getElementById("profAge").value = dobInfo.months;
+    });
+
+    // Fact filter pills & add
+    document.querySelectorAll("#factCategoryPills .filter-pill").forEach(btn => {
+      btn.addEventListener("click", () => {
+        activeFactCategory = btn.dataset.fcat;
+        renderFacts();
+      });
+    });
+
+    document.getElementById("btnAddFact").addEventListener("click", () => {
+      const label = document.getElementById("newFactLabel").value.trim();
+      const value = document.getElementById("newFactValue").value.trim();
+      if (!label || !value) {
+        showToast("Enter both a label and value");
+        return;
+      }
+      data.facts = data.facts || [];
+      data.facts.push({
+        id: `cf-${Date.now()}`,
+        category: document.getElementById("newFactCat").value,
+        label,
+        value,
+        updatedAt: todayISO()
+      });
+      document.getElementById("newFactLabel").value = "";
+      document.getElementById("newFactValue").value = "";
+      renderFacts();
+      saveData("Fact added");
+    });
+
+    // Growth Add
+    document.getElementById("btnAddGrowth").addEventListener("click", () => {
+      const wRaw = document.getElementById("newGrWeight").value.trim();
+      const hRaw = document.getElementById("newGrHeight").value.trim();
+      const hdRaw = document.getElementById("newGrHead").value.trim();
+      const notes = document.getElementById("newGrNotes").value.trim();
+      if (!wRaw && !hRaw && !hdRaw && !notes) {
+        showToast("Enter at least weight, length/height, or a health note");
+        return;
+      }
+      const ageRaw = document.getElementById("newGrAge").value.trim();
+      const dobInfo = computeAgeFromDob((data.profile || {}).birthDate);
+      const fallbackAge = dobInfo ? dobInfo.months : (data.currentAgeMonths || null);
+      data.growthLog = data.growthLog || [];
+      data.growthLog.push({
+        id: `gr-${Date.now()}`,
+        date: document.getElementById("newGrDate").value || todayISO(),
+        ageMonths: ageRaw !== "" ? Number(ageRaw) : fallbackAge,
+        weightLbs: wRaw !== "" ? Number(wRaw) : null,
+        heightIn: hRaw !== "" ? Number(hRaw) : null,
+        headCircumferenceIn: hdRaw !== "" ? Number(hdRaw) : null,
+        notes
+      });
+      document.getElementById("newGrWeight").value = "";
+      document.getElementById("newGrHeight").value = "";
+      document.getElementById("newGrHead").value = "";
+      document.getElementById("newGrNotes").value = "";
+      render();
+      saveData("Growth reading logged");
+    });
+
+    // Schedule Window Save
+    document.getElementById("btnSaveWindow").addEventListener("click", () => {
       data.windowLabel = document.getElementById("metaWindow").value.trim();
       render();
-      saveData("Header updated");
+      saveData("Window updated");
     });
 
     document.getElementById("btnAddRhythm").addEventListener("click", () => {
@@ -689,15 +1556,66 @@
     document.getElementById("btnAddLog").addEventListener("click", () => {
       const entry = document.getElementById("newLogEntry").value.trim();
       if (!entry) return;
+      const ageRaw = document.getElementById("newLogAge").value.trim();
+      const dobInfo = computeAgeFromDob((data.profile || {}).birthDate);
+      const fallbackAge = dobInfo ? dobInfo.months : (data.currentAgeMonths || null);
       data.wordAndMilestoneLog = data.wordAndMilestoneLog || [];
       data.wordAndMilestoneLog.push({
         date: document.getElementById("newLogDate").value || todayISO(),
+        ageMonths: ageRaw !== "" ? Number(ageRaw) : fallbackAge,
         type: document.getElementById("newLogType").value,
-        entry
+        entry,
+        notes: document.getElementById("newLogNotes").value.trim()
       });
       document.getElementById("newLogEntry").value = "";
+      document.getElementById("newLogNotes").value = "";
       render();
       saveData("Milestone logged");
+    });
+
+    document.querySelectorAll("#milestoneTypePills .filter-pill").forEach(btn => {
+      btn.addEventListener("click", () => {
+        activeMilestoneType = btn.dataset.mtype;
+        renderMilestones();
+      });
+    });
+    document.getElementById("milestoneSearch").addEventListener("input", renderMilestones);
+
+    document.querySelectorAll("#upcomingStatusPills .filter-pill").forEach(btn => {
+      btn.addEventListener("click", () => {
+        activeUpcomingStatus = btn.dataset.ustatus;
+        renderUpcoming();
+      });
+    });
+    document.getElementById("upcomingDomainFilter").addEventListener("change", renderUpcoming);
+
+    document.getElementById("btnAddUpcoming").addEventListener("click", () => {
+      const title = document.getElementById("newUpTitle").value.trim();
+      if (!title) {
+        showToast("Enter a milestone or skill title");
+        return;
+      }
+      const steps = document.getElementById("newUpSteps").value
+        .split(/\r?\n/)
+        .map(s => s.replace(/^\s*[-*•\d.)]+\s*/, "").trim())
+        .filter(Boolean);
+      data.upcomingMilestones = data.upcomingMilestones || [];
+      data.upcomingMilestones.push({
+        id: `um-${Date.now()}`,
+        title,
+        domain: document.getElementById("newUpDomain").value,
+        targetAge: document.getElementById("newUpAge").value.trim(),
+        status: document.getElementById("newUpStatus").value,
+        whyItMatters: document.getElementById("newUpWhy").value.trim(),
+        encourageSteps: steps,
+        achievedDate: ""
+      });
+      document.getElementById("newUpTitle").value = "";
+      document.getElementById("newUpAge").value = "";
+      document.getElementById("newUpWhy").value = "";
+      document.getElementById("newUpSteps").value = "";
+      render();
+      saveData("Expected milestone added");
     });
 
     document.getElementById("btnAddCare").addEventListener("click", () => {
@@ -710,35 +1628,6 @@
       saveData("Caregiver note added");
     });
 
-    document.getElementById("btnAddGrowth").addEventListener("click", () => {
-      const wRaw = document.getElementById("newGrWeight").value.trim();
-      const hRaw = document.getElementById("newGrHeight").value.trim();
-      const hdRaw = document.getElementById("newGrHead").value.trim();
-      const notes = document.getElementById("newGrNotes").value.trim();
-      if (!wRaw && !hRaw && !hdRaw && !notes) {
-        showToast("Enter at least weight, height, or a health note");
-        return;
-      }
-      const ageRaw = document.getElementById("newGrAge").value.trim();
-      data.growthLog = data.growthLog || [];
-      data.growthLog.push({
-        id: `gr-${Date.now()}`,
-        date: document.getElementById("newGrDate").value || todayISO(),
-        ageMonths: ageRaw !== "" ? Number(ageRaw) : (data.currentAgeMonths || null),
-        weightLbs: wRaw !== "" ? Number(wRaw) : null,
-        heightIn: hRaw !== "" ? Number(hRaw) : null,
-        headCircumferenceIn: hdRaw !== "" ? Number(hdRaw) : null,
-        notes
-      });
-      document.getElementById("newGrWeight").value = "";
-      document.getElementById("newGrHeight").value = "";
-      document.getElementById("newGrHead").value = "";
-      document.getElementById("newGrNotes").value = "";
-      render();
-      saveData("Growth & health entry logged");
-    });
-
-    document.getElementById("logFilter").addEventListener("change", render);
     document.getElementById("btnReload").addEventListener("click", () => loadData(true));
     document.getElementById("btnSaveSnapshot").addEventListener("click", async () => {
       try {
@@ -757,6 +1646,7 @@
     document.getElementById("newGrDate").value = todayISO();
 
     applyTheme();
+    setSubpage(readInitialSubpage(), false);
     loadData();
   </script>
   <script src="lifeos-session.js"></script>

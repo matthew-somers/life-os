@@ -1,0 +1,1134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Family Life OS — Home Maintenance</title>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#0d1117" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Life OS" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <link rel="icon" type="image/png" href="reminder.png" />
+  <style>
+    :root {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface-2: #1f2630;
+      --border: #2d3540;
+      --border-hover: #445060;
+      --text: #e6edf3;
+      --text-muted: #8b949e;
+      --accent: #58a6ff;
+      --accent-soft: rgba(88, 166, 255, 0.14);
+      --green: #3fb950;
+      --green-soft: rgba(63, 185, 80, 0.14);
+      --yellow: #d29922;
+      --yellow-soft: rgba(210, 153, 34, 0.15);
+      --red: #f85149;
+      --red-soft: rgba(248, 81, 73, 0.14);
+      --purple: #a371f7;
+      --purple-soft: rgba(163, 113, 247, 0.15);
+      --gray-soft: rgba(139, 148, 158, 0.16);
+      --radius: 10px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body.light {
+      --bg: #f6f8fa;
+      --surface: #ffffff;
+      --surface-2: #f0f3f6;
+      --border: #d0d7de;
+      --border-hover: #afb8c1;
+      --text: #1f2328;
+      --text-muted: #57606a;
+      --accent: #0969da;
+      --accent-soft: rgba(9, 105, 218, 0.1);
+      --green: #1a7f37;
+      --green-soft: rgba(26, 127, 55, 0.1);
+      --yellow: #9a6700;
+      --yellow-soft: rgba(154, 103, 0, 0.12);
+      --red: #cf222e;
+      --red-soft: rgba(207, 34, 46, 0.1);
+      --purple: #8250df;
+      --purple-soft: rgba(130, 80, 223, 0.12);
+      --gray-soft: rgba(87, 96, 106, 0.12);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg); color: var(--text); font-family: var(--sans);
+      font-size: 14px; line-height: 1.45; min-height: 100vh; padding: 20px;
+    }
+    .container { max-width: 1360px; margin: 0 auto; }
+
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--border); margin-bottom: 16px;
+    }
+    .title-group h1 { font-size: 20px; font-weight: 650; letter-spacing: -0.02em; }
+    .subtitle-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 3px; font-size: 12px; color: var(--text-muted); }
+    .sync-pill {
+      display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px;
+      border-radius: 99px; font-size: 11px; font-weight: 600; font-family: var(--mono);
+    }
+    .sync-pill.synced { background: var(--green-soft); color: var(--green); }
+    .sync-pill.local { background: var(--yellow-soft); color: var(--yellow); }
+
+    .header-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .reminder-thumb {
+      width: 52px; height: 52px; border-radius: 10px; object-fit: cover; object-position: center 35%;
+      border: 2px solid var(--accent); flex-shrink: 0;
+    }
+
+    button, select, input, textarea {
+      font-family: inherit; font-size: 13px; color: var(--text);
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 6px; padding: 6px 10px; outline: none;
+    }
+    button { cursor: pointer; font-weight: 500; }
+    button:hover, select:hover, input:focus, textarea:focus { border-color: var(--border-hover); }
+    button.primary { background: var(--accent); color: #fff; border-color: transparent; }
+    button.primary:hover { filter: brightness(1.08); }
+    button.green { background: var(--green-soft); color: var(--green); border-color: transparent; font-weight: 600; }
+    button.green:hover { border-color: var(--green); }
+    button.small { padding: 4px 9px; font-size: 12px; }
+    button.danger { color: var(--red); }
+
+    .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+    .tab-btn {
+      background: transparent; border: 1px solid transparent; color: var(--text-muted);
+      padding: 7px 14px; border-radius: 7px; font-weight: 600; text-decoration: none;
+      display: inline-flex; align-items: center; gap: 5px; font-size: 13px;
+    }
+    .tab-btn:hover { color: var(--text); border-color: var(--border); }
+    .tab-btn.active { background: var(--surface); border-color: var(--border); color: var(--text); }
+
+    .sub-tabs {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+      padding: 6px 10px; margin-bottom: 16px;
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+    }
+    .sub-tabs-label {
+      font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
+      color: var(--text-muted); margin-right: 4px;
+    }
+    .sub-tab {
+      text-decoration: none; color: var(--text-muted); font-size: 12.5px; font-weight: 600;
+      padding: 5px 11px; border-radius: 7px; border: 1px solid transparent;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .sub-tab:hover { color: var(--text); background: var(--surface-2); border-color: var(--border); }
+    .sub-tab.active { color: var(--accent); background: var(--accent-soft); border-color: var(--accent); }
+
+    .kpi-grid {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px;
+    }
+    @media (max-width: 760px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+    .kpi-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 12px 14px; display: flex; flex-direction: column; gap: 4px;
+    }
+    .kpi-card.red-top { border-top: 3px solid var(--red); }
+    .kpi-card.yellow-top { border-top: 3px solid var(--yellow); }
+    .kpi-card.green-top { border-top: 3px solid var(--green); }
+    .kpi-card.accent-top { border-top: 3px solid var(--accent); }
+    .kpi-label { font-size: 11.5px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; font-weight: 600; }
+    .kpi-val { font-size: 24px; font-weight: 700; font-family: var(--mono); }
+    .kpi-sub { font-size: 11.5px; color: var(--text-muted); }
+
+    .toolbar {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 12px 14px; margin-bottom: 16px;
+      display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
+    }
+    .toolbar-left { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .toolbar-right { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+    .panel {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 16px; margin-bottom: 16px;
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .panel.red-top { border-top: 3px solid var(--red); }
+    .panel.yellow-top { border-top: 3px solid var(--yellow); }
+    .panel.green-top { border-top: 3px solid var(--green); }
+    .panel.accent-top { border-top: 3px solid var(--accent); }
+    .panel.purple-top { border-top: 3px solid var(--purple); }
+    .panel h2 {
+      font-size: 15px; font-weight: 650; display: flex; justify-content: space-between;
+      align-items: center; flex-wrap: wrap; gap: 8px;
+    }
+
+    .badge {
+      font-size: 11px; padding: 2px 8px; border-radius: 99px; font-weight: 600;
+      background: var(--gray-soft); color: var(--text-muted); white-space: nowrap;
+      display: inline-flex; align-items: center; gap: 4px;
+    }
+    .badge.green { background: var(--green-soft); color: var(--green); }
+    .badge.accent { background: var(--accent-soft); color: var(--accent); }
+    .badge.yellow { background: var(--yellow-soft); color: var(--yellow); }
+    .badge.red { background: var(--red-soft); color: var(--red); }
+    .badge.purple { background: var(--purple-soft); color: var(--purple); }
+    .badge.mono { font-family: var(--mono); }
+
+    .task-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 12px;
+    }
+    .task-card {
+      background: var(--bg); border: 1px solid var(--border); border-left: 3px solid var(--border);
+      border-radius: 8px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px;
+      transition: border-color 0.15s;
+    }
+    .task-card:hover { border-color: var(--border-hover); }
+    .task-card.st-overdue { border-left-color: var(--red); }
+    .task-card.st-soon { border-left-color: var(--yellow); }
+    .task-card.st-month { border-left-color: var(--accent); }
+    .task-card.st-later { border-left-color: var(--green); }
+    .task-card.st-paused { opacity: 0.62; border-left-color: var(--text-muted); }
+
+    .task-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+    .task-title { font-weight: 650; font-size: 14.5px; line-height: 1.3; }
+    .task-badges { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .task-meta { font-size: 12px; color: var(--text-muted); display: flex; flex-direction: column; gap: 3px; }
+    .task-notes {
+      font-size: 12px; color: var(--text-muted); background: var(--surface);
+      border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px;
+    }
+    .task-actions {
+      display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+      padding-top: 6px; border-top: 1px solid var(--border); margin-top: auto;
+    }
+
+    .log-list { list-style: none; display: flex; flex-direction: column; gap: 6px; }
+    .log-item {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px;
+      padding: 8px 10px; background: var(--bg); border: 1px solid var(--border); border-radius: 7px; font-size: 12.5px;
+    }
+    .empty-state {
+      color: var(--text-muted); font-size: 13px; padding: 18px; text-align: center;
+      border: 1px dashed var(--border); border-radius: 8px;
+    }
+
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.65);
+      display: none; align-items: center; justify-content: center; padding: 16px; z-index: 100;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 18px; width: 100%; max-width: 540px; max-height: 92vh; overflow-y: auto;
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .modal h3 { font-size: 16px; font-weight: 650; }
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    .field label { font-size: 12px; color: var(--text-muted); font-weight: 600; }
+    .field-row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    .field-row-3 { display: grid; grid-template-columns: 90px 1fr 1fr; gap: 8px; }
+    @media (max-width: 560px) { .field-row, .field-row-3 { grid-template-columns: 1fr; } }
+    .preview-box {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 7px;
+      padding: 8px 10px; font-size: 12px; color: var(--text-muted);
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px;
+    }
+    .modal-actions { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding-top: 6px; border-top: 1px solid var(--border); }
+    .modal-actions-right { display: flex; gap: 8px; margin-left: auto; }
+
+    .toast {
+      position: fixed; bottom: 18px; right: 18px; background: var(--surface-2); border: 1px solid var(--accent);
+      color: var(--text); padding: 8px 14px; border-radius: 8px; font-size: 12px; font-weight: 600;
+      opacity: 0; pointer-events: none; transition: opacity 0.2s; z-index: 200;
+    }
+    .toast.show { opacity: 1; }
+  </style>
+  <script src="lifeos-local.js"></script>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="title-group">
+        <h1>Home Maintenance Schedule</h1>
+        <div class="subtitle-row">
+          <span class="sync-pill local" id="syncPill">○ Connecting...</span>
+          <span id="updatedAtText">Shared file: maintenance.json</span>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button class="primary" id="btnAddTask">+ Add Task</button>
+        <button id="btnReload">Reload Disk</button>
+        <button id="btnTheme">Light / Dark</button>
+        <a href="reminder.png" target="_blank"><img src="reminder.png" alt="Reminder" class="reminder-thumb" /></a>
+      </div>
+    </header>
+
+    <nav class="tabs" data-lifeos-nav="shared"></nav>
+
+    <nav class="sub-tabs" aria-label="House sub-pages">
+      <span class="sub-tabs-label">House</span>
+      <a href="house.html" class="sub-tab">House Facts</a>
+      <a href="maintenance.html" class="sub-tab active">Home Maintenance</a>
+      <a href="housing.html" class="sub-tab">Housing Financial Model</a>
+    </nav>
+
+    <!-- Summary KPIs -->
+    <section class="kpi-grid">
+      <div class="kpi-card red-top">
+        <div class="kpi-label">Past Target</div>
+        <div class="kpi-val" id="kpiOverdue">0</div>
+        <div class="kpi-sub">Ready when energy allows</div>
+      </div>
+      <div class="kpi-card yellow-top">
+        <div class="kpi-label">Due This Week</div>
+        <div class="kpi-val" id="kpiSoon">0</div>
+        <div class="kpi-sub">Today through +7 days</div>
+      </div>
+      <div class="kpi-card accent-top">
+        <div class="kpi-label">Next 30 Days</div>
+        <div class="kpi-val" id="kpiMonth">0</div>
+        <div class="kpi-sub">Upcoming on horizon</div>
+      </div>
+      <div class="kpi-card green-top">
+        <div class="kpi-label">Active Rhythms</div>
+        <div class="kpi-val" id="kpiActive">0</div>
+        <div class="kpi-sub" id="kpiPausedSub">0 paused</div>
+      </div>
+    </section>
+
+    <!-- Filter & Grouping Toolbar -->
+    <section class="toolbar">
+      <div class="toolbar-left">
+        <label style="font-size:12px; color:var(--text-muted); display:flex; align-items:center; gap:6px;">
+          Group by
+          <select id="groupBySelect">
+            <option value="status">Urgency (Due Soon First)</option>
+            <option value="horizon">Time Horizon (Weekly / Monthly / Quarterly+)</option>
+            <option value="category">Category</option>
+          </select>
+        </label>
+        <label style="font-size:12px; color:var(--text-muted); display:flex; align-items:center; gap:6px;">
+          Show
+          <select id="filterStatusSelect">
+            <option value="active">All Active</option>
+            <option value="due">Due &amp; Overdue (≤ 7d)</option>
+            <option value="month">Within 30 Days</option>
+            <option value="paused">Paused Only</option>
+            <option value="all">Everything (incl. Paused)</option>
+          </select>
+        </label>
+        <label style="font-size:12px; color:var(--text-muted); display:flex; align-items:center; gap:6px;">
+          Assignee
+          <select id="filterAssigneeSelect">
+            <option value="all">All Assignees</option>
+            <option value="mine">Mine + Unassigned</option>
+            <option value="unassigned">Unassigned (Everyone)</option>
+          </select>
+        </label>
+      </div>
+      <div class="toolbar-right">
+        <input type="search" id="searchInput" placeholder="Search tasks, notes, category..." style="min-width:220px;" />
+      </div>
+    </section>
+
+    <!-- Main Grouped Task Panels -->
+    <div id="groupsContainer"></div>
+
+    <!-- Recent Completion History -->
+    <section class="panel purple-top">
+      <h2>
+        Recent Completion Log
+        <span class="badge purple mono" id="logCountBadge">0 logged</span>
+      </h2>
+      <ul class="log-list" id="recentLogList"></ul>
+    </section>
+  </div>
+
+  <!-- Add / Edit Task Modal -->
+  <div class="modal-backdrop" id="taskModal">
+    <div class="modal">
+      <h3 id="modalTitle">Add Maintenance Task</h3>
+      <input type="hidden" id="editTaskId" />
+
+      <div class="field">
+        <label for="fTitle">Task Title</label>
+        <input type="text" id="fTitle" placeholder="e.g. Change home furnace filter" />
+      </div>
+
+      <div class="field-row">
+        <div class="field">
+          <label for="fCategory">Category</label>
+          <select id="fCategory">
+            <option value="Cleaning">Cleaning</option>
+            <option value="Laundry &amp; Linens">Laundry &amp; Linens</option>
+            <option value="Kitchen">Kitchen</option>
+            <option value="Bathroom">Bathroom</option>
+            <option value="HVAC &amp; Systems">HVAC &amp; Systems</option>
+            <option value="Outdoor &amp; Yard">Outdoor &amp; Yard</option>
+            <option value="Safety &amp; Seasonal">Safety &amp; Seasonal</option>
+            <option value="General">General</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="fEstMin">Est. Effort (minutes, optional)</label>
+          <input type="number" id="fEstMin" min="1" max="600" placeholder="e.g. 20" />
+        </div>
+      </div>
+
+      <div class="field">
+        <label>Cadence (Arbitrary Time Horizon)</label>
+        <div class="field-row-3">
+          <input type="number" id="fIntervalVal" min="1" max="365" value="2" />
+          <select id="fIntervalUnit">
+            <option value="days">Day(s)</option>
+            <option value="weeks" selected>Week(s)</option>
+            <option value="months">Month(s)</option>
+            <option value="years">Year(s)</option>
+          </select>
+          <select id="fPreferredDay">
+            <option value="">Any day of week</option>
+            <option value="Sunday">Preferred: Sunday</option>
+            <option value="Monday">Preferred: Monday</option>
+            <option value="Tuesday">Preferred: Tuesday</option>
+            <option value="Wednesday">Preferred: Wednesday</option>
+            <option value="Thursday">Preferred: Thursday</option>
+            <option value="Friday">Preferred: Friday</option>
+            <option value="Saturday">Preferred: Saturday</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="field-row">
+        <div class="field">
+          <label for="fScheduleMode">Schedule Mode</label>
+          <select id="fScheduleMode">
+            <option value="floating">Floating (from last completed)</option>
+            <option value="anchored">Anchored (calendar rhythm)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="fAnchorDate">Anchor Date (optional, e.g. Jan 1)</label>
+          <input type="date" id="fAnchorDate" />
+        </div>
+      </div>
+
+      <div class="field-row">
+        <div class="field">
+          <label for="fAnchorHint">Rhythm Note (optional)</label>
+          <input type="text" id="fAnchorHint" placeholder="e.g. Around New Year's, Sundays" />
+        </div>
+        <div class="field">
+          <label for="fAssignee">Assigned To</label>
+          <select id="fAssignee">
+            <option value="">Unassigned (Everyone's weekly list)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="field-row">
+        <div class="field">
+          <label for="fLastDone">Last Completed</label>
+          <input type="date" id="fLastDone" />
+        </div>
+        <div class="field">
+          <label for="fNextDue">Next Due Date</label>
+          <input type="date" id="fNextDue" />
+        </div>
+      </div>
+
+      <div class="preview-box">
+        <span id="cadencePreview">Every 2 weeks</span>
+        <button type="button" class="small" id="btnRecalcDue">Auto-calc Next Due</button>
+      </div>
+
+      <div class="field">
+        <label for="fNotes">Supplies / Notes (optional)</label>
+        <textarea id="fNotes" rows="2" placeholder="e.g. 16x25x1 MERV-11 filter, cleaning tablet..."></textarea>
+      </div>
+
+      <label style="display:flex; align-items:center; gap:8px; font-size:13px; cursor:pointer;">
+        <input type="checkbox" id="fPaused" style="width:15px; height:15px;" />
+        Pause this task (hide from active due lists)
+      </label>
+
+      <div class="modal-actions">
+        <button type="button" class="danger" id="btnDeleteTask" style="display:none;">Delete</button>
+        <div class="modal-actions-right">
+          <button type="button" id="btnCancelModal">Cancel</button>
+          <button type="button" class="primary" id="btnSaveTask">Save Task</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Log Past Completion Modal -->
+  <div class="modal-backdrop" id="logModal">
+    <div class="modal" style="max-width:400px;">
+      <h3>Log Completion</h3>
+      <div style="font-size:13px; color:var(--text-muted);" id="logTaskTitle"></div>
+      <input type="hidden" id="logTaskId" />
+      <div class="field">
+        <label for="logDate">Date Completed</label>
+        <input type="date" id="logDate" />
+      </div>
+      <div class="field">
+        <label for="logNote">Optional Note</label>
+        <input type="text" id="logNote" placeholder="e.g. Replaced with MERV-11 filter" />
+      </div>
+      <div class="modal-actions">
+        <div class="modal-actions-right">
+          <button type="button" id="btnCancelLog">Cancel</button>
+          <button type="button" class="primary" id="btnConfirmLog">Save Completion</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const WEEKDAY_IDX = {
+      sunday: 0, monday: 1, tuesday: 2, wednesday: 3, thursday: 4, friday: 5, saturday: 6
+    };
+
+    let maintData = { version: 1, updatedAt: null, notes: "", tasks: [] };
+    let currentActor = "Household";
+    let currentMemberId = "";
+    let householdMembers = [];
+
+    function memberDisplayName(assigneeId, fallbackOwner = "") {
+      if (!assigneeId) return fallbackOwner && !["shared", "everyone", "unassigned"].includes(fallbackOwner.toLowerCase()) ? fallbackOwner : "";
+      const m = householdMembers.find(x => x && String(x.id).toLowerCase() === String(assigneeId).toLowerCase());
+      return (m && m.displayName) || fallbackOwner || assigneeId;
+    }
+
+    function populateMemberSelects() {
+      const fSel = document.getElementById("fAssignee");
+      const curVal = fSel.value;
+      fSel.innerHTML = `<option value="">Unassigned (Everyone's weekly list)</option>` +
+        householdMembers.map(m => `<option value="${esc(m.id)}">${esc(m.displayName || m.id)} (personal list)</option>`).join("");
+      fSel.value = curVal;
+
+      const filterSel = document.getElementById("filterAssigneeSelect");
+      const curFilter = filterSel.value || "all";
+      filterSel.innerHTML = `
+        <option value="all">All Assignees</option>
+        ${currentMemberId ? `<option value="mine">Mine + Unassigned</option>` : ""}
+        <option value="unassigned">Unassigned (Everyone)</option>
+        ${householdMembers.map(m => `<option value="member:${esc(m.id)}">Assigned: ${esc(m.displayName || m.id)}</option>`).join("")}
+      `;
+      if ([...filterSel.options].some(o => o.value === curFilter)) filterSel.value = curFilter;
+    }
+
+    function esc(s) {
+      return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.remove("show"), 2200);
+    }
+
+    function applyTheme() {
+      const saved = localStorage.getItem("lifeos_theme") || "dark";
+      document.body.classList.toggle("light", saved === "light");
+    }
+
+    document.getElementById("btnTheme").addEventListener("click", () => {
+      const next = document.body.classList.contains("light") ? "dark" : "light";
+      localStorage.setItem("lifeos_theme", next);
+      applyTheme();
+    });
+
+    function todayISO() {
+      const d = new Date();
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, "0");
+      const day = String(d.getDate()).padStart(2, "0");
+      return `${y}-${m}-${day}`;
+    }
+
+    function parseISO(iso) {
+      if (!iso || typeof iso !== "string") return null;
+      const parts = iso.slice(0, 10).split("-").map(Number);
+      if (parts.length !== 3 || parts.some(isNaN)) return null;
+      return new Date(parts[0], parts[1] - 1, parts[2]);
+    }
+
+    function formatISO(d) {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, "0");
+      const day = String(d.getDate()).padStart(2, "0");
+      return `${y}-${m}-${day}`;
+    }
+
+    function addCalendarInterval(baseDate, value, unit) {
+      const val = Math.max(1, parseInt(value, 10) || 1);
+      const u = String(unit || "weeks").toLowerCase();
+      const d = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate());
+      if (u === "days") {
+        d.setDate(d.getDate() + val);
+        return d;
+      }
+      if (u === "weeks") {
+        d.setDate(d.getDate() + val * 7);
+        return d;
+      }
+      if (u === "months") {
+        const origDay = d.getDate();
+        const totalM = d.getFullYear() * 12 + d.getMonth() + val;
+        const y = Math.floor(totalM / 12);
+        const m = totalM % 12;
+        const lastDay = new Date(y, m + 1, 0).getDate();
+        return new Date(y, m, Math.min(origDay, lastDay));
+      }
+      if (u === "years") {
+        const y = d.getFullYear() + val;
+        const m = d.getMonth();
+        const lastDay = new Date(y, m + 1, 0).getDate();
+        return new Date(y, m, Math.min(d.getDate(), lastDay));
+      }
+      d.setDate(d.getDate() + val * 7);
+      return d;
+    }
+
+    function snapToWeekday(targetDate, preferredDay, minAfterDate) {
+      if (!preferredDay) return targetDate;
+      const wd = WEEKDAY_IDX[String(preferredDay).trim().toLowerCase()];
+      if (wd === undefined) return targetDate;
+      let diff = (wd - targetDate.getDay() + 7) % 7;
+      if (diff > 3) diff -= 7;
+      const snapped = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate() + diff);
+      if (minAfterDate && snapped <= minAfterDate) {
+        snapped.setDate(snapped.getDate() + 7);
+      }
+      return snapped;
+    }
+
+    function computeNextDue(task, fromDateStr) {
+      const val = Math.max(1, parseInt(task.intervalValue, 10) || 1);
+      const unit = String(task.intervalUnit || "weeks").toLowerCase();
+      const prefDay = String(task.preferredDay || "").trim();
+      const mode = String(task.scheduleMode || "floating").toLowerCase();
+      const anchor = parseISO(task.anchorDate);
+      const base = parseISO(fromDateStr || task.lastCompleted || todayISO()) || parseISO(todayISO());
+
+      if (mode === "anchored" && anchor) {
+        let cand = new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate());
+        let steps = 0;
+        while (cand <= base && steps < 5000) {
+          steps++;
+          cand = addCalendarInterval(anchor, val * steps, unit);
+        }
+        cand = snapToWeekday(cand, prefDay, base);
+        return formatISO(cand);
+      }
+
+      let cand = addCalendarInterval(base, val, unit);
+      cand = snapToWeekday(cand, prefDay, base);
+      return formatISO(cand);
+    }
+
+    function daysUntil(isoStr) {
+      const t = parseISO(todayISO());
+      const target = parseISO(isoStr);
+      if (!t || !target) return 9999;
+      return Math.round((target - t) / 86400000);
+    }
+
+    function formatShortDate(isoStr) {
+      const d = parseISO(isoStr);
+      if (!d) return "—";
+      const nowY = new Date().getFullYear();
+      const opts = d.getFullYear() === nowY
+        ? { weekday: "short", month: "short", day: "numeric" }
+        : { month: "short", day: "numeric", year: "numeric" };
+      return d.toLocaleDateString(undefined, opts);
+    }
+
+    function formatCadence(task) {
+      const val = Math.max(1, parseInt(task.intervalValue, 10) || 1);
+      const unitRaw = String(task.intervalUnit || "weeks").toLowerCase();
+      const singular = unitRaw.endsWith("s") ? unitRaw.slice(0, -1) : unitRaw;
+      let base = val === 1 ? `Every ${singular}` : `Every ~${val} ${unitRaw}`;
+      if (val === 1 && unitRaw === "weeks") base = "Weekly";
+      if (val === 1 && unitRaw === "months") base = "Monthly";
+      if (val === 1 && unitRaw === "years") base = "Yearly";
+      const parts = [base];
+      if (task.preferredDay) parts.push(`${task.preferredDay}s`);
+      else if (task.anchorHint) parts.push(task.anchorHint);
+      return parts.join(" · ");
+    }
+
+    function approxIntervalDays(task) {
+      const val = Math.max(1, parseInt(task.intervalValue, 10) || 1);
+      const u = String(task.intervalUnit || "weeks").toLowerCase();
+      if (u === "days") return val;
+      if (u === "weeks") return val * 7;
+      if (u === "months") return val * 30;
+      if (u === "years") return val * 365;
+      return val * 7;
+    }
+
+    function horizonBucket(task) {
+      const d = approxIntervalDays(task);
+      if (d <= 21) return "short";      // Weekly / Biweekly
+      if (d <= 65) return "medium";     // Monthly / Every ~2 months
+      return "long";                    // Quarterly / Seasonal / Yearly
+    }
+
+    function statusOf(task) {
+      if (task.paused) return { key: "paused", label: "Paused", cls: "st-paused", badge: "" };
+      const d = daysUntil(task.nextDue);
+      if (d < 0) {
+        const abs = Math.abs(d);
+        return {
+          key: "overdue",
+          label: `${abs}d past target (${formatShortDate(task.nextDue)})`,
+          cls: "st-overdue",
+          badge: "red"
+        };
+      }
+      if (d === 0) {
+        return { key: "soon", label: `Due today (${formatShortDate(task.nextDue)})`, cls: "st-soon", badge: "yellow" };
+      }
+      if (d <= 7) {
+        return { key: "soon", label: `In ${d}d (${formatShortDate(task.nextDue)})`, cls: "st-soon", badge: "yellow" };
+      }
+      if (d <= 30) {
+        return { key: "month", label: `In ${d}d (${formatShortDate(task.nextDue)})`, cls: "st-month", badge: "accent" };
+      }
+      const mo = Math.round(d / 30);
+      const rel = mo >= 2 ? `In ~${mo} mo` : `In ${d}d`;
+      return { key: "later", label: `${rel} (${formatShortDate(task.nextDue)})`, cls: "st-later", badge: "green" };
+    }
+
+    async function loadAll(notify = false) {
+      const pill = document.getElementById("syncPill");
+      try {
+        const [mRes, meRes, hhRes] = await Promise.all([
+          fetch("/api/shared/maintenance", { cache: "no-store" }),
+          fetch("/api/auth/me", { cache: "no-store" }).catch(() => null),
+          fetch("/api/household", { cache: "no-store" }).catch(() => null)
+        ]);
+        if (!mRes.ok) throw new Error("API error");
+        maintData = await mRes.json();
+        if (!Array.isArray(maintData.tasks)) maintData.tasks = [];
+        if (meRes && meRes.ok) {
+          const me = await meRes.json();
+          if (me && me.displayName) currentActor = me.displayName;
+          const uid = me && (me.user || me.id);
+          if (uid && me.role !== "wallboard") currentMemberId = uid;
+        }
+        if (hhRes && hhRes.ok) {
+          const hh = await hhRes.json();
+          householdMembers = Array.isArray(hh.members) ? hh.members.filter(m => m && m.id) : [];
+          populateMemberSelects();
+        }
+        pill.className = "sync-pill synced";
+        pill.textContent = "● Synced to Disk";
+        document.getElementById("updatedAtText").textContent = maintData.updatedAt
+          ? `Shared maintenance.json · Updated ${new Date(maintData.updatedAt).toLocaleString()}`
+          : "Shared file: maintenance.json";
+        render();
+        if (notify) showToast("Reloaded from disk");
+      } catch {
+        pill.className = "sync-pill local";
+        pill.textContent = "○ Server Offline";
+        showToast("Could not reach local server");
+      }
+    }
+
+    async function saveData(toastMsg = "Saved") {
+      try {
+        const res = await fetch("/api/shared/maintenance", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(maintData)
+        });
+        if (!res.ok) throw new Error("Save failed");
+        const out = await res.json();
+        maintData.updatedAt = out.updatedAt || new Date().toISOString();
+        const pill = document.getElementById("syncPill");
+        pill.className = "sync-pill synced";
+        pill.textContent = "● Synced to Disk";
+        document.getElementById("updatedAtText").textContent =
+          `Shared maintenance.json · Updated ${new Date(maintData.updatedAt).toLocaleString()}`;
+        render();
+        showToast(toastMsg);
+      } catch {
+        showToast("Save failed — check server");
+      }
+    }
+
+    async function markTaskDone(taskId, dateStr, note = "") {
+      const task = (maintData.tasks || []).find(t => t.id === taskId);
+      if (!task) return;
+      const doneDate = dateStr || todayISO();
+      task.lastCompleted = doneDate;
+      task.lastCompletedBy = currentActor;
+      task.nextDue = computeNextDue(task, doneDate);
+      if (!Array.isArray(task.history)) task.history = [];
+      task.history.unshift({ date: doneDate, by: currentActor, note: note.trim() });
+      task.history = task.history.slice(0, 25);
+      await saveData(`Logged "${task.title}" · Next: ${formatShortDate(task.nextDue)}`);
+    }
+
+    async function snoozeTask(taskId, days = 7) {
+      const task = (maintData.tasks || []).find(t => t.id === taskId);
+      if (!task) return;
+      const base = parseISO(task.nextDue) || parseISO(todayISO());
+      const today = parseISO(todayISO());
+      const start = base < today ? today : base;
+      start.setDate(start.getDate() + days);
+      task.nextDue = formatISO(start);
+      await saveData(`Moved "${task.title}" to ${formatShortDate(task.nextDue)}`);
+    }
+
+    function renderTaskCard(task) {
+      const st = statusOf(task);
+      const cadence = formatCadence(task);
+      const lastLine = task.lastCompleted
+        ? `Last done: ${formatShortDate(task.lastCompleted)}${task.lastCompletedBy ? ` by ${esc(task.lastCompletedBy)}` : ""}`
+        : "Not logged yet";
+      const modeTag = task.scheduleMode === "anchored" ? "Anchored" : "Floating";
+
+      const assignedLabel = memberDisplayName(task.assignee, task.owner);
+
+      return `
+        <article class="task-card ${st.cls}">
+          <div class="task-head">
+            <div class="task-title">${esc(task.title)}</div>
+            <span class="badge ${st.badge} mono">${esc(st.label)}</span>
+          </div>
+          <div class="task-badges">
+            <span class="badge accent">${esc(cadence)}</span>
+            <span class="badge">${esc(task.category || "General")}</span>
+            ${task.estimatedMinutes ? `<span class="badge mono">~${esc(task.estimatedMinutes)}m</span>` : ""}
+            ${assignedLabel ? `<span class="badge purple">Assigned: ${esc(assignedLabel)}</span>` : `<span class="badge">Everyone</span>`}
+          </div>
+          <div class="task-meta">
+            <span>${lastLine} · <span style="opacity:0.8;">${modeTag}</span></span>
+          </div>
+          ${task.notes ? `<div class="task-notes">${esc(task.notes)}</div>` : ""}
+          <div class="task-actions">
+            ${!task.paused ? `<button class="green small" data-action="done" data-id="${esc(task.id)}">✓ Done Today</button>` : ""}
+            ${!task.paused ? `<button class="small" data-action="log" data-id="${esc(task.id)}">Log Date</button>` : ""}
+            ${!task.paused ? `<button class="small" data-action="snooze" data-id="${esc(task.id)}" title="Shift next due +7 days">+7d</button>` : ""}
+            <button class="small" data-action="edit" data-id="${esc(task.id)}" style="margin-left:auto;">Edit</button>
+          </div>
+        </article>
+      `;
+    }
+
+    function render() {
+      const allTasks = Array.isArray(maintData.tasks) ? maintData.tasks : [];
+      const activeTasks = allTasks.filter(t => !t.paused);
+      const pausedTasks = allTasks.filter(t => t.paused);
+
+      let cOverdue = 0, cSoon = 0, cMonth = 0;
+      activeTasks.forEach(t => {
+        const d = daysUntil(t.nextDue);
+        if (d < 0) cOverdue++;
+        else if (d <= 7) cSoon++;
+        else if (d <= 30) cMonth++;
+      });
+
+      document.getElementById("kpiOverdue").textContent = cOverdue;
+      document.getElementById("kpiSoon").textContent = cSoon;
+      document.getElementById("kpiMonth").textContent = cMonth;
+      document.getElementById("kpiActive").textContent = activeTasks.length;
+      document.getElementById("kpiPausedSub").textContent = `${pausedTasks.length} paused`;
+
+      const groupBy = document.getElementById("groupBySelect").value;
+      const filterStatus = document.getElementById("filterStatusSelect").value;
+      const filterAssignee = document.getElementById("filterAssigneeSelect").value;
+      const q = (document.getElementById("searchInput").value || "").trim().toLowerCase();
+
+      let filtered = allTasks.filter(t => {
+        if (filterStatus === "active" && t.paused) return false;
+        if (filterStatus === "paused" && !t.paused) return false;
+        if (filterStatus === "due" && (t.paused || daysUntil(t.nextDue) > 7)) return false;
+        if (filterStatus === "month" && (t.paused || daysUntil(t.nextDue) > 30)) return false;
+        const tAssignee = String(t.assignee || "").trim().toLowerCase();
+        if (filterAssignee === "unassigned" && tAssignee) return false;
+        if (filterAssignee === "mine" && tAssignee && tAssignee !== currentMemberId.toLowerCase()) return false;
+        if (filterAssignee.startsWith("member:")) {
+          const targetId = filterAssignee.slice("member:".length).toLowerCase();
+          if (tAssignee !== targetId) return false;
+        }
+        if (q) {
+          const hay = `${t.title || ""} ${t.category || ""} ${t.notes || ""} ${t.owner || ""} ${memberDisplayName(t.assignee, t.owner)} ${formatCadence(t)}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      filtered.sort((a, b) => {
+        if (Boolean(a.paused) !== Boolean(b.paused)) return a.paused ? 1 : -1;
+        return daysUntil(a.nextDue) - daysUntil(b.nextDue);
+      });
+
+      const container = document.getElementById("groupsContainer");
+      if (!filtered.length) {
+        container.innerHTML = `<section class="panel"><div class="empty-state">No maintenance tasks match this view. Click <strong>+ Add Task</strong> to add a household rhythm.</div></section>`;
+      } else {
+        let sections = [];
+        if (groupBy === "status") {
+          const defs = [
+            { key: "overdue", title: "Past Target", topCls: "red-top", badgeCls: "red", items: [] },
+            { key: "soon", title: "Due This Week", topCls: "yellow-top", badgeCls: "yellow", items: [] },
+            { key: "month", title: "Upcoming (Next 30 Days)", topCls: "accent-top", badgeCls: "accent", items: [] },
+            { key: "later", title: "On the Horizon (30+ Days)", topCls: "green-top", badgeCls: "green", items: [] },
+            { key: "paused", title: "Paused", topCls: "", badgeCls: "", items: [] }
+          ];
+          const byKey = Object.fromEntries(defs.map(d => [d.key, d]));
+          filtered.forEach(t => {
+            const st = statusOf(t);
+            byKey[st.key].items.push(t);
+          });
+          sections = defs.filter(d => d.items.length > 0);
+        } else if (groupBy === "horizon") {
+          const defs = [
+            { key: "short", title: "Short Horizon (Weekly / Biweekly)", topCls: "accent-top", badgeCls: "accent", items: [] },
+            { key: "medium", title: "Medium Horizon (Monthly / Bi-Monthly)", topCls: "yellow-top", badgeCls: "yellow", items: [] },
+            { key: "long", title: "Long Horizon (Quarterly / Seasonal / Yearly)", topCls: "purple-top", badgeCls: "purple", items: [] }
+          ];
+          const byKey = Object.fromEntries(defs.map(d => [d.key, d]));
+          filtered.forEach(t => byKey[horizonBucket(t)].items.push(t));
+          sections = defs.filter(d => d.items.length > 0);
+        } else {
+          const catMap = {};
+          filtered.forEach(t => {
+            const c = t.category || "General";
+            if (!catMap[c]) catMap[c] = { title: c, topCls: "accent-top", badgeCls: "accent", items: [] };
+            catMap[c].items.push(t);
+          });
+          sections = Object.values(catMap).sort((a, b) => a.title.localeCompare(b.title));
+        }
+
+        container.innerHTML = sections.map(sec => `
+          <section class="panel ${sec.topCls}">
+            <h2>
+              ${esc(sec.title)}
+              <span class="badge ${sec.badgeCls} mono">${sec.items.length}</span>
+            </h2>
+            <div class="task-grid">
+              ${sec.items.map(renderTaskCard).join("")}
+            </div>
+          </section>
+        `).join("");
+      }
+
+      // Recent completions log across all tasks
+      const allLogs = [];
+      allTasks.forEach(t => {
+        (t.history || []).forEach(h => {
+          allLogs.push({ date: h.date || "", by: h.by || "", note: h.note || "", title: t.title || "" });
+        });
+      });
+      allLogs.sort((a, b) => String(b.date).localeCompare(String(a.date)));
+      document.getElementById("logCountBadge").textContent = `${allLogs.length} logged`;
+      const logList = document.getElementById("recentLogList");
+      if (!allLogs.length) {
+        logList.innerHTML = `<li class="empty-state">No completions logged yet. Click <strong>✓ Done Today</strong> on any task once completed.</li>`;
+      } else {
+        logList.innerHTML = allLogs.slice(0, 15).map(l => `
+          <li class="log-item">
+            <div>
+              <strong>${esc(l.title)}</strong>
+              ${l.note ? `<span style="color:var(--text-muted); margin-left:6px;">— ${esc(l.note)}</span>` : ""}
+            </div>
+            <div style="display:flex; gap:8px; align-items:center;">
+              ${l.by ? `<span class="badge purple">${esc(l.by)}</span>` : ""}
+              <span class="badge mono">${esc(l.date)}</span>
+            </div>
+          </li>
+        `).join("");
+      }
+    }
+
+    // Event delegation for task card actions
+    document.getElementById("groupsContainer").addEventListener("click", (e) => {
+      const btn = e.target.closest("button[data-action]");
+      if (!btn) return;
+      const action = btn.dataset.action;
+      const id = btn.dataset.id;
+      if (action === "done") markTaskDone(id, todayISO());
+      else if (action === "snooze") snoozeTask(id, 7);
+      else if (action === "edit") openTaskModal(id);
+      else if (action === "log") openLogModal(id);
+    });
+
+    // Modal helpers
+    function readModalDraft() {
+      return {
+        intervalValue: Math.max(1, parseInt(document.getElementById("fIntervalVal").value, 10) || 1),
+        intervalUnit: document.getElementById("fIntervalUnit").value,
+        preferredDay: document.getElementById("fPreferredDay").value,
+        scheduleMode: document.getElementById("fScheduleMode").value,
+        anchorDate: document.getElementById("fAnchorDate").value,
+        anchorHint: document.getElementById("fAnchorHint").value.trim(),
+        lastCompleted: document.getElementById("fLastDone").value || null
+      };
+    }
+
+    function updateModalPreview() {
+      const draft = readModalDraft();
+      const next = computeNextDue(draft, draft.lastCompleted || todayISO());
+      document.getElementById("cadencePreview").textContent =
+        `${formatCadence(draft)} · Auto next due: ${formatShortDate(next)}`;
+    }
+
+    function openTaskModal(taskId = null) {
+      const task = taskId ? (maintData.tasks || []).find(t => t.id === taskId) : null;
+      document.getElementById("modalTitle").textContent = task ? "Edit Maintenance Task" : "Add Maintenance Task";
+      document.getElementById("editTaskId").value = task ? task.id : "";
+      document.getElementById("fTitle").value = task ? (task.title || "") : "";
+      document.getElementById("fCategory").value = task ? (task.category || "General") : "Cleaning";
+      document.getElementById("fEstMin").value = task && task.estimatedMinutes ? task.estimatedMinutes : "";
+      document.getElementById("fIntervalVal").value = task ? (task.intervalValue || 1) : 2;
+      document.getElementById("fIntervalUnit").value = task ? (task.intervalUnit || "weeks") : "weeks";
+      document.getElementById("fPreferredDay").value = task ? (task.preferredDay || "") : "";
+      document.getElementById("fScheduleMode").value = task ? (task.scheduleMode || "floating") : "floating";
+      document.getElementById("fAnchorDate").value = task ? (task.anchorDate || "") : "";
+      document.getElementById("fAnchorHint").value = task ? (task.anchorHint || "") : "";
+      document.getElementById("fAssignee").value = task ? (task.assignee || "") : "";
+      document.getElementById("fLastDone").value = task ? (task.lastCompleted || "") : "";
+      document.getElementById("fNextDue").value = task ? (task.nextDue || "") : computeNextDue(readModalDraft(), todayISO());
+      document.getElementById("fNotes").value = task ? (task.notes || "") : "";
+      document.getElementById("fPaused").checked = Boolean(task && task.paused);
+      document.getElementById("btnDeleteTask").style.display = task ? "" : "none";
+      updateModalPreview();
+      document.getElementById("taskModal").classList.add("open");
+      document.getElementById("fTitle").focus();
+    }
+
+    function closeTaskModal() {
+      document.getElementById("taskModal").classList.remove("open");
+    }
+
+    function openLogModal(taskId) {
+      const task = (maintData.tasks || []).find(t => t.id === taskId);
+      if (!task) return;
+      document.getElementById("logTaskId").value = task.id;
+      document.getElementById("logTaskTitle").textContent = task.title;
+      document.getElementById("logDate").value = todayISO();
+      document.getElementById("logNote").value = "";
+      document.getElementById("logModal").classList.add("open");
+    }
+
+    function closeLogModal() {
+      document.getElementById("logModal").classList.remove("open");
+    }
+
+    ["fIntervalVal", "fIntervalUnit", "fPreferredDay", "fScheduleMode", "fAnchorDate", "fAnchorHint", "fLastDone"].forEach(id => {
+      document.getElementById(id).addEventListener("input", updateModalPreview);
+      document.getElementById(id).addEventListener("change", updateModalPreview);
+    });
+
+    document.getElementById("btnRecalcDue").addEventListener("click", () => {
+      const draft = readModalDraft();
+      document.getElementById("fNextDue").value = computeNextDue(draft, draft.lastCompleted || todayISO());
+      updateModalPreview();
+    });
+
+    document.getElementById("btnAddTask").addEventListener("click", () => openTaskModal(null));
+    document.getElementById("btnCancelModal").addEventListener("click", closeTaskModal);
+    document.getElementById("btnCancelLog").addEventListener("click", closeLogModal);
+
+    document.getElementById("btnSaveTask").addEventListener("click", async () => {
+      const title = document.getElementById("fTitle").value.trim();
+      if (!title) {
+        showToast("Please enter a task title");
+        return;
+      }
+      const existingId = document.getElementById("editTaskId").value;
+      const draft = readModalDraft();
+      const nextDue = document.getElementById("fNextDue").value || computeNextDue(draft, draft.lastCompleted || todayISO());
+      const estRaw = parseInt(document.getElementById("fEstMin").value, 10);
+
+      const assigneeId = document.getElementById("fAssignee").value.trim();
+      const payload = {
+        id: existingId || ("hm-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 6)),
+        title,
+        category: document.getElementById("fCategory").value,
+        intervalValue: draft.intervalValue,
+        intervalUnit: draft.intervalUnit,
+        preferredDay: draft.preferredDay,
+        scheduleMode: draft.scheduleMode,
+        anchorDate: draft.anchorDate,
+        anchorHint: draft.anchorHint,
+        assignee: assigneeId,
+        owner: memberDisplayName(assigneeId),
+        estimatedMinutes: !isNaN(estRaw) && estRaw > 0 ? estRaw : null,
+        notes: document.getElementById("fNotes").value.trim(),
+        lastCompleted: draft.lastCompleted,
+        nextDue,
+        paused: document.getElementById("fPaused").checked
+      };
+
+      if (existingId) {
+        const idx = maintData.tasks.findIndex(t => t.id === existingId);
+        if (idx >= 0) {
+          payload.lastCompletedBy = maintData.tasks[idx].lastCompletedBy || null;
+          payload.history = Array.isArray(maintData.tasks[idx].history) ? maintData.tasks[idx].history : [];
+          maintData.tasks[idx] = payload;
+        }
+      } else {
+        payload.lastCompletedBy = null;
+        payload.history = [];
+        maintData.tasks.push(payload);
+      }
+
+      closeTaskModal();
+      await saveData(existingId ? `Updated "${title}"` : `Added "${title}"`);
+    });
+
+    document.getElementById("btnDeleteTask").addEventListener("click", async () => {
+      const id = document.getElementById("editTaskId").value;
+      const task = (maintData.tasks || []).find(t => t.id === id);
+      if (!task) return;
+      if (!confirm(`Delete "${task.title}" from Home Maintenance?`)) return;
+      maintData.tasks = maintData.tasks.filter(t => t.id !== id);
+      closeTaskModal();
+      await saveData(`Removed "${task.title}"`);
+    });
+
+    document.getElementById("btnConfirmLog").addEventListener("click", async () => {
+      const id = document.getElementById("logTaskId").value;
+      const dt = document.getElementById("logDate").value || todayISO();
+      const note = document.getElementById("logNote").value || "";
+      closeLogModal();
+      await markTaskDone(id, dt, note);
+    });
+
+    document.getElementById("groupBySelect").addEventListener("change", render);
+    document.getElementById("filterStatusSelect").addEventListener("change", render);
+    document.getElementById("filterAssigneeSelect").addEventListener("change", render);
+    document.getElementById("searchInput").addEventListener("input", render);
+    document.getElementById("btnReload").addEventListener("click", () => loadAll(true));
+
+    // Close modals on backdrop click or Escape
+    ["taskModal", "logModal"].forEach(id => {
+      document.getElementById(id).addEventListener("click", (e) => {
+        if (e.target.id === id) document.getElementById(id).classList.remove("open");
+      });
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        closeTaskModal();
+        closeLogModal();
+      }
+    });
+
+    applyTheme();
+    loadAll();
+  </script>
+  <script src="lifeos-session.js"></script>
+</body>
+</html>

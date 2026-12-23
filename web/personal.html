@@ -282,7 +282,9 @@
     const STORAGE_KEY = "lifeos_personal_state_v1";
     const STATUSES = ["On Track", "In Progress", "Not Started", "Blocked", "Parked", "Done"];
     let state = null;
+    let currentMemberId = "";
     let currentMemberName = "Member";
+    let maintData = { tasks: [] };
     fetch("/api/auth/me", { cache: "no-store" })
       .then(r => r.ok ? r.json() : null)
       .then(me => {
@@ -290,8 +292,120 @@
           currentMemberName = me.displayName;
           document.title = `${me.displayName} — Life OS Dashboard`;
         }
+        if (me && (me.user || me.id) && me.role !== "wallboard") currentMemberId = me.user || me.id;
+        if (state) renderUpcoming();
       })
       .catch(() => {});
+
+    async function loadMaintenanceForUpcoming() {
+      try {
+        const res = await fetch("/api/shared/maintenance", { cache: "no-store" });
+        if (res.ok) {
+          maintData = await res.json();
+          if (state) renderUpcoming();
+        }
+      } catch {}
+    }
+
+    function _maintParseISO(iso) {
+      if (!iso || typeof iso !== "string") return null;
+      const p = iso.slice(0, 10).split("-").map(Number);
+      return p.length === 3 && !p.some(isNaN) ? new Date(p[0], p[1] - 1, p[2]) : null;
+    }
+
+    function _maintFmtISO(d) {
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    }
+
+    function _maintComputeNextDue(task, fromStr) {
+      const val = Math.max(1, parseInt(task.intervalValue, 10) || 1);
+      const u = String(task.intervalUnit || "weeks").toLowerCase();
+      const base = _maintParseISO(fromStr || localDateISO()) || _maintParseISO(localDateISO());
+      const addInt = (b, v, unit) => {
+        const d = new Date(b.getFullYear(), b.getMonth(), b.getDate());
+        if (unit === "days") { d.setDate(d.getDate() + v); return d; }
+        if (unit === "weeks") { d.setDate(d.getDate() + v * 7); return d; }
+        if (unit === "months") {
+          const orig = d.getDate();
+          const tot = d.getFullYear() * 12 + d.getMonth() + v;
+          const y = Math.floor(tot / 12), m = tot % 12;
+          return new Date(y, m, Math.min(orig, new Date(y, m + 1, 0).getDate()));
+        }
+        if (unit === "years") {
+          const y = d.getFullYear() + v, m = d.getMonth();
+          return new Date(y, m, Math.min(d.getDate(), new Date(y, m + 1, 0).getDate()));
+        }
+        d.setDate(d.getDate() + v * 7);
+        return d;
+      };
+      const snapDay = (target, pref, minAfter) => {
+        if (!pref) return target;
+        const map = { sunday: 0, monday: 1, tuesday: 2, wednesday: 3, thursday: 4, friday: 5, saturday: 6 };
+        const wd = map[String(pref).trim().toLowerCase()];
+        if (wd === undefined) return target;
+        let diff = (wd - target.getDay() + 7) % 7;
+        if (diff > 3) diff -= 7;
+        const s = new Date(target.getFullYear(), target.getMonth(), target.getDate() + diff);
+        if (minAfter && s <= minAfter) s.setDate(s.getDate() + 7);
+        return s;
+      };
+      if (String(task.scheduleMode || "").toLowerCase() === "anchored" && task.anchorDate) {
+        const anchor = _maintParseISO(task.anchorDate);
+        if (anchor) {
+          let cand = new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate());
+          let steps = 0;
+          while (cand <= base && steps < 5000) {
+            steps++;
+            cand = addInt(anchor, val * steps, u);
+          }
+          return _maintFmtISO(snapDay(cand, task.preferredDay, base));
+        }
+      }
+      return _maintFmtISO(snapDay(addInt(base, val, u), task.preferredDay, base));
+    }
+
+    function getWeeklyMaintenanceForMe() {
+      const today = _maintParseISO(localDateISO());
+      return (maintData.tasks || [])
+        .filter(t => {
+          if (!t || t.paused) return false;
+          const nd = _maintParseISO(t.nextDue);
+          if (!nd) return false;
+          const diff = Math.round((nd - today) / 86400000);
+          if (diff > 7) return false;
+          const ass = String(t.assignee || "").trim().toLowerCase();
+          if (!ass) return true;
+          return Boolean(currentMemberId) && ass === currentMemberId.toLowerCase();
+        })
+        .map(t => {
+          const nd = _maintParseISO(t.nextDue);
+          return { task: t, diff: Math.round((nd - today) / 86400000) };
+        })
+        .sort((a, b) => a.diff - b.diff);
+    }
+
+    async function completeMaintenanceFromUpcoming(taskId) {
+      const task = (maintData.tasks || []).find(t => t && t.id === taskId);
+      if (!task) return;
+      const doneDate = localDateISO();
+      task.lastCompleted = doneDate;
+      task.lastCompletedBy = currentMemberName;
+      task.nextDue = _maintComputeNextDue(task, doneDate);
+      if (!Array.isArray(task.history)) task.history = [];
+      task.history.unshift({ date: doneDate, by: currentMemberName, note: "" });
+      task.history = task.history.slice(0, 25);
+      renderUpcoming();
+      try {
+        const res = await fetch("/api/shared/maintenance", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(maintData)
+        });
+        if (res.ok) showToast(`Logged "${task.title}" · Next: ${task.nextDue}`);
+      } catch {
+        showToast("Could not save home maintenance update");
+      }
+    }
 
     function localDateISO(d = new Date()) {
       return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
@@ -310,6 +424,7 @@
     }
 
     async function loadState() {
+      loadMaintenanceForUpcoming();
       try {
         const res = await fetch(API_URL, { cache: "no-store" });
         if (res.ok) {
@@ -373,9 +488,33 @@
     function renderUpcoming() {
       const list = state.upcomingTasks || [];
       const open = list.filter(x => !x.done).length;
-      document.getElementById("upStats").textContent = `${open} open · ${list.length - open} done`;
+      const dueMaint = getWeeklyMaintenanceForMe();
+      const homeBit = dueMaint.length ? ` · ${dueMaint.length} home` : "";
+      document.getElementById("upStats").textContent = `${open} open · ${list.length - open} done${homeBit}`;
       const ul = document.getElementById("upcomingList");
       ul.innerHTML = "";
+      dueMaint.forEach(({ task, diff }) => {
+        const li = document.createElement("li");
+        li.className = "upcoming-item";
+        const dueText = diff < 0 ? `${Math.abs(diff)}d past (${task.nextDue})` : (diff === 0 ? "Due today" : `Due ${task.nextDue}`);
+        const whoBadge = task.assignee
+          ? `<span class="badge purple">Assigned to you</span>`
+          : `<span class="badge">Shared · Everyone</span>`;
+        li.innerHTML = `
+          <input type="checkbox" title="Mark home maintenance done today" />
+          <div style="flex:1;">
+            <div class="u-text">${escapeHtml(task.title)}</div>
+            <div style="display:flex; gap:6px; margin-top:4px; flex-wrap:wrap;">
+              <span class="badge due">${escapeHtml(dueText)}</span>
+              <span class="badge">Home Maintenance</span>
+              ${whoBadge}
+            </div>
+          </div>
+          <a href="maintenance.html" class="badge" style="text-decoration:none; align-self:center;" title="Open Home Maintenance">Schedule →</a>
+        `;
+        li.querySelector("input").onchange = () => completeMaintenanceFromUpcoming(task.id);
+        ul.appendChild(li);
+      });
       list.forEach(item => {
         const li = document.createElement("li");
         li.className = "upcoming-item" + (item.done ? " done" : "");

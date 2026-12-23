@@ -13,6 +13,7 @@ import json
 import os
 import secrets
 import sys
+import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -270,6 +271,36 @@ def _build_brief_data(hh: dict, pid: str, member: dict | None, days: int, mark_s
         "openGroceriesSample": [srv._trunc(g.get("item") or "", 32) for g in open_groceries[:6]],
     }
 
+    maint = srv.load_json(srv.MAINTENANCE_FILE, {})
+    soon_s = (datetime.now().astimezone().date() + timedelta(days=7)).isoformat()
+    today_s = srv.today_local()
+    maint_due = []
+    for t in (maint.get("tasks") or []):
+        if not isinstance(t, dict) or t.get("paused"):
+            continue
+        nd = str(t.get("nextDue") or "")
+        if not nd or nd > soon_s:
+            continue
+        assignee = str(t.get("assignee") or "").strip().lower()
+        if member and assignee and assignee != pid.lower():
+            continue
+        maint_due.append(t)
+    maint_due.sort(key=lambda t: str(t.get("nextDue") or "9999-99-99"))
+    brief["maintenance"] = {
+        "dueCount": len(maint_due),
+        "overdueCount": sum(1 for t in maint_due if str(t.get("nextDue") or "") < today_s),
+        "dueSoon": [
+            {
+                "id": t.get("id"),
+                "title": srv._trunc(t.get("title") or "", 55),
+                "nextDue": t.get("nextDue"),
+                "assignee": t.get("assignee") or "",
+                "owner": t.get("owner") or "",
+            }
+            for t in maint_due[:5]
+        ],
+    }
+
     conflicts = srv.load_json(srv.CONFLICTS_FILE, {}).get("conflicts") or []
     open_conflicts = [
         c
@@ -286,7 +317,13 @@ def _build_brief_data(hh: dict, pid: str, member: dict | None, days: int, mark_s
     if child_path.exists():
         child = srv.load_json(child_path, {})
         word_log = child.get("wordAndMilestoneLog") or []
-        brief["dependent"] = {
+        growth_log = sorted(
+            [g for g in (child.get("growthLog") or []) if isinstance(g, dict)],
+            key=lambda g: str(g.get("date") or ""),
+            reverse=True,
+        )
+        latest_g = growth_log[0] if growth_log else None
+        dep_summary = {
             "name": child.get("childName") or dep.get("displayName", "Child"),
             "ageMonths": child.get("currentAgeMonths"),
             "window": child.get("windowLabel") or "",
@@ -296,6 +333,23 @@ def _build_brief_data(hh: dict, pid: str, member: dict | None, days: int, mark_s
                 if isinstance(x, dict)
             ],
         }
+        if latest_g:
+            dep_summary["latestGrowth"] = {
+                "date": latest_g.get("date"),
+                "weightLbs": latest_g.get("weightLbs"),
+                "heightIn": latest_g.get("heightIn"),
+                "headCircumferenceIn": latest_g.get("headCircumferenceIn"),
+            }
+        upcoming_active = [
+            u for u in (child.get("upcomingMilestones") or [])
+            if isinstance(u, dict) and u.get("status") != "Achieved"
+        ]
+        if upcoming_active:
+            dep_summary["upcomingMilestones"] = [
+                f"[{u.get('domain', 'Dev')} · {u.get('status', 'Coming Up')}] {u.get('title', '')}"
+                for u in upcoming_active[:3]
+            ]
+        brief["dependent"] = dep_summary
 
     fc_path = srv.DATA_DIR / "shared" / "family_context.md"
     if fc_path.exists():
@@ -445,6 +499,11 @@ def _render_brief_md(b: dict) -> str:
     if ml.get("openGroceriesCount"):
         lines.append(f"- **Open Groceries ({ml['openGroceriesCount']}):** {', '.join(ml.get('openGroceriesSample') or [])}")
 
+    hm = b.get("maintenance") or {}
+    if hm.get("dueSoon"):
+        items = "; ".join(f"{t['title']} ({t['nextDue']})" for t in hm["dueSoon"])
+        lines.append(f"- **Home Maintenance Due Soon ({hm.get('dueCount', len(hm['dueSoon']))}):** {items}")
+
     sy = b.get("sync") or {}
     if sy.get("openAgenda"):
         items = "; ".join(a["text"] for a in sy["openAgenda"][:4])
@@ -531,9 +590,16 @@ def cmd_read(args: argparse.Namespace) -> int:
     limit = max(1, int(args.limit))
     days = max(1, int(args.days))
 
-    personal_mods = {"state", "coach", "health", "history-personal", "housing", "care-log"}
+    personal_mods = {"state", "coach", "health", "history-personal", "housing", "care-log", "private-diary"}
     if mod in personal_mods and not member:
         _die(f"Module '{mod}' is personal and forbidden in shared/family mode.")
+
+    consent_gated_mods = {"diary", "private-diary"}
+    if mod in consent_gated_mods and not getattr(args, "consent", False):
+        _die(
+            f"Refused: '{mod}' is consent-gated. Ask the user for explicit consent in this conversation before passing --consent.",
+            code=2,
+        )
 
     result = None
 
@@ -667,6 +733,47 @@ def cmd_read(args: argparse.Namespace) -> int:
             fin["snapshots"] = fin["snapshots"][:3]
         result = fin
 
+    elif mod == "house":
+        result = srv.load_json(srv.HOUSE_FILE, srv.default_house_data())
+
+    elif mod == "contacts":
+        cd = srv.load_json(srv.CONTACTS_FILE, srv.default_contacts_data())
+        contacts = [c for c in (cd.get("contacts") or []) if isinstance(c, dict)]
+        contacts.sort(key=lambda c: (not bool(c.get("favorite")), str(c.get("name") or "").lower()))
+        if not show_all:
+            contacts = contacts[:limit]
+        result = {"updatedAt": cd.get("updatedAt"), "count": len(cd.get("contacts") or []), "contacts": contacts}
+
+    elif mod == "media":
+        md = srv.load_json(srv.MEDIA_FILE, srv.default_media_data())
+        items = [i for i in (md.get("items") or []) if isinstance(i, dict)]
+        if not show_all:
+            items = [i for i in items if str(i.get("status") or "") != "Dropped"]
+        items.sort(key=lambda i: (str(i.get("updatedAt") or "")), reverse=True)
+        if not show_all:
+            items = items[:limit]
+        result = {"updatedAt": md.get("updatedAt"), "count": len(md.get("items") or []), "items": items}
+
+    elif mod == "maintenance":
+        hm = srv.load_json(srv.MAINTENANCE_FILE, srv.default_maintenance_data())
+        tasks = [t for t in (hm.get("tasks") or []) if isinstance(t, dict)]
+        if not show_all:
+            tasks = [t for t in tasks if not t.get("paused")]
+        tasks.sort(key=lambda t: (bool(t.get("paused")), str(t.get("nextDue") or "9999-99-99")))
+        result = {"updatedAt": hm.get("updatedAt"), "count": len(tasks), "tasks": tasks}
+
+    elif mod in ("diary", "private-diary"):
+        if mod == "private-diary":
+            assert member is not None
+            ddata = srv.load_json(srv.get_member_file(member, "diary.json"), srv.default_diary_data())
+        else:
+            ddata = srv.load_json(srv.DIARY_FILE, srv.default_diary_data())
+        entries = [e for e in (ddata.get("entries") or []) if isinstance(e, dict)]
+        entries.sort(key=lambda e: (str(e.get("date") or ""), str(e.get("createdAt") or "")), reverse=True)
+        if not show_all:
+            entries = entries[:limit]
+        result = {"updatedAt": ddata.get("updatedAt"), "count": len(entries), "entries": entries}
+
     elif mod == "activity":
         act = srv.load_activity(hh)
         entries = act.get("entries") or []
@@ -799,6 +906,133 @@ def _render_module_md(mod: str, data: dict, show_all: bool = False) -> str:
             lines.append(f"\nRecipes: {', '.join(str(x) for x in data['recipeNames'] if x)}")
         return "\n".join(lines) + "\n"
 
+    if mod == "house":
+        basics = data.get("basics") if isinstance(data.get("basics"), dict) else {}
+        systems = data.get("systems") or []
+        contacts = data.get("contacts") or []
+        lines.append("# House")
+        fact_labels = [
+            ("name", "Name"), ("address", "Address"), ("propertyType", "Type"),
+            ("ownership", "Ownership"), ("yearBuilt", "Year Built"), ("sqFt", "Sq Ft"),
+            ("lotSize", "Lot Size"), ("bedrooms", "Bedrooms"), ("bathrooms", "Bathrooms"),
+            ("stories", "Stories"), ("garage", "Garage"), ("moveInDate", "Move-in / Purchase"),
+            ("hoaName", "HOA"), ("parcelNumber", "Parcel / APN"),
+            ("trashDay", "Trash Day"), ("recyclingDay", "Recycling Day"),
+        ]
+        shown = [f"- **{lbl}:** {basics[k]}" for k, lbl in fact_labels if str(basics.get(k) or "").strip()]
+        if shown:
+            lines.append("\n## Basic Facts")
+            lines.extend(shown)
+        if systems:
+            lines.append(f"\n## Systems & Specs ({len(systems)})")
+            for s in systems:
+                if not isinstance(s, dict):
+                    continue
+                val_s = f": {s['value']}" if s.get("value") else ""
+                note_s = f" — {s['notes']}" if s.get("notes") else ""
+                lines.append(f"- [{s.get('category') or 'General'}] **{s.get('label') or ''}**{val_s}{note_s}")
+        if contacts:
+            lines.append(f"\n## Utilities & Contacts ({len(contacts)})")
+            for c in contacts:
+                if not isinstance(c, dict):
+                    continue
+                bits = [str(c.get(k) or "").strip() for k in ("phone", "account", "website", "notes") if str(c.get(k) or "").strip()]
+                lines.append(f"- [{c.get('category') or 'Contact'}] **{c.get('name') or ''}**" + (f" — {' · '.join(bits)}" if bits else ""))
+        if data.get("notes"):
+            lines.append("\n## Notes")
+            lines.append(str(data["notes"]))
+        if not shown and not systems and not contacts and not data.get("notes"):
+            lines.append("\nNo house facts recorded yet.")
+        return "\n".join(lines) + "\n"
+
+    if mod == "contacts":
+        contacts = data.get("contacts") or []
+        total = data.get("count", len(contacts))
+        lines.append(f"# Contacts ({total})")
+        if not contacts:
+            lines.append("\nNo contacts saved yet.")
+            return "\n".join(lines) + "\n"
+        for c in contacts:
+            if not isinstance(c, dict):
+                continue
+            star = "★ " if c.get("favorite") else ""
+            cat = f"[{c.get('category') or 'General'}] "
+            bits = []
+            for k in ("relationship", "company", "role", "phone", "email", "address", "birthday"):
+                val = str(c.get(k) or "").strip()
+                if val:
+                    bits.append(val)
+            tags = [str(t).strip() for t in (c.get("tags") or []) if str(t).strip()]
+            if tags:
+                bits.append("tags: " + ", ".join(tags))
+            lines.append(f"- {star}{cat}**{c.get('name') or 'Unnamed'}**" + (f" — {' · '.join(bits)}" if bits else ""))
+            if str(c.get("notes") or "").strip():
+                lines.append(f"  - Notes: {str(c.get('notes')).strip()}")
+            for n in (c.get("noteLog") or [])[:3]:
+                if isinstance(n, dict) and str(n.get("text") or "").strip():
+                    lines.append(f"  - [{n.get('date') or ''}] {str(n.get('text')).strip()}")
+        return "\n".join(lines) + "\n"
+
+    if mod == "media":
+        items = data.get("items") or []
+        total = data.get("count", len(items))
+        lines.append(f"# Media & Books ({total})")
+        if not items:
+            lines.append("\nNo media or books tracked yet.")
+            return "\n".join(lines) + "\n"
+        for it in items:
+            if not isinstance(it, dict):
+                continue
+            mtype = it.get("mediaType") or "Media"
+            status = it.get("status") or "Queue"
+            rating = f" ★{it['rating']}/5" if it.get("rating") else ""
+            bits = []
+            for k in ("creator", "year", "releaseDate", "progress"):
+                v = str(it.get(k) or "").strip()
+                if v:
+                    bits.append(v)
+            lines.append(f"- [{mtype} · {status}]{rating} **{it.get('title') or 'Untitled'}**" + (f" — {' · '.join(bits)}" if bits else ""))
+            if str(it.get("review") or "").strip():
+                lines.append(f"  - Review: {str(it.get('review')).strip()}")
+        return "\n".join(lines) + "\n"
+
+    if mod == "maintenance":
+        tasks = data.get("tasks") or []
+        lines.append(f"# Home Maintenance ({len(tasks)} {'all' if show_all else 'active'})")
+        if not tasks:
+            lines.append("\nNo maintenance tasks scheduled.")
+        for t in tasks:
+            if not isinstance(t, dict):
+                continue
+            cad = f"every {t.get('intervalValue', 1)} {t.get('intervalUnit', 'weeks')}"
+            if t.get("preferredDay"):
+                cad += f" ({t['preferredDay']}s)"
+            elif t.get("anchorHint"):
+                cad += f" ({t['anchorHint']})"
+            status = " [PAUSED]" if t.get("paused") else ""
+            who = f" [{t.get('owner') or t.get('assignee')}]" if (t.get("assignee") or t.get("owner")) else " [Everyone]"
+            last_s = f" · last {t['lastCompleted']}" if t.get("lastCompleted") else ""
+            note_s = f" — {t['notes']}" if t.get("notes") else ""
+            lines.append(f"- `{t.get('id', '')}` **{t.get('title', '')}**{who}{status} — {cad} · next `{t.get('nextDue') or 'unscheduled'}`{last_s}{note_s}")
+        return "\n".join(lines) + "\n"
+
+    if mod in ("diary", "private-diary"):
+        entries = data.get("entries") or []
+        label = "Private Diary" if mod == "private-diary" else "Family Diary"
+        lines.append(f"# {label} ({len(entries)} {'all' if show_all else 'recent'})")
+        if not entries:
+            lines.append("\nNo diary entries.")
+        for e in entries:
+            if not isinstance(e, dict):
+                continue
+            title_s = f" — {e['title']}" if e.get("title") else ""
+            author_s = f" [{e.get('authorName') or e.get('author')}]" if (mod == "diary" and (e.get("authorName") or e.get("author"))) else ""
+            lines.append(f"\n## {e.get('date') or 'Undated'}{title_s}{author_s}")
+            if e.get("tags"):
+                lines.append("Tags: " + ", ".join(f"#{x}" for x in e["tags"] if x))
+            lines.append(str(e.get("body") or ""))
+        return "\n".join(lines) + "\n"
+
     if mod == "sync":
         lines.append("# Weekly Sync")
         if data.get("cadence"):
@@ -844,6 +1078,52 @@ def _render_module_md(mod: str, data: dict, show_all: bool = False) -> str:
         age = f" ({data['currentAgeMonths']}m)" if data.get("currentAgeMonths") is not None else ""
         win = f" · {data['windowLabel']}" if data.get("windowLabel") else ""
         lines.append(f"# {name}{age}{win}")
+        prof = data.get("profile") if isinstance(data.get("profile"), dict) else {}
+        prof_rows = [
+            (lbl, prof.get(k))
+            for k, lbl in (
+                ("birthDate", "Birthdate"),
+                ("nickname", "Nickname"),
+                ("clothingSize", "Clothing Size"),
+                ("shoeSize", "Shoe Size"),
+                ("diaperSize", "Diaper Size"),
+                ("bloodType", "Blood Type"),
+                ("allergies", "Allergies"),
+                ("pediatrician", "Pediatrician"),
+                ("emergencyContact", "Emergency Contact"),
+                ("notes", "Notes"),
+            )
+            if prof.get(k)
+        ]
+        if prof_rows:
+            lines.append("\n## Profile & Quick Facts")
+            for lbl, val in prof_rows:
+                lines.append(f"- **{lbl}:** {val}")
+        facts = [f for f in (data.get("facts") or []) if isinstance(f, dict)]
+        if facts:
+            lines.append(f"\n## Other Facts ({len(facts)})")
+            for f in facts:
+                lines.append(f"- [{f.get('category', 'General')}] **{f.get('label', '')}:** {f.get('value', '')}")
+        glog = sorted(
+            [g for g in (data.get("growthLog") or []) if isinstance(g, dict)],
+            key=lambda g: str(g.get("date") or ""),
+            reverse=True,
+        )
+        if glog:
+            lines.append(f"\n## Growth Log ({len(glog)})")
+            for g in glog:
+                parts = []
+                if g.get("ageMonths") not in (None, ""):
+                    parts.append(f"{g['ageMonths']} mo")
+                if g.get("weightLbs") not in (None, ""):
+                    parts.append(f"{g['weightLbs']} lbs")
+                if g.get("heightIn") not in (None, ""):
+                    parts.append(f"{g['heightIn']} in")
+                if g.get("headCircumferenceIn") not in (None, ""):
+                    parts.append(f"head {g['headCircumferenceIn']} in")
+                if g.get("notes"):
+                    parts.append(str(g["notes"]))
+                lines.append(f"- {g.get('date', '')}: " + " · ".join(parts))
         for sec_key, sec_title in (
             ("dailyRhythm", "Daily Rhythm"),
             ("monthlyExpectations", "30-Day Expectations"),
@@ -864,7 +1144,20 @@ def _render_module_md(mod: str, data: dict, show_all: bool = False) -> str:
             lines.append(f"\n## Words & Milestones ({len(wlog)})")
             for m in wlog:
                 if isinstance(m, dict):
-                    lines.append(f"- {m.get('date', '')} [{m.get('type', 'Log')}] {m.get('entry', '')}")
+                    age_s = f" ({m['ageMonths']}m)" if m.get("ageMonths") not in (None, "") else ""
+                    note_s = f" — {m['notes']}" if m.get("notes") else ""
+                    lines.append(f"- {m.get('date', '')}{age_s} [{m.get('type', 'Log')}] {m.get('entry', '')}{note_s}")
+        up_list = [u for u in (data.get("upcomingMilestones") or []) if isinstance(u, dict)]
+        if up_list:
+            lines.append(f"\n## Upcoming Milestones & How to Encourage ({len(up_list)})")
+            for u in up_list:
+                meta = " · ".join(x for x in (u.get("domain"), u.get("targetAge"), u.get("status")) if x)
+                lines.append(f"- **{u.get('title', '')}** ({meta})")
+                if u.get("whyItMatters"):
+                    lines.append(f"  - *Look for:* {u['whyItMatters']}")
+                for idx, st in enumerate(u.get("encourageSteps") or [], 1):
+                    if st:
+                        lines.append(f"  - {idx}. {st}")
         glog = data.get("growthLog") or []
         if glog:
             lines.append(f"\n## Growth Log ({len(glog)})")
@@ -1174,6 +1467,91 @@ def cmd_grocery_check(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_maintenance_add(args: argparse.Namespace) -> int:
+    hh = _require_enrolled()
+    pid, _ = _resolve_profile(hh, args.profile)
+    old_data = srv.load_json(srv.MAINTENANCE_FILE, srv.default_maintenance_data())
+    new_data = json.loads(json.dumps(old_data))
+    tid = f"hm-{secrets.token_hex(3)}"
+    raw_assignee = (getattr(args, "assignee", "") or args.owner or "").strip()
+    assignee_id = ""
+    owner_name = ""
+    if raw_assignee and raw_assignee.lower() not in ("everyone", "shared", "unassigned", "all"):
+        for m in (hh.get("members") or []):
+            if not isinstance(m, dict):
+                continue
+            mid = str(m.get("id") or "")
+            mname = str(m.get("displayName") or "")
+            if raw_assignee.lower() in (mid.lower(), mname.lower()):
+                assignee_id = mid
+                owner_name = mname or mid
+                break
+        if not assignee_id:
+            _die(f"Unknown assignee '{raw_assignee}'. Use a member id/name or omit for unassigned.")
+    rec = {
+        "id": tid,
+        "title": args.title.strip(),
+        "category": args.category.strip() or "General",
+        "intervalValue": max(1, int(args.every)),
+        "intervalUnit": args.unit,
+        "preferredDay": args.day.strip(),
+        "scheduleMode": args.mode,
+        "anchorDate": args.anchor.strip(),
+        "anchorHint": args.hint.strip(),
+        "assignee": assignee_id,
+        "owner": owner_name,
+        "estimatedMinutes": int(args.minutes) if args.minutes else None,
+        "notes": args.notes.strip(),
+        "lastCompleted": args.last_done.strip() or None,
+        "lastCompletedBy": None,
+        "nextDue": "",
+        "paused": False,
+        "history": [],
+    }
+    rec["nextDue"] = args.next_due.strip() or srv.compute_maintenance_next_due(rec, rec["lastCompleted"] or srv.today_local())
+    new_data.setdefault("tasks", []).append(rec)
+    new_data["updatedAt"] = srv.now_iso()
+    srv.atomic_write_json(srv.MAINTENANCE_FILE, new_data)
+    summary, details = srv.summarize_shared_change(hh, "maintenance", old_data, new_data)
+    if summary:
+        srv.append_activity(hh, pid, args.source, "maintenance", "/maintenance.html", summary, details)
+    print(f"Added maintenance task `{tid}`: {rec['title']} (next due: {rec['nextDue']})")
+    return 0
+
+
+def cmd_maintenance_done(args: argparse.Namespace) -> int:
+    hh = _require_enrolled()
+    pid, member = _resolve_profile(hh, args.profile)
+    actor_name = (member.get("displayName") if member else None) or pid
+    old_data = srv.load_json(srv.MAINTENANCE_FILE, srv.default_maintenance_data())
+    new_data = json.loads(json.dumps(old_data))
+    needle = args.match.strip().lower()
+    done_date = args.date.strip() or srv.today_local()
+    found = None
+    for t in new_data.get("tasks") or []:
+        if not isinstance(t, dict):
+            continue
+        if needle == str(t.get("id") or "").lower() or (needle and needle in str(t.get("title") or "").lower()):
+            t["lastCompleted"] = done_date
+            t["lastCompletedBy"] = actor_name
+            t["nextDue"] = srv.compute_maintenance_next_due(t, done_date)
+            hist = t.setdefault("history", [])
+            if isinstance(hist, list):
+                hist.insert(0, {"date": done_date, "by": actor_name, "note": args.note.strip()})
+                t["history"] = hist[:25]
+            found = t
+            break
+    if not found:
+        _die(f"No maintenance task matched '{args.match}'.", code=1)
+    new_data["updatedAt"] = srv.now_iso()
+    srv.atomic_write_json(srv.MAINTENANCE_FILE, new_data)
+    summary, details = srv.summarize_shared_change(hh, "maintenance", old_data, new_data)
+    if summary:
+        srv.append_activity(hh, pid, args.source, "maintenance", "/maintenance.html", summary, details)
+    print(f"Completed '{found['title']}' on {done_date} · next due: {found['nextDue']}")
+    return 0
+
+
 def cmd_agenda_add(args: argparse.Namespace) -> int:
     hh = _require_enrolled()
     pid, _ = _resolve_profile(hh, args.profile)
@@ -1213,6 +1591,107 @@ def cmd_child_log(args: argparse.Namespace) -> int:
     if audit:
         srv.append_history_entries(srv.SHARED_HISTORY_FILE, audit)
     print(f"Logged {rec['type']} ({rec['date']}): {rec['entry']}")
+    return 0
+
+
+def cmd_child_growth(args: argparse.Namespace) -> int:
+    hh = _require_enrolled()
+    pid, _ = _resolve_profile(hh, args.profile)
+    cfile = srv.get_child_file(hh)
+    old_data = srv.load_json(cfile, {"growthLog": []})
+    new_data = json.loads(json.dumps(old_data))
+    if args.weight is None and args.height is None and args.head is None and not args.notes.strip():
+        print("Error: provide at least --weight, --height, --head, or --notes.", file=sys.stderr)
+        return 2
+    rec = {
+        "id": f"gr-{int(time.time() * 1000)}",
+        "date": (args.date or srv.today_local()).strip(),
+        "ageMonths": args.age if args.age is not None else new_data.get("currentAgeMonths"),
+        "weightLbs": args.weight,
+        "heightIn": args.height,
+        "headCircumferenceIn": args.head,
+        "notes": args.notes.strip(),
+    }
+    new_data.setdefault("growthLog", []).append(rec)
+    new_data["updatedAt"] = srv.now_iso()
+    srv.atomic_write_json(cfile, new_data)
+    summary, details = srv.summarize_shared_change(hh, "child", old_data, new_data)
+    if summary:
+        srv.append_activity(hh, pid, args.source, "child", "/child.html", summary, details)
+    audit = srv.build_child_audit_entries(hh, pid, old_data, new_data)
+    for e in audit:
+        e["source"] = args.source
+    if audit:
+        srv.append_history_entries(srv.SHARED_HISTORY_FILE, audit)
+    parts = []
+    if rec["weightLbs"] is not None:
+        parts.append(f"{rec['weightLbs']} lbs")
+    if rec["heightIn"] is not None:
+        parts.append(f"{rec['heightIn']} in")
+    if rec["headCircumferenceIn"] is not None:
+        parts.append(f"head {rec['headCircumferenceIn']} in")
+    print(f"Logged growth ({rec['date']}): {', '.join(parts) or rec['notes']}")
+    return 0
+
+
+def cmd_child_fact(args: argparse.Namespace) -> int:
+    hh = _require_enrolled()
+    pid, _ = _resolve_profile(hh, args.profile)
+    cfile = srv.get_child_file(hh)
+    old_data = srv.load_json(cfile, {"facts": []})
+    new_data = json.loads(json.dumps(old_data))
+    label = args.label.strip()
+    value = args.value.strip()
+    cat = args.category.strip() or "General"
+    facts = new_data.setdefault("facts", [])
+    existing = next((f for f in facts if isinstance(f, dict) and str(f.get("label") or "").strip().lower() == label.lower()), None)
+    if existing:
+        existing["category"] = cat
+        existing["value"] = value
+        existing["updatedAt"] = srv.today_local()
+        action = "Updated"
+    else:
+        facts.append({
+            "id": f"cf-{int(time.time() * 1000)}",
+            "category": cat,
+            "label": label,
+            "value": value,
+            "updatedAt": srv.today_local(),
+        })
+        action = "Added"
+    new_data["updatedAt"] = srv.now_iso()
+    srv.atomic_write_json(cfile, new_data)
+    summary, details = srv.summarize_shared_change(hh, "child", old_data, new_data)
+    if summary:
+        srv.append_activity(hh, pid, args.source, "child", "/child.html", summary, details)
+    print(f"{action} child fact [{cat}] {label}: {value}")
+    return 0
+
+
+def cmd_child_upcoming_add(args: argparse.Namespace) -> int:
+    hh = _require_enrolled()
+    pid, _ = _resolve_profile(hh, args.profile)
+    cfile = srv.get_child_file(hh)
+    old_data = srv.load_json(cfile, {"upcomingMilestones": []})
+    new_data = json.loads(json.dumps(old_data))
+    steps = [s.strip() for s in (args.step or []) if s and s.strip()]
+    rec = {
+        "id": f"um-{int(time.time() * 1000)}",
+        "title": args.title.strip(),
+        "domain": args.domain.strip(),
+        "targetAge": args.target_age.strip(),
+        "status": args.status.strip(),
+        "whyItMatters": args.why.strip(),
+        "encourageSteps": steps,
+        "achievedDate": "",
+    }
+    new_data.setdefault("upcomingMilestones", []).append(rec)
+    new_data["updatedAt"] = srv.now_iso()
+    srv.atomic_write_json(cfile, new_data)
+    summary, details = srv.summarize_shared_change(hh, "child", old_data, new_data)
+    if summary:
+        srv.append_activity(hh, pid, args.source, "child", "/child.html?tab=upcoming", summary, details)
+    print(f"Added upcoming milestone [{rec['domain']}] {rec['title']} ({len(steps)} encouragement step{'s' if len(steps) != 1 else ''})")
     return 0
 
 
@@ -1346,6 +1825,115 @@ def cmd_coach_migrate(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_contact_add(args: argparse.Namespace) -> int:
+    hh = _require_enrolled()
+    profile, _ = _resolve_profile(hh, args.profile)
+    data = srv.load_json(srv.CONTACTS_FILE, srv.default_contacts_data())
+    old_data = json.loads(json.dumps(data))
+    contacts = data.setdefault("contacts", [])
+    now = srv.now_iso()
+    tags = [t.strip() for t in (args.tags or "").split(",") if t.strip()]
+    item = {
+        "id": f"ct_{int(time.time() * 1000)}_{len(contacts) + 1}",
+        "name": args.name.strip(),
+        "category": args.category or "General",
+        "relationship": (args.relationship or "").strip(),
+        "company": (args.company or "").strip(),
+        "role": (args.role or "").strip(),
+        "phone": (args.phone or "").strip(),
+        "email": (args.email or "").strip(),
+        "address": (args.address or "").strip(),
+        "birthday": (args.birthday or "").strip(),
+        "website": (args.website or "").strip(),
+        "tags": tags,
+        "favorite": bool(args.favorite),
+        "notes": (args.notes or "").strip(),
+        "noteLog": [],
+        "createdAt": now,
+        "updatedAt": now,
+    }
+    contacts.append(item)
+    data["updatedAt"] = now
+    srv.atomic_write_json(srv.CONTACTS_FILE, data)
+    summary, details = srv.summarize_shared_change(hh, "contacts", old_data, data)
+    if summary:
+        srv.append_activity(hh, profile, args.source, "contacts", "/contacts.html", summary, details)
+    print(f"Added contact: {item['name']} ({item['id']})")
+    return 0
+
+
+def cmd_contact_note(args: argparse.Namespace) -> int:
+    hh = _require_enrolled()
+    profile, _ = _resolve_profile(hh, args.profile)
+    data = srv.load_json(srv.CONTACTS_FILE, srv.default_contacts_data())
+    old_data = json.loads(json.dumps(data))
+    contacts = data.get("contacts") or []
+    needle = args.match.strip().lower()
+    target = None
+    for c in contacts:
+        if not isinstance(c, dict):
+            continue
+        if str(c.get("id") or "").lower() == needle or needle in str(c.get("name") or "").lower():
+            target = c
+            break
+    if not target:
+        print(f"Error: No contact matching '{args.match}'.", file=sys.stderr)
+        return 1
+    now = srv.now_iso()
+    note_log = target.setdefault("noteLog", [])
+    note_log.insert(0, {
+        "id": f"cn_{int(time.time() * 1000)}",
+        "date": (args.date or datetime.now().strftime("%Y-%m-%d")).strip(),
+        "text": args.text.strip(),
+        "author": profile,
+    })
+    target["updatedAt"] = now
+    data["updatedAt"] = now
+    srv.atomic_write_json(srv.CONTACTS_FILE, data)
+    summary, details = srv.summarize_shared_change(hh, "contacts", old_data, data)
+    if summary:
+        srv.append_activity(hh, profile, args.source, "contacts", "/contacts.html", summary, details)
+    print(f"Added note to {target.get('name', 'contact')}.")
+    return 0
+
+
+def cmd_media_add(args: argparse.Namespace) -> int:
+    hh = _require_enrolled()
+    profile, _ = _resolve_profile(hh, args.profile)
+    data = srv.load_json(srv.MEDIA_FILE, srv.default_media_data())
+    old_data = json.loads(json.dumps(data))
+    items = data.setdefault("items", [])
+    now = srv.now_iso()
+    rating = max(0, min(5, int(args.rating or 0)))
+    tags = [t.strip() for t in (args.tags or "").split(",") if t.strip()]
+    item = {
+        "id": f"med_{int(time.time() * 1000)}_{len(items) + 1}",
+        "title": args.title.strip(),
+        "mediaType": args.type,
+        "status": args.status,
+        "creator": (args.creator or "").strip(),
+        "year": (args.year or "").strip(),
+        "releaseDate": (args.release_date or "").strip(),
+        "rating": rating,
+        "review": (args.review or "").strip(),
+        "progress": (args.progress or "").strip(),
+        "tags": tags,
+        "favorite": bool(args.favorite),
+        "reviewer": profile,
+        "finishedDate": (args.finished_date or (datetime.now().strftime("%Y-%m-%d") if args.status == "Finished" else "")).strip(),
+        "createdAt": now,
+        "updatedAt": now,
+    }
+    items.insert(0, item)
+    data["updatedAt"] = now
+    srv.atomic_write_json(srv.MEDIA_FILE, data)
+    summary, details = srv.summarize_shared_change(hh, "media", old_data, data)
+    if summary:
+        srv.append_activity(hh, profile, args.source, "media", "/media.html", summary, details)
+    print(f"Added {item['mediaType']}: {item['title']} ({item['id']})")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="lifeos_cli.py",
@@ -1374,6 +1962,11 @@ def build_parser() -> argparse.ArgumentParser:
             "family-context",
             "priorities",
             "meals",
+            "house",
+            "maintenance",
+            "contacts",
+            "media",
+            "diary",
             "sync",
             "conflicts",
             "child",
@@ -1388,8 +1981,10 @@ def build_parser() -> argparse.ArgumentParser:
             "history-personal",
             "housing",
             "care-log",
+            "private-diary",
         ),
     )
+    sr.add_argument("--consent", action="store_true", help="Required for consent-gated modules (diary, private-diary); pass only after explicit user consent.")
     sr.add_argument("--all", action="store_true", help="Include completed/archived/full history.")
     sr.add_argument("--days", type=int, default=14, help="Lookback window for windowed modules (default: 14).")
     sr.add_argument("--limit", type=int, default=20, help="Max entries for log modules (default: 20).")
@@ -1446,6 +2041,33 @@ def build_parser() -> argparse.ArgumentParser:
     sgc.add_argument("--source", default="chat")
     sgc.set_defaults(func=cmd_grocery_check)
 
+    shma = sub.add_parser("maintenance-add", help="Add a Home Maintenance task to shared/maintenance.json + log activity.")
+    shma.add_argument("--profile", required=True)
+    shma.add_argument("--title", required=True)
+    shma.add_argument("--every", type=int, default=2, help="Interval count (default: 2).")
+    shma.add_argument("--unit", choices=("days", "weeks", "months", "years"), default="weeks")
+    shma.add_argument("--day", default="", help="Optional preferred weekday (e.g. Sunday).")
+    shma.add_argument("--mode", choices=("floating", "anchored"), default="floating")
+    shma.add_argument("--anchor", default="", help="Optional YYYY-MM-DD anchor date.")
+    shma.add_argument("--hint", default="", help="Optional rhythm hint (e.g. Around New Year's).")
+    shma.add_argument("--category", default="General")
+    shma.add_argument("--assignee", default="", help="Optional member id or name (omit for everyone).")
+    shma.add_argument("--owner", default="")
+    shma.add_argument("--minutes", type=int, default=0)
+    shma.add_argument("--notes", default="")
+    shma.add_argument("--last-done", default="")
+    shma.add_argument("--next-due", default="")
+    shma.add_argument("--source", default="chat")
+    shma.set_defaults(func=cmd_maintenance_add)
+
+    shmd = sub.add_parser("maintenance-done", help="Mark a Home Maintenance task completed and advance nextDue.")
+    shmd.add_argument("--profile", required=True)
+    shmd.add_argument("--match", required=True, help="Task id or case-insensitive title substring.")
+    shmd.add_argument("--date", default="", help="Completion date YYYY-MM-DD (default: today).")
+    shmd.add_argument("--note", default="", help="Optional completion note.")
+    shmd.add_argument("--source", default="chat")
+    shmd.set_defaults(func=cmd_maintenance_done)
+
     saa = sub.add_parser("agenda-add", help="Add a Weekly Sync agenda item + log activity.")
     saa.add_argument("--profile", required=True)
     saa.add_argument("--text", required=True)
@@ -1459,6 +2081,36 @@ def build_parser() -> argparse.ArgumentParser:
     scl.add_argument("--date", default="")
     scl.add_argument("--source", default="chat")
     scl.set_defaults(func=cmd_child_log)
+
+    scg = sub.add_parser("child-growth", help="Log a dependent weight/length/height/head growth reading + activity & history.")
+    scg.add_argument("--profile", required=True)
+    scg.add_argument("--weight", type=float, default=None, help="Weight in lbs.")
+    scg.add_argument("--height", type=float, default=None, help="Length / height in inches.")
+    scg.add_argument("--head", type=float, default=None, help="Head circumference in inches (optional).")
+    scg.add_argument("--age", type=float, default=None, help="Age in months (optional; defaults to currentAgeMonths).")
+    scg.add_argument("--date", default="")
+    scg.add_argument("--notes", default="")
+    scg.add_argument("--source", default="chat")
+    scg.set_defaults(func=cmd_child_growth)
+
+    scf = sub.add_parser("child-fact", help="Add or update a generic fact on the dependent profile.")
+    scf.add_argument("--profile", required=True)
+    scf.add_argument("--label", required=True)
+    scf.add_argument("--value", required=True)
+    scf.add_argument("--category", default="General", choices=("General", "Sizes", "Medical", "Favorites", "Care"))
+    scf.add_argument("--source", default="chat")
+    scf.set_defaults(func=cmd_child_fact)
+
+    scu = sub.add_parser("child-upcoming-add", help="Add an expected / upcoming milestone with steps on how to encourage it.")
+    scu.add_argument("--profile", required=True)
+    scu.add_argument("--title", required=True)
+    scu.add_argument("--domain", default="Language", choices=("Language", "Motor", "Cognitive", "Social", "Self-Care", "Sleep"))
+    scu.add_argument("--target-age", default="")
+    scu.add_argument("--status", default="Coming Up", choices=("Coming Up", "Practicing", "Emerging"))
+    scu.add_argument("--why", default="", help="Optional what to look for / context.")
+    scu.add_argument("--step", action="append", default=[], help="Encouragement step (repeatable).")
+    scu.add_argument("--source", default="chat")
+    scu.set_defaults(func=cmd_child_upcoming_add)
 
     spm = sub.add_parser("priority-move", help="Move/update a shared priority bucket + log activity & history.")
     spm.add_argument("--profile", required=True)
@@ -1480,6 +2132,49 @@ def build_parser() -> argparse.ArgumentParser:
     scmig.add_argument("--apply", action="store_true", help="Write coach_rules.md and coach_log.md (default is dry-run).")
     scmig.add_argument("--force", action="store_true", help="Overwrite existing coach_rules.md if present.")
     scmig.set_defaults(func=cmd_coach_migrate)
+
+    scta = sub.add_parser("contact-add", help="Add a shared contact to Contacts.")
+    scta.add_argument("--profile", required=True)
+    scta.add_argument("--name", required=True)
+    scta.add_argument("--category", default="General")
+    scta.add_argument("--relationship", default="")
+    scta.add_argument("--company", default="")
+    scta.add_argument("--role", default="")
+    scta.add_argument("--phone", default="")
+    scta.add_argument("--email", default="")
+    scta.add_argument("--address", default="")
+    scta.add_argument("--birthday", default="")
+    scta.add_argument("--website", default="")
+    scta.add_argument("--tags", default="", help="Comma-separated tags.")
+    scta.add_argument("--notes", default="")
+    scta.add_argument("--favorite", action="store_true")
+    scta.add_argument("--source", default="chat")
+    scta.set_defaults(func=cmd_contact_add)
+
+    sctn = sub.add_parser("contact-note", help="Append a dated note to a contact.")
+    sctn.add_argument("--profile", required=True)
+    sctn.add_argument("--match", required=True, help="Contact ID or name substring.")
+    sctn.add_argument("--text", required=True)
+    sctn.add_argument("--date", default="")
+    sctn.add_argument("--source", default="chat")
+    sctn.set_defaults(func=cmd_contact_note)
+
+    smed = sub.add_parser("media-add", help="Add a movie, show, book, music album, or game to Media & Books.")
+    smed.add_argument("--profile", required=True)
+    smed.add_argument("--title", required=True)
+    smed.add_argument("--type", default="Movie", choices=("Movie", "Show", "Book", "Music", "Game"))
+    smed.add_argument("--status", default="Queue", choices=("Upcoming", "Queue", "In Progress", "Finished", "Dropped"))
+    smed.add_argument("--creator", default="", help="Director, author, artist, or studio.")
+    smed.add_argument("--year", default="")
+    smed.add_argument("--release-date", default="", help="Upcoming release date (YYYY-MM-DD).")
+    smed.add_argument("--rating", type=int, default=0, help="Rating 0-5 (0 = unrated).")
+    smed.add_argument("--review", default="")
+    smed.add_argument("--progress", default="", help="Optional progress (e.g. S2E4, p. 120/300).")
+    smed.add_argument("--tags", default="", help="Comma-separated tags.")
+    smed.add_argument("--finished-date", default="")
+    smed.add_argument("--favorite", action="store_true")
+    smed.add_argument("--source", default="chat")
+    smed.set_defaults(func=cmd_media_add)
 
     return p
 

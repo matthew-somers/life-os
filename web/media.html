@@ -1,0 +1,1092 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Family Life OS — Media &amp; Books</title>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#0d1117" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Life OS" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <link rel="icon" type="image/png" href="reminder.png" />
+  <style>
+    :root {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface-2: #1f2630;
+      --border: #2d3540;
+      --border-hover: #445060;
+      --text: #e6edf3;
+      --text-muted: #8b949e;
+      --accent: #58a6ff;
+      --accent-soft: rgba(88, 166, 255, 0.14);
+      --green: #3fb950;
+      --green-soft: rgba(63, 185, 80, 0.14);
+      --yellow: #d29922;
+      --yellow-soft: rgba(210, 153, 34, 0.15);
+      --red: #f85149;
+      --red-soft: rgba(248, 81, 73, 0.14);
+      --purple: #a371f7;
+      --purple-soft: rgba(163, 113, 247, 0.15);
+      --gray-soft: rgba(139, 148, 158, 0.16);
+      --radius: 10px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body.light {
+      --bg: #f6f8fa;
+      --surface: #ffffff;
+      --surface-2: #f0f3f6;
+      --border: #d0d7de;
+      --border-hover: #afb8c1;
+      --text: #1f2328;
+      --text-muted: #57606a;
+      --accent: #0969da;
+      --accent-soft: rgba(9, 105, 218, 0.1);
+      --green: #1a7f37;
+      --green-soft: rgba(26, 127, 55, 0.1);
+      --yellow: #9a6700;
+      --yellow-soft: rgba(154, 103, 0, 0.12);
+      --red: #cf222e;
+      --red-soft: rgba(207, 34, 46, 0.1);
+      --purple: #8250df;
+      --purple-soft: rgba(130, 80, 223, 0.12);
+      --gray-soft: rgba(87, 96, 106, 0.12);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg); color: var(--text); font-family: var(--sans);
+      font-size: 14px; line-height: 1.45; min-height: 100vh; padding: 20px;
+    }
+    .container { max-width: 1360px; margin: 0 auto; }
+
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--border); margin-bottom: 16px;
+    }
+    .title-group h1 { font-size: 20px; font-weight: 650; letter-spacing: -0.02em; }
+    .subtitle-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 3px; font-size: 12px; color: var(--text-muted); }
+    .sync-pill {
+      display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px;
+      border-radius: 99px; font-size: 11px; font-weight: 600; font-family: var(--mono);
+    }
+    .sync-pill.synced { background: var(--green-soft); color: var(--green); }
+    .sync-pill.local { background: var(--yellow-soft); color: var(--yellow); }
+
+    .header-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .reminder-thumb {
+      width: 52px; height: 52px; border-radius: 10px; object-fit: cover; object-position: center 35%;
+      border: 2px solid var(--accent); flex-shrink: 0;
+    }
+
+    button, select, input, textarea {
+      font-family: inherit; font-size: 13px; color: var(--text);
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 6px; padding: 6px 10px; outline: none;
+    }
+    button { cursor: pointer; font-weight: 500; }
+    button:hover, select:hover, input:focus, textarea:focus { border-color: var(--border-hover); }
+    button.primary { background: var(--accent); color: #fff; border-color: transparent; }
+    button.primary:hover { filter: brightness(1.08); }
+    button.small { padding: 4px 9px; font-size: 12px; }
+    button.danger { color: var(--red); }
+    button.ghost { background: transparent; border-color: transparent; }
+    button.ghost:hover { background: var(--surface-2); border-color: var(--border); }
+
+    .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+    .tab-btn {
+      background: transparent; border: 1px solid transparent; color: var(--text-muted);
+      padding: 7px 14px; border-radius: 7px; font-weight: 600; text-decoration: none;
+      display: inline-flex; align-items: center; gap: 5px; font-size: 13px;
+    }
+    .tab-btn:hover { color: var(--text); border-color: var(--border); }
+    .tab-btn.active { background: var(--surface); border-color: var(--border); color: var(--text); }
+
+    .panel {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 16px; margin-bottom: 16px;
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .panel h2 {
+      font-size: 15px; font-weight: 650; display: flex; justify-content: space-between;
+      align-items: center; flex-wrap: wrap; gap: 8px;
+    }
+
+    .upcoming-strip {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px;
+    }
+    .upcoming-card {
+      background: var(--bg); border: 1px solid var(--border); border-left: 3px solid var(--purple);
+      border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px;
+      cursor: pointer; transition: border-color 0.15s;
+    }
+    .upcoming-card:hover { border-color: var(--purple); }
+    .upcoming-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+    .upcoming-title { font-weight: 650; font-size: 13.5px; }
+    .upcoming-meta { font-size: 12px; color: var(--text-muted); }
+
+    .toolbar {
+      display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
+    }
+    .toolbar-left { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; flex: 1; min-width: 240px; }
+    .toolbar-right { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .search-input { flex: 1; min-width: 190px; max-width: 380px; }
+
+    .filter-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+    .filter-pills { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .pill-btn {
+      background: var(--surface-2); border: 1px solid var(--border); color: var(--text-muted);
+      padding: 4px 10px; border-radius: 99px; font-size: 12px; font-weight: 600;
+    }
+    .pill-btn:hover { color: var(--text); border-color: var(--border-hover); }
+    .pill-btn.active { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+
+    .stats-bar {
+      display: flex; flex-wrap: wrap; gap: 12px; align-items: center; font-size: 12px; color: var(--text-muted);
+    }
+
+    .export-wrap { position: relative; display: inline-block; }
+    .export-menu {
+      position: absolute; right: 0; top: calc(100% + 4px); min-width: 185px;
+      background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+      padding: 6px; display: none; flex-direction: column; gap: 4px; z-index: 40;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+    .export-menu.open { display: flex; }
+    .export-menu button { text-align: left; background: transparent; border-color: transparent; padding: 6px 10px; }
+    .export-menu button:hover { background: var(--surface-2); border-color: var(--border); }
+
+    .badge {
+      font-size: 11px; padding: 2px 8px; border-radius: 99px; font-weight: 600;
+      background: var(--gray-soft); color: var(--text-muted); white-space: nowrap;
+      display: inline-flex; align-items: center; gap: 4px;
+    }
+    .badge.green { background: var(--green-soft); color: var(--green); }
+    .badge.accent { background: var(--accent-soft); color: var(--accent); }
+    .badge.yellow { background: var(--yellow-soft); color: var(--yellow); }
+    .badge.red { background: var(--red-soft); color: var(--red); }
+    .badge.purple { background: var(--purple-soft); color: var(--purple); }
+    .badge.mono { font-family: var(--mono); }
+
+    .card-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 12px;
+    }
+    .media-card {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 9px;
+      padding: 13px 14px; display: flex; flex-direction: column; gap: 8px;
+      transition: border-color 0.15s;
+    }
+    .media-card:hover { border-color: var(--border-hover); }
+    .media-card.fav { border-left: 3px solid var(--yellow); }
+
+    .card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+    .card-title { font-weight: 650; font-size: 15px; word-break: break-word; cursor: pointer; }
+    .card-title:hover { color: var(--accent); }
+    .card-sub { font-size: 12.5px; color: var(--text-muted); margin-top: 2px; }
+    .card-badges { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+
+    .star-row { display: inline-flex; gap: 2px; align-items: center; }
+    .star-pick {
+      background: transparent; border: none; padding: 0 1px; font-size: 15px; line-height: 1;
+      color: var(--text-muted); cursor: pointer;
+    }
+    .star-pick.on { color: var(--yellow); }
+    .star-pick:hover { transform: scale(1.15); }
+
+    .review-box {
+      font-size: 12.5px; color: var(--text-muted); background: var(--surface);
+      border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px;
+      white-space: pre-wrap; max-height: 96px; overflow: hidden;
+    }
+    .tag-row { display: flex; flex-wrap: wrap; gap: 4px; }
+    .tag-chip {
+      font-size: 11px; padding: 1px 7px; border-radius: 99px;
+      background: var(--surface-2); border: 1px solid var(--border); color: var(--text-muted);
+    }
+
+    .card-actions {
+      display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+      padding-top: 8px; border-top: 1px solid var(--border); margin-top: auto;
+    }
+    .card-actions .spacer { margin-left: auto; }
+
+    .empty-state {
+      color: var(--text-muted); font-size: 13px; padding: 26px 16px; text-align: center;
+      border: 1px dashed var(--border); border-radius: 8px;
+    }
+
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.65);
+      display: none; align-items: center; justify-content: center; padding: 16px; z-index: 100;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 18px; width: 100%; max-width: 580px; max-height: 92vh; overflow-y: auto;
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .modal.wide { max-width: 720px; }
+    .modal h3 { font-size: 16px; font-weight: 650; }
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    .field label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); font-weight: 600; }
+    .field input, .field select, .field textarea { width: 100%; }
+    .field-row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    @media (max-width: 560px) { .field-row { grid-template-columns: 1fr; } }
+    .modal-actions {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      padding-top: 10px; border-top: 1px solid var(--border); flex-wrap: wrap;
+    }
+    .modal-actions-right { display: flex; gap: 8px; margin-left: auto; }
+
+    .preview-table-wrap {
+      max-height: 240px; overflow: auto; border: 1px solid var(--border); border-radius: 8px;
+    }
+    table.preview-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    table.preview-table th, table.preview-table td {
+      padding: 6px 8px; text-align: left; border-bottom: 1px solid var(--border);
+    }
+    table.preview-table th { background: var(--surface-2); color: var(--text-muted); position: sticky; top: 0; }
+
+    .toast {
+      position: fixed; bottom: 18px; right: 18px; background: var(--surface-2); border: 1px solid var(--accent);
+      color: var(--text); padding: 8px 14px; border-radius: 8px; font-size: 12px; font-weight: 600;
+      opacity: 0; pointer-events: none; transition: opacity 0.2s; z-index: 200;
+    }
+    .toast.show { opacity: 1; }
+  </style>
+  <script src="lifeos-local.js"></script>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="title-group">
+        <h1>Media &amp; Books</h1>
+        <div class="subtitle-row">
+          <span class="sync-pill local" id="syncPill">○ Connecting...</span>
+          <span id="updatedAtText">Shared file: media.json</span>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="btnReload">Reload Disk</button>
+        <button id="btnTheme">Light / Dark</button>
+        <a href="reminder.png" target="_blank"><img src="reminder.png" alt="Reminder" class="reminder-thumb" /></a>
+      </div>
+    </header>
+
+    <nav class="tabs" data-lifeos-nav="shared"></nav>
+
+    <!-- Upcoming Releases Strip (auto-shown when upcoming items exist) -->
+    <section class="panel" id="upcomingPanel" style="display:none;">
+      <h2>
+        <span>Upcoming Schedule</span>
+        <span class="badge purple" id="upcomingCountBadge">0 upcoming</span>
+      </h2>
+      <div class="upcoming-strip" id="upcomingStrip"></div>
+    </section>
+
+    <section class="panel">
+      <div class="toolbar">
+        <div class="toolbar-left">
+          <input type="search" id="searchInput" class="search-input" placeholder="Search title, author/director/artist, tags, reviews..." />
+          <select id="sortSelect" aria-label="Sort media">
+            <option value="updated">Sort: Recently Updated</option>
+            <option value="rating">Sort: Highest Rated</option>
+            <option value="release">Sort: Release Date</option>
+            <option value="title">Sort: Title A–Z</option>
+          </select>
+        </div>
+        <div class="toolbar-right">
+          <button id="btnImport">Import</button>
+          <div class="export-wrap">
+            <button id="btnExportMenu">Export ▾</button>
+            <div class="export-menu" id="exportMenu">
+              <button type="button" id="btnExportJson">JSON (Full Backup)</button>
+              <button type="button" id="btnExportCsv">CSV (Spreadsheet)</button>
+            </div>
+          </div>
+          <button class="primary" id="btnAddItem">+ Add Media</button>
+        </div>
+      </div>
+
+      <div class="filter-row">
+        <div class="filter-pills" id="typePills"></div>
+        <div class="filter-pills" id="statusPills"></div>
+      </div>
+
+      <div class="stats-bar" id="statsBar"></div>
+
+      <div class="card-grid" id="mediaGrid"></div>
+    </section>
+  </div>
+
+  <!-- Add / Edit Media Modal -->
+  <div class="modal-backdrop" id="editModal">
+    <div class="modal wide">
+      <h3 id="editModalTitle">Add Media / Book</h3>
+      <input type="hidden" id="fId" />
+      <div class="field-row">
+        <div class="field">
+          <label for="fTitle">Title *</label>
+          <input type="text" id="fTitle" placeholder="e.g. Dune: Part Two, Project Hail Mary..." />
+        </div>
+        <div class="field">
+          <label for="fType">Type</label>
+          <select id="fType">
+            <option value="Movie">Movie</option>
+            <option value="Show">Show</option>
+            <option value="Book">Book</option>
+            <option value="Music">Music</option>
+            <option value="Game">Game</option>
+          </select>
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="fStatus">Status</label>
+          <select id="fStatus">
+            <option value="Upcoming">Upcoming</option>
+            <option value="Queue">Queue (Watchlist / TBR)</option>
+            <option value="In Progress">In Progress</option>
+            <option value="Finished">Finished</option>
+            <option value="Dropped">Dropped</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="fCreator">Creator (Director / Author / Artist / Studio)</label>
+          <input type="text" id="fCreator" placeholder="e.g. Andy Weir, Denis Villeneuve..." />
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="fYear">Release Year</label>
+          <input type="text" id="fYear" placeholder="e.g. 2026" />
+        </div>
+        <div class="field">
+          <label for="fReleaseDate">Upcoming Release Date (optional)</label>
+          <input type="date" id="fReleaseDate" />
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="fRating">Rating (0–5 Stars)</label>
+          <select id="fRating">
+            <option value="0">Unrated</option>
+            <option value="5">★★★★★ (5/5)</option>
+            <option value="4">★★★★☆ (4/5)</option>
+            <option value="3">★★★☆☆ (3/5)</option>
+            <option value="2">★★☆☆☆ (2/5)</option>
+            <option value="1">★☆☆☆☆ (1/5)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="fProgress">Progress / Format (optional)</label>
+          <input type="text" id="fProgress" placeholder="e.g. S2E4, p. 140/320, Audiobook" />
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="fFinishedDate">Finished Date (optional)</label>
+          <input type="date" id="fFinishedDate" />
+        </div>
+        <div class="field">
+          <label for="fTags">Tags (comma-separated)</label>
+          <input type="text" id="fTags" placeholder="e.g. sci-fi, cozy, date-night, re-watch" />
+        </div>
+      </div>
+      <div class="field">
+        <label for="fReview">Review &amp; Notes</label>
+        <textarea id="fReview" rows="4" placeholder="Your thoughts, favorite quotes, who recommended it..."></textarea>
+      </div>
+      <label style="display:flex; align-items:center; gap:8px; font-size:13px; cursor:pointer;">
+        <input type="checkbox" id="fFavorite" style="width:auto;" /> Mark as Favorite
+      </label>
+      <div class="modal-actions">
+        <button class="danger small" id="btnDeleteItem" style="display:none;">Delete</button>
+        <div class="modal-actions-right">
+          <button id="btnCancelEdit">Cancel</button>
+          <button class="primary" id="btnSaveItem">Save</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Import Modal -->
+  <div class="modal-backdrop" id="importModal">
+    <div class="modal wide">
+      <h3>Import Media &amp; Books (JSON or CSV)</h3>
+      <div style="font-size:12.5px; color:var(--text-muted);">
+        Supports Life OS JSON/CSV backups, <strong>Goodreads</strong> CSV exports, and <strong>Letterboxd</strong> CSV exports.
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="importFile">Choose File (.csv or .json)</label>
+          <input type="file" id="importFile" accept=".csv,.json,.txt,text/csv,application/json" />
+        </div>
+        <div class="field">
+          <label for="importMode">Duplicate Handling</label>
+          <select id="importMode">
+            <option value="merge">Merge duplicates &amp; add new (Recommended)</option>
+            <option value="append">Add all as new</option>
+            <option value="replace">Replace entire list</option>
+          </select>
+        </div>
+      </div>
+      <div class="field">
+        <label for="importRaw">Or paste CSV / JSON text directly</label>
+        <textarea id="importRaw" rows="4" placeholder="Paste CSV or JSON here..."></textarea>
+      </div>
+      <div id="importPreviewWrap" style="display:none;">
+        <div id="importSummary" style="font-size:12.5px; margin-bottom:6px; font-weight:600;"></div>
+        <div class="preview-table-wrap">
+          <table class="preview-table">
+            <thead>
+              <tr><th>Title</th><th>Type</th><th>Status</th><th>Rating</th><th>Creator</th><th>Action</th></tr>
+            </thead>
+            <tbody id="importPreviewBody"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button class="small" id="btnParseImport">Preview Paste</button>
+        <div class="modal-actions-right">
+          <button id="btnCancelImport">Cancel</button>
+          <button class="primary" id="btnConfirmImport" disabled>Import Items</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const $ = id => document.getElementById(id);
+    const MEDIA_TYPES = ["Movie", "Show", "Book", "Music", "Game"];
+    const STATUSES = ["Upcoming", "Queue", "In Progress", "Finished", "Dropped"];
+
+    let state = { version: 1, updatedAt: null, items: [] };
+    let currentUser = "family";
+    let activeType = "All";
+    let activeStatus = "All";
+    let parsedImportList = [];
+
+    function esc(s) {
+      return String(s ?? "").replace(/[&<>"']/g, c => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[c]));
+    }
+
+    function todayIso() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    }
+
+    function makeId() {
+      return `med_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    }
+
+    function showToast(msg) {
+      const t = $("toast");
+      t.textContent = msg;
+      t.classList.add("show");
+      clearTimeout(t._timer);
+      t._timer = setTimeout(() => t.classList.remove("show"), 2400);
+    }
+
+    function setSyncPill(ok, text) {
+      const p = $("syncPill");
+      p.className = "sync-pill " + (ok ? "synced" : "local");
+      p.textContent = (ok ? "● " : "○ ") + text;
+    }
+
+    function applyThemeFromStorage() {
+      if (localStorage.getItem("lifeos_theme") === "light") document.body.classList.add("light");
+    }
+    $("btnTheme").onclick = () => {
+      document.body.classList.toggle("light");
+      localStorage.setItem("lifeos_theme", document.body.classList.contains("light") ? "light" : "dark");
+    };
+
+    function normalizeItem(raw) {
+      const tags = Array.isArray(raw.tags)
+        ? raw.tags.map(t => String(t || "").trim()).filter(Boolean)
+        : String(raw.tags || "").split(/[;,]/).map(t => t.trim()).filter(Boolean);
+      const rNum = Number(raw.rating || 0);
+      const rating = Number.isFinite(rNum) ? Math.max(0, Math.min(5, Math.round(rNum))) : 0;
+      const mtype = MEDIA_TYPES.includes(raw.mediaType) ? raw.mediaType : "Movie";
+      const status = STATUSES.includes(raw.status) ? raw.status : "Queue";
+      return {
+        id: String(raw.id || makeId()),
+        title: String(raw.title || "").trim(),
+        mediaType: mtype,
+        status,
+        creator: String(raw.creator || "").trim(),
+        year: String(raw.year || "").trim(),
+        releaseDate: String(raw.releaseDate || "").trim(),
+        rating,
+        review: String(raw.review || "").trim(),
+        progress: String(raw.progress || "").trim(),
+        tags: [...new Set(tags)],
+        favorite: Boolean(raw.favorite),
+        reviewer: String(raw.reviewer || "").trim(),
+        finishedDate: String(raw.finishedDate || "").trim(),
+        createdAt: raw.createdAt || new Date().toISOString(),
+        updatedAt: raw.updatedAt || new Date().toISOString()
+      };
+    }
+
+    async function saveMedia(toastMsg) {
+      state.updatedAt = new Date().toISOString();
+      setSyncPill(false, "Saving...");
+      try {
+        const res = await fetch("/api/shared/media", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(state)
+        });
+        if (!res.ok) throw new Error("Save failed");
+        setSyncPill(true, "Synced");
+        $("updatedAtText").textContent = `Updated ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
+        if (toastMsg) showToast(toastMsg);
+      } catch {
+        setSyncPill(false, "Offline / Save queued");
+        if (toastMsg) showToast(toastMsg + " (offline)");
+      }
+      renderAll();
+    }
+
+    function typeBadgeClass(t) {
+      if (t === "Movie") return "accent";
+      if (t === "Show") return "purple";
+      if (t === "Book") return "green";
+      if (t === "Music") return "yellow";
+      if (t === "Game") return "red";
+      return "";
+    }
+
+    function statusBadgeClass(s) {
+      if (s === "Upcoming") return "purple";
+      if (s === "In Progress") return "accent";
+      if (s === "Finished") return "green";
+      if (s === "Dropped") return "red";
+      return "";
+    }
+
+    function daysUntilLabel(dateStr) {
+      if (!dateStr) return "";
+      const target = new Date(dateStr + "T00:00:00");
+      if (isNaN(target)) return dateStr;
+      const now = new Date();
+      const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const diff = Math.round((target - today) / 86400000);
+      if (diff === 0) return "Today!";
+      if (diff === 1) return "Tomorrow";
+      if (diff > 1) return `In ${diff}d (${dateStr})`;
+      return `Released ${dateStr}`;
+    }
+
+    function renderUpcoming() {
+      const today = todayIso();
+      const upcoming = state.items
+        .filter(i => i.status === "Upcoming" || (i.releaseDate && i.releaseDate >= today && i.status !== "Finished" && i.status !== "Dropped"))
+        .sort((a, b) => String(a.releaseDate || "9999-99-99").localeCompare(String(b.releaseDate || "9999-99-99")));
+
+      const panel = $("upcomingPanel");
+      if (!upcoming.length) { panel.style.display = "none"; return; }
+      panel.style.display = "flex";
+      $("upcomingCountBadge").textContent = `${upcoming.length} upcoming`;
+      $("upcomingStrip").innerHTML = upcoming.slice(0, 8).map(it => `
+        <div class="upcoming-card" data-edit="${esc(it.id)}">
+          <div class="upcoming-head">
+            <span class="badge ${typeBadgeClass(it.mediaType)}">${esc(it.mediaType)}</span>
+            <span class="badge purple mono">${esc(it.releaseDate ? daysUntilLabel(it.releaseDate) : "TBA")}</span>
+          </div>
+          <div class="upcoming-title">${esc(it.title)}</div>
+          ${it.creator ? `<div class="upcoming-meta">${esc(it.creator)}</div>` : ""}
+        </div>
+      `).join("");
+      $("upcomingStrip").querySelectorAll("[data-edit]").forEach(el => {
+        el.onclick = () => openEditModal(el.dataset.edit);
+      });
+    }
+
+    function renderFilterPills() {
+      const typeCounts = { All: state.items.length };
+      MEDIA_TYPES.forEach(t => typeCounts[t] = state.items.filter(i => i.mediaType === t).length);
+      $("typePills").innerHTML = ["All", ...MEDIA_TYPES].map(t =>
+        `<button type="button" class="pill-btn ${activeType === t ? "active" : ""}" data-type="${esc(t)}">${esc(t === "All" ? `All (${typeCounts.All})` : `${t}s (${typeCounts[t]})`).replace("Musics", "Music")}</button>`
+      ).join("");
+      $("typePills").querySelectorAll("button").forEach(b => {
+        b.onclick = () => { activeType = b.dataset.type; renderAll(); };
+      });
+
+      const statusCounts = { All: state.items.length };
+      STATUSES.forEach(s => statusCounts[s] = state.items.filter(i => i.status === s).length);
+      $("statusPills").innerHTML = ["All", ...STATUSES].map(s =>
+        `<button type="button" class="pill-btn ${activeStatus === s ? "active" : ""}" data-status="${esc(s)}">${esc(s)} (${statusCounts[s] || 0})</button>`
+      ).join("");
+      $("statusPills").querySelectorAll("button").forEach(b => {
+        b.onclick = () => { activeStatus = b.dataset.status; renderAll(); };
+      });
+    }
+
+    function getFilteredItems() {
+      const q = $("searchInput").value.trim().toLowerCase();
+      const sort = $("sortSelect").value;
+      let list = state.items.slice();
+      if (activeType !== "All") list = list.filter(i => i.mediaType === activeType);
+      if (activeStatus !== "All") list = list.filter(i => i.status === activeStatus);
+      if (q) {
+        list = list.filter(i => [
+          i.title, i.mediaType, i.status, i.creator, i.year, i.releaseDate,
+          i.progress, i.review, i.reviewer, (i.tags || []).join(" ")
+        ].join(" ").toLowerCase().includes(q));
+      }
+      list.sort((a, b) => {
+        if (sort === "rating") return (b.rating || 0) - (a.rating || 0) || (a.title || "").localeCompare(b.title || "");
+        if (sort === "release") return String(a.releaseDate || "9999-99-99").localeCompare(String(b.releaseDate || "9999-99-99"));
+        if (sort === "title") return (a.title || "").localeCompare(b.title || "");
+        return String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""));
+      });
+      return list;
+    }
+
+    function renderAll() {
+      renderUpcoming();
+      renderFilterPills();
+      const list = getFilteredItems();
+      const finished = state.items.filter(i => i.status === "Finished").length;
+      const rated = state.items.filter(i => i.rating > 0).length;
+      $("statsBar").innerHTML = `
+        <span>Showing <strong>${list.length}</strong> of <strong>${state.items.length}</strong> items</span>
+        <span>·</span>
+        <span>${finished} finished</span>
+        <span>·</span>
+        <span>${rated} rated</span>
+      `;
+
+      const grid = $("mediaGrid");
+      if (!list.length) {
+        grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;">
+          ${state.items.length ? "No items match your current filter or search." : "No movies, shows, books, music, or games tracked yet. Click <strong>+ Add Media</strong> or <strong>Import</strong> a Goodreads / Letterboxd / JSON file."}
+        </div>`;
+        return;
+      }
+
+      grid.innerHTML = list.map(it => {
+        const subBits = [it.creator, it.year].filter(Boolean);
+        const starsHtml = [1, 2, 3, 4, 5].map(n =>
+          `<button type="button" class="star-pick ${n <= (it.rating || 0) ? "on" : ""}" data-rate-id="${esc(it.id)}" data-rate-val="${n}" title="Rate ${n}/5">★</button>`
+        ).join("");
+        const metaLines = [];
+        if (it.releaseDate) metaLines.push(`Release: ${daysUntilLabel(it.releaseDate)}`);
+        if (it.progress) metaLines.push(`Progress: ${it.progress}`);
+        if (it.finishedDate) metaLines.push(`Finished: ${it.finishedDate}`);
+        if (it.reviewer) metaLines.push(`By ${it.reviewer}`);
+
+        return `<article class="media-card ${it.favorite ? "fav" : ""}">
+          <div class="card-head">
+            <div>
+              <div class="card-title" data-edit="${esc(it.id)}">${it.favorite ? "★ " : ""}${esc(it.title)}</div>
+              ${subBits.length ? `<div class="card-sub">${esc(subBits.join(" · "))}</div>` : ""}
+            </div>
+            <div class="card-badges">
+              <span class="badge ${typeBadgeClass(it.mediaType)}">${esc(it.mediaType)}</span>
+              <span class="badge ${statusBadgeClass(it.status)}">${esc(it.status)}</span>
+            </div>
+          </div>
+
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+            <div class="star-row">${starsHtml}</div>
+            ${metaLines.length ? `<span style="font-size:11.5px; color:var(--text-muted);">${esc(metaLines.join(" · "))}</span>` : ""}
+          </div>
+
+          ${(it.tags || []).length ? `<div class="tag-row">${it.tags.map(t => `<span class="tag-chip">#${esc(t)}</span>`).join("")}</div>` : ""}
+          ${it.review ? `<div class="review-box">${esc(it.review)}</div>` : ""}
+
+          <div class="card-actions">
+            <button class="small" data-edit="${esc(it.id)}">Edit / Review</button>
+            ${it.status !== "Finished" ? `<button class="small" data-finish="${esc(it.id)}">Mark Finished</button>` : ""}
+            <span class="spacer"></span>
+            <button class="small danger ghost" data-del="${esc(it.id)}">Delete</button>
+          </div>
+        </article>`;
+      }).join("");
+
+      grid.querySelectorAll("[data-rate-id]").forEach(btn => {
+        btn.onclick = () => {
+          const it = state.items.find(x => x.id === btn.dataset.rateId);
+          if (!it) return;
+          const val = Number(btn.dataset.rateVal);
+          it.rating = it.rating === val ? 0 : val;
+          it.updatedAt = new Date().toISOString();
+          saveMedia(it.rating ? `Rated ${it.title}: ${it.rating}/5` : `Cleared rating for ${it.title}`);
+        };
+      });
+      grid.querySelectorAll("[data-edit]").forEach(el => {
+        el.onclick = () => openEditModal(el.dataset.edit);
+      });
+      grid.querySelectorAll("[data-finish]").forEach(btn => {
+        btn.onclick = () => {
+          const it = state.items.find(x => x.id === btn.dataset.finish);
+          if (!it) return;
+          it.status = "Finished";
+          if (!it.finishedDate) it.finishedDate = todayIso();
+          it.updatedAt = new Date().toISOString();
+          saveMedia(`Finished ${it.title}`);
+        };
+      });
+      grid.querySelectorAll("[data-del]").forEach(btn => {
+        btn.onclick = () => deleteItemById(btn.dataset.del);
+      });
+    }
+
+    function openEditModal(id) {
+      const it = id ? state.items.find(x => x.id === id) : null;
+      $("editModalTitle").textContent = it ? "Edit Media / Book" : "Add Media / Book";
+      $("fId").value = it ? it.id : "";
+      $("fTitle").value = it ? it.title : "";
+      $("fType").value = it ? it.mediaType : (activeType !== "All" ? activeType : "Movie");
+      $("fStatus").value = it ? it.status : (activeStatus !== "All" ? activeStatus : "Queue");
+      $("fCreator").value = it ? it.creator : "";
+      $("fYear").value = it ? it.year : "";
+      $("fReleaseDate").value = it ? it.releaseDate : "";
+      $("fRating").value = String(it ? (it.rating || 0) : 0);
+      $("fProgress").value = it ? it.progress : "";
+      $("fFinishedDate").value = it ? it.finishedDate : "";
+      $("fTags").value = it ? (it.tags || []).join(", ") : "";
+      $("fReview").value = it ? it.review : "";
+      $("fFavorite").checked = it ? Boolean(it.favorite) : false;
+      $("btnDeleteItem").style.display = it ? "inline-block" : "none";
+      $("editModal").classList.add("open");
+      setTimeout(() => $("fTitle").focus(), 40);
+    }
+
+    function closeEditModal() { $("editModal").classList.remove("open"); }
+
+    function deleteItemById(id) {
+      const it = state.items.find(x => x.id === id);
+      if (!it) return;
+      if (!confirm(`Delete "${it.title}"?`)) return;
+      state.items = state.items.filter(x => x.id !== id);
+      closeEditModal();
+      saveMedia(`Deleted ${it.title}`);
+    }
+
+    $("btnAddItem").onclick = () => openEditModal(null);
+    $("btnCancelEdit").onclick = closeEditModal;
+    $("btnDeleteItem").onclick = () => deleteItemById($("fId").value);
+    $("btnSaveItem").onclick = () => {
+      const title = $("fTitle").value.trim();
+      if (!title) { showToast("Enter a title"); return; }
+      const id = $("fId").value;
+      const existing = id ? state.items.find(x => x.id === id) : null;
+      const now = new Date().toISOString();
+      const status = $("fStatus").value;
+      const finDate = $("fFinishedDate").value || (status === "Finished" && (!existing || existing.status !== "Finished") ? todayIso() : "");
+      const payload = normalizeItem({
+        id: existing ? existing.id : makeId(),
+        title,
+        mediaType: $("fType").value,
+        status,
+        creator: $("fCreator").value,
+        year: $("fYear").value,
+        releaseDate: $("fReleaseDate").value,
+        rating: Number($("fRating").value || 0),
+        progress: $("fProgress").value,
+        finishedDate: finDate,
+        tags: $("fTags").value,
+        review: $("fReview").value,
+        favorite: $("fFavorite").checked,
+        reviewer: existing ? (existing.reviewer || currentUser) : currentUser,
+        createdAt: existing ? existing.createdAt : now,
+        updatedAt: now
+      });
+      if (existing) {
+        const idx = state.items.findIndex(x => x.id === existing.id);
+        state.items[idx] = payload;
+      } else {
+        state.items.unshift(payload);
+      }
+      closeEditModal();
+      saveMedia(existing ? `Updated ${payload.title}` : `Added ${payload.title}`);
+    };
+
+    /* ---------------- Export (JSON & CSV) ---------------- */
+    function downloadFile(filename, content, mime) {
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url; a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    function csvCell(val) {
+      const s = String(val ?? "");
+      return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    }
+
+    function itemsToCsv(list) {
+      const headers = ["Title", "Type", "Status", "Creator", "Year", "ReleaseDate", "Rating", "Progress", "FinishedDate", "Tags", "Favorite", "Reviewer", "Review"];
+      const rows = [headers.join(",")];
+      list.forEach(i => {
+        rows.push([
+          i.title, i.mediaType, i.status, i.creator, i.year, i.releaseDate,
+          i.rating || "", i.progress, i.finishedDate, (i.tags || []).join("; "),
+          i.favorite ? "yes" : "no", i.reviewer, i.review
+        ].map(csvCell).join(","));
+      });
+      return rows.join("\r\n");
+    }
+
+    $("btnExportMenu").onclick = e => { e.stopPropagation(); $("exportMenu").classList.toggle("open"); };
+    document.addEventListener("click", () => $("exportMenu").classList.remove("open"));
+    $("btnExportJson").onclick = () => {
+      downloadFile(`lifeos-media-${todayIso()}.json`, JSON.stringify(state, null, 2), "application/json");
+      showToast(`Exported ${state.items.length} items as JSON`);
+    };
+    $("btnExportCsv").onclick = () => {
+      downloadFile(`lifeos-media-${todayIso()}.csv`, itemsToCsv(state.items), "text/csv;charset=utf-8");
+      showToast(`Exported ${state.items.length} items as CSV`);
+    };
+
+    /* ---------------- Import (JSON, Life OS CSV, Goodreads CSV, Letterboxd CSV) ---------------- */
+    function parseCsvRows(text) {
+      const rows = [];
+      let row = [], cell = "", inQuotes = false;
+      for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        if (inQuotes) {
+          if (ch === '"' && text[i + 1] === '"') { cell += '"'; i++; }
+          else if (ch === '"') inQuotes = false;
+          else cell += ch;
+        } else {
+          if (ch === '"') inQuotes = true;
+          else if (ch === ",") { row.push(cell); cell = ""; }
+          else if (ch === "\n") { row.push(cell); rows.push(row); row = []; cell = ""; }
+          else if (ch !== "\r") cell += ch;
+        }
+      }
+      if (cell.length || row.length) { row.push(cell); rows.push(row); }
+      return rows.filter(r => r.some(c => String(c || "").trim() !== ""));
+    }
+
+    function mapImportedStatus(raw, isGoodreads) {
+      const s = String(raw || "").trim().toLowerCase();
+      if (!s) return "Queue";
+      if (s === "read" || s === "finished" || s === "watched" || s === "completed") return "Finished";
+      if (s === "currently-reading" || s === "in progress" || s === "watching" || s === "playing") return "In Progress";
+      if (s === "upcoming") return "Upcoming";
+      if (s === "dropped" || s === "dnf") return "Dropped";
+      if (s === "to-read" || s === "watchlist" || s === "queue") return "Queue";
+      return isGoodreads ? "Queue" : "Queue";
+    }
+
+    function parseCsvMedia(text) {
+      const rows = parseCsvRows(text);
+      if (rows.length < 2) return [];
+      const headers = rows[0].map(h => String(h || "").trim().toLowerCase());
+      const idx = (...names) => {
+        for (const n of names) { const i = headers.indexOf(n); if (i !== -1) return i; }
+        return -1;
+      };
+      const isGoodreads = headers.includes("exclusive shelf") || headers.includes("book id");
+      const isLetterboxd = headers.includes("letterboxd uri");
+
+      const iTitle = idx("title", "name");
+      const iType = idx("type", "mediatype", "media type");
+      const iStatus = idx("status", "exclusive shelf");
+      const iCreator = idx("creator", "author", "director", "artist");
+      const iYear = idx("year", "year published", "original publication year");
+      const iRel = idx("releasedate", "release date");
+      const iRating = idx("rating", "my rating");
+      const iProgress = idx("progress");
+      const iFin = idx("finisheddate", "date read", "watched date");
+      const iTags = idx("tags", "bookshelves");
+      const iFav = idx("favorite");
+      const iReview = idx("review", "my review", "notes");
+
+      const get = (r, i) => (i >= 0 && i < r.length) ? String(r[i] || "").trim() : "";
+      const out = [];
+      for (let rIdx = 1; rIdx < rows.length; rIdx++) {
+        const r = rows[rIdx];
+        const title = get(r, iTitle);
+        if (!title) continue;
+        const rawType = get(r, iType);
+        const mediaType = MEDIA_TYPES.includes(rawType) ? rawType : (isGoodreads ? "Book" : (isLetterboxd ? "Movie" : "Movie"));
+        const rawRating = parseFloat(get(r, iRating)) || 0;
+        const rawStatus = get(r, iStatus);
+        const status = rawStatus ? mapImportedStatus(rawStatus, isGoodreads) : (rawRating > 0 || get(r, iFin) ? "Finished" : "Queue");
+        out.push(normalizeItem({
+          title,
+          mediaType,
+          status,
+          creator: get(r, iCreator),
+          year: get(r, iYear),
+          releaseDate: get(r, iRel),
+          rating: Math.round(rawRating),
+          progress: get(r, iProgress),
+          finishedDate: get(r, iFin).replace(/\//g, "-").slice(0, 10),
+          tags: get(r, iTags),
+          favorite: /^(yes|true|1)$/i.test(get(r, iFav)),
+          reviewer: currentUser,
+          review: get(r, iReview)
+        }));
+      }
+      return out;
+    }
+
+    function parseImportText(rawText) {
+      const trimmed = String(rawText || "").trim();
+      if (!trimmed) return [];
+      if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+        const parsed = JSON.parse(trimmed);
+        const arr = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.items) ? parsed.items : []);
+        return arr.filter(x => x && typeof x === "object").map(normalizeItem);
+      }
+      return parseCsvMedia(trimmed);
+    }
+
+    function findExistingMatch(inc) {
+      const t = inc.title.toLowerCase();
+      return state.items.find(x => x.title.toLowerCase() === t && x.mediaType === inc.mediaType);
+    }
+
+    function renderImportPreview() {
+      const wrap = $("importPreviewWrap");
+      const btn = $("btnConfirmImport");
+      if (!parsedImportList.length) { wrap.style.display = "none"; btn.disabled = true; return; }
+      const mode = $("importMode").value;
+      let matchCount = 0;
+      $("importPreviewBody").innerHTML = parsedImportList.slice(0, 100).map(it => {
+        const m = mode === "merge" ? findExistingMatch(it) : null;
+        if (m) matchCount++;
+        const action = mode === "replace" ? "Replace" : (m ? "Merge" : "New");
+        return `<tr>
+          <td><strong>${esc(it.title)}</strong></td>
+          <td>${esc(it.mediaType)}</td>
+          <td>${esc(it.status)}</td>
+          <td>${it.rating ? `${it.rating}/5` : "—"}</td>
+          <td>${esc(it.creator)}</td>
+          <td><span class="badge ${m ? "yellow" : "green"}">${action}</span></td>
+        </tr>`;
+      }).join("");
+      $("importSummary").textContent = `Parsed ${parsedImportList.length} item${parsedImportList.length === 1 ? "" : "s"}${mode === "merge" ? ` (${parsedImportList.length - matchCount} new, ${matchCount} matching existing)` : ""}.`;
+      wrap.style.display = "block";
+      btn.disabled = false;
+    }
+
+    function runImportParse(text) {
+      try {
+        parsedImportList = parseImportText(text);
+        if (!parsedImportList.length) showToast("No items found in that file");
+        renderImportPreview();
+      } catch (err) {
+        parsedImportList = [];
+        renderImportPreview();
+        showToast("Could not parse import: " + err.message);
+      }
+    }
+
+    $("btnImport").onclick = () => {
+      parsedImportList = [];
+      $("importFile").value = "";
+      $("importRaw").value = "";
+      $("importPreviewWrap").style.display = "none";
+      $("btnConfirmImport").disabled = true;
+      $("importModal").classList.add("open");
+    };
+    $("btnCancelImport").onclick = () => $("importModal").classList.remove("open");
+    $("importMode").onchange = renderImportPreview;
+    $("btnParseImport").onclick = () => runImportParse($("importRaw").value);
+    $("importFile").onchange = async e => {
+      const f = e.target.files && e.target.files[0];
+      if (!f) return;
+      const text = await f.text();
+      $("importRaw").value = text;
+      runImportParse(text);
+    };
+    $("btnConfirmImport").onclick = () => {
+      if (!parsedImportList.length) return;
+      const mode = $("importMode").value;
+      if (mode === "replace") {
+        if (!confirm(`Replace all ${state.items.length} existing items with ${parsedImportList.length} imported items?`)) return;
+        state.items = parsedImportList.map(i => ({ ...i, id: makeId() }));
+      } else if (mode === "append") {
+        parsedImportList.forEach(i => state.items.unshift({ ...i, id: makeId() }));
+      } else {
+        parsedImportList.forEach(inc => {
+          const ex = findExistingMatch(inc);
+          if (!ex) {
+            state.items.unshift({ ...inc, id: makeId() });
+          } else {
+            ["creator", "year", "releaseDate", "progress", "finishedDate"].forEach(k => { if (!ex[k] && inc[k]) ex[k] = inc[k]; });
+            if (!ex.rating && inc.rating) ex.rating = inc.rating;
+            if (inc.review && !String(ex.review || "").includes(inc.review)) {
+              ex.review = ex.review ? `${ex.review}\n\n${inc.review}` : inc.review;
+            }
+            ex.tags = [...new Set([...(ex.tags || []), ...(inc.tags || [])])];
+            ex.favorite = ex.favorite || inc.favorite;
+            ex.updatedAt = new Date().toISOString();
+          }
+        });
+      }
+      $("importModal").classList.remove("open");
+      saveMedia(`Imported ${parsedImportList.length} item${parsedImportList.length === 1 ? "" : "s"}`);
+    };
+
+    /* ---------------- Load & Init ---------------- */
+    $("searchInput").oninput = renderAll;
+    $("sortSelect").onchange = renderAll;
+    ["editModal", "importModal"].forEach(mid => {
+      $(mid).addEventListener("click", e => { if (e.target === $(mid)) $(mid).classList.remove("open"); });
+    });
+
+    async function loadMe() {
+      try {
+        const res = await fetch("/api/auth/me", { cache: "no-store" });
+        if (res.ok) {
+          const me = await res.json();
+          if (me && (me.displayName || me.user)) currentUser = me.displayName || me.user;
+        }
+      } catch {}
+    }
+
+    async function loadMedia() {
+      setSyncPill(false, "Loading...");
+      try {
+        const res = await fetch("/api/shared/media", { cache: "no-store" });
+        if (!res.ok) throw new Error("Failed");
+        const data = await res.json();
+        state = {
+          version: data.version || 1,
+          updatedAt: data.updatedAt || null,
+          items: Array.isArray(data.items) ? data.items.map(normalizeItem) : []
+        };
+        setSyncPill(true, "Synced");
+        if (state.updatedAt) {
+          $("updatedAtText").textContent = `Updated ${new Date(state.updatedAt).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}`;
+        }
+        renderAll();
+      } catch {
+        setSyncPill(false, "Offline");
+        renderAll();
+      }
+    }
+
+    $("btnReload").onclick = () => { loadMedia(); showToast("Reloaded from disk"); };
+
+    applyThemeFromStorage();
+    loadMe();
+    loadMedia();
+  </script>
+  <script src="lifeos-session.js"></script>
+</body>
+</html>

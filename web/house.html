@@ -1,0 +1,831 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Family Life OS — House</title>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#0d1117" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Life OS" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <link rel="icon" type="image/png" href="reminder.png" />
+  <style>
+    :root {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface-2: #1f2630;
+      --border: #2d3540;
+      --border-hover: #445060;
+      --text: #e6edf3;
+      --text-muted: #8b949e;
+      --accent: #58a6ff;
+      --accent-soft: rgba(88, 166, 255, 0.14);
+      --green: #3fb950;
+      --green-soft: rgba(63, 185, 80, 0.14);
+      --yellow: #d29922;
+      --yellow-soft: rgba(210, 153, 34, 0.15);
+      --red: #f85149;
+      --red-soft: rgba(248, 81, 73, 0.14);
+      --purple: #a371f7;
+      --purple-soft: rgba(163, 113, 247, 0.15);
+      --gray-soft: rgba(139, 148, 158, 0.16);
+      --radius: 10px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body.light {
+      --bg: #f6f8fa;
+      --surface: #ffffff;
+      --surface-2: #f0f3f6;
+      --border: #d0d7de;
+      --border-hover: #afb8c1;
+      --text: #1f2328;
+      --text-muted: #57606a;
+      --accent: #0969da;
+      --accent-soft: rgba(9, 105, 218, 0.1);
+      --green: #1a7f37;
+      --green-soft: rgba(26, 127, 55, 0.1);
+      --yellow: #9a6700;
+      --yellow-soft: rgba(154, 103, 0, 0.12);
+      --red: #cf222e;
+      --red-soft: rgba(207, 34, 46, 0.1);
+      --purple: #8250df;
+      --purple-soft: rgba(130, 80, 223, 0.12);
+      --gray-soft: rgba(87, 96, 106, 0.12);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg); color: var(--text); font-family: var(--sans);
+      font-size: 14px; line-height: 1.45; min-height: 100vh; padding: 20px;
+    }
+    .container { max-width: 1360px; margin: 0 auto; }
+
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--border); margin-bottom: 16px;
+    }
+    .title-group h1 { font-size: 20px; font-weight: 650; letter-spacing: -0.02em; }
+    .subtitle-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 3px; font-size: 12px; color: var(--text-muted); }
+    .sync-pill {
+      display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px;
+      border-radius: 99px; font-size: 11px; font-weight: 600; font-family: var(--mono);
+    }
+    .sync-pill.synced { background: var(--green-soft); color: var(--green); }
+    .sync-pill.local { background: var(--yellow-soft); color: var(--yellow); }
+
+    .header-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .reminder-thumb {
+      width: 52px; height: 52px; border-radius: 10px; object-fit: cover; object-position: center 35%;
+      border: 2px solid var(--accent); flex-shrink: 0;
+    }
+
+    button, select, input, textarea {
+      font-family: inherit; font-size: 13px; color: var(--text);
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 6px; padding: 6px 10px; outline: none;
+    }
+    button { cursor: pointer; font-weight: 500; }
+    button:hover, select:hover, input:focus, textarea:focus { border-color: var(--border-hover); }
+    button.primary { background: var(--accent); color: #fff; border-color: transparent; }
+    button.primary:hover { filter: brightness(1.08); }
+    button.small { padding: 4px 9px; font-size: 12px; }
+    button.danger { color: var(--red); }
+
+    .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+    .tab-btn {
+      background: transparent; border: 1px solid transparent; color: var(--text-muted);
+      padding: 7px 14px; border-radius: 7px; font-weight: 600; text-decoration: none;
+      display: inline-flex; align-items: center; gap: 5px; font-size: 13px;
+    }
+    .tab-btn:hover { color: var(--text); border-color: var(--border); }
+    .tab-btn.active { background: var(--surface); border-color: var(--border); color: var(--text); }
+
+    .sub-tabs {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+      padding: 6px 10px; margin-bottom: 16px;
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+    }
+    .sub-tabs-label {
+      font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
+      color: var(--text-muted); margin-right: 4px;
+    }
+    .sub-tab {
+      text-decoration: none; color: var(--text-muted); font-size: 12.5px; font-weight: 600;
+      padding: 5px 11px; border-radius: 7px; border: 1px solid transparent;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .sub-tab:hover { color: var(--text); background: var(--surface-2); border-color: var(--border); }
+    .sub-tab.active { color: var(--accent); background: var(--accent-soft); border-color: var(--accent); }
+
+    .subpage-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 12px; margin-bottom: 16px;
+    }
+    .subpage-card {
+      background: var(--surface); border: 1px solid var(--border); border-top: 3px solid var(--accent);
+      border-radius: var(--radius); padding: 14px 16px;
+      display: flex; flex-direction: column; gap: 8px;
+      text-decoration: none; color: inherit; transition: border-color 0.15s;
+    }
+    .subpage-card:hover { border-color: var(--accent); }
+    .subpage-card.green-top { border-top-color: var(--green); }
+    .subpage-card.purple-top { border-top-color: var(--purple); }
+    .subpage-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .subpage-title { font-size: 15px; font-weight: 650; }
+    .subpage-desc { font-size: 12.5px; color: var(--text-muted); }
+    .subpage-cta { font-size: 12px; font-weight: 600; color: var(--accent); margin-top: auto; }
+
+    .panel {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 16px; margin-bottom: 16px;
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .panel h2 {
+      font-size: 15px; font-weight: 650; display: flex; justify-content: space-between;
+      align-items: center; flex-wrap: wrap; gap: 8px;
+    }
+
+    .facts-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px;
+    }
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    .field.wide { grid-column: span 2; }
+    @media (max-width: 640px) { .field.wide { grid-column: span 1; } }
+    .field label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); font-weight: 600; }
+    .field input, .field select, .field textarea { width: 100%; }
+
+    .badge {
+      font-size: 11px; padding: 2px 8px; border-radius: 99px; font-weight: 600;
+      background: var(--gray-soft); color: var(--text-muted); white-space: nowrap;
+      display: inline-flex; align-items: center; gap: 4px;
+    }
+    .badge.green { background: var(--green-soft); color: var(--green); }
+    .badge.accent { background: var(--accent-soft); color: var(--accent); }
+    .badge.yellow { background: var(--yellow-soft); color: var(--yellow); }
+    .badge.red { background: var(--red-soft); color: var(--red); }
+    .badge.purple { background: var(--purple-soft); color: var(--purple); }
+    .badge.mono { font-family: var(--mono); }
+
+    .card-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px;
+    }
+    .info-card {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+      padding: 11px 13px; display: flex; flex-direction: column; gap: 6px;
+    }
+    .info-card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+    .info-card-title { font-weight: 650; font-size: 14px; }
+    .info-card-val { font-family: var(--mono); font-size: 13px; color: var(--accent); word-break: break-word; }
+    .info-card-meta { font-size: 12px; color: var(--text-muted); word-break: break-word; }
+    .info-card-actions {
+      display: flex; gap: 6px; padding-top: 6px; border-top: 1px solid var(--border); margin-top: auto;
+    }
+
+    .empty-state {
+      color: var(--text-muted); font-size: 13px; padding: 16px; text-align: center;
+      border: 1px dashed var(--border); border-radius: 8px;
+    }
+
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.65);
+      display: none; align-items: center; justify-content: center; padding: 16px; z-index: 100;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 18px; width: 100%; max-width: 480px; max-height: 92vh; overflow-y: auto;
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .modal h3 { font-size: 16px; font-weight: 650; }
+    .field-row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    @media (max-width: 560px) { .field-row { grid-template-columns: 1fr; } }
+    .modal-actions {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      padding-top: 8px; border-top: 1px solid var(--border);
+    }
+    .modal-actions-right { display: flex; gap: 8px; margin-left: auto; }
+
+    .toast {
+      position: fixed; bottom: 18px; right: 18px; background: var(--surface-2); border: 1px solid var(--accent);
+      color: var(--text); padding: 8px 14px; border-radius: 8px; font-size: 12px; font-weight: 600;
+      opacity: 0; pointer-events: none; transition: opacity 0.2s; z-index: 200;
+    }
+    .toast.show { opacity: 1; }
+  </style>
+  <script src="lifeos-local.js"></script>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="title-group">
+        <h1 id="pageTitle">House</h1>
+        <div class="subtitle-row">
+          <span class="sync-pill local" id="syncPill">○ Connecting...</span>
+          <span id="updatedAtText">Shared file: house.json</span>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="btnReload">Reload Disk</button>
+        <button id="btnTheme">Light / Dark</button>
+        <a href="reminder.png" target="_blank"><img src="reminder.png" alt="Reminder" class="reminder-thumb" /></a>
+      </div>
+    </header>
+
+    <nav class="tabs" data-lifeos-nav="shared"></nav>
+
+    <nav class="sub-tabs" aria-label="House sub-pages">
+      <span class="sub-tabs-label">House</span>
+      <a href="house.html" class="sub-tab active">House Facts</a>
+      <a href="maintenance.html" class="sub-tab">Home Maintenance</a>
+      <a href="housing.html" class="sub-tab">Housing Financial Model</a>
+    </nav>
+
+    <!-- Sub-pages Quick Overview -->
+    <section class="subpage-grid">
+      <a href="maintenance.html" class="subpage-card green-top">
+        <div class="subpage-head">
+          <span class="subpage-title">Home Maintenance</span>
+          <span class="badge accent" id="maintBadge">Loading...</span>
+        </div>
+        <div class="subpage-desc" id="maintSummary">Recurring upkeep, seasonal checks, and filter/service reminders.</div>
+        <span class="subpage-cta">Open Home Maintenance →</span>
+      </a>
+      <a href="housing.html" class="subpage-card purple-top" id="housingSubCard">
+        <div class="subpage-head">
+          <span class="subpage-title">Housing Financial Model</span>
+          <span class="badge purple">Private Modeler</span>
+        </div>
+        <div class="subpage-desc">Current Home → Next Home · Live DTI, equity, and monthly cash-flow scenario calculator.</div>
+        <span class="subpage-cta">Open Housing Financial Model →</span>
+      </a>
+    </section>
+
+    <!-- Basic Home Facts -->
+    <section class="panel">
+      <h2>
+        <span>Basic House Facts</span>
+        <button type="button" class="primary small" id="btnSaveBasics">Save Facts</button>
+      </h2>
+      <div class="facts-grid">
+        <div class="field">
+          <label for="fName">Property Name</label>
+          <input type="text" id="fName" placeholder="e.g., Primary Residence" />
+        </div>
+        <div class="field wide">
+          <label for="fAddress">Address</label>
+          <input type="text" id="fAddress" placeholder="Street, City, State, ZIP" />
+        </div>
+        <div class="field">
+          <label for="fType">Property Type</label>
+          <select id="fType">
+            <option value="">— Select —</option>
+            <option value="Single-Family">Single-Family</option>
+            <option value="Townhouse">Townhouse</option>
+            <option value="Condo">Condo</option>
+            <option value="Apartment">Apartment</option>
+            <option value="Duplex / Multi-Family">Duplex / Multi-Family</option>
+            <option value="Other">Other</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="fOwnership">Ownership</label>
+          <select id="fOwnership">
+            <option value="">— Select —</option>
+            <option value="Own">Own</option>
+            <option value="Rent">Rent</option>
+            <option value="Other">Other</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="fYearBuilt">Year Built</label>
+          <input type="text" id="fYearBuilt" placeholder="e.g., 1998" />
+        </div>
+        <div class="field">
+          <label for="fSqFt">Living Area (Sq Ft)</label>
+          <input type="text" id="fSqFt" placeholder="e.g., 1,850" />
+        </div>
+        <div class="field">
+          <label for="fLotSize">Lot Size</label>
+          <input type="text" id="fLotSize" placeholder="e.g., 5,200 sq ft" />
+        </div>
+        <div class="field">
+          <label for="fBeds">Bedrooms</label>
+          <input type="text" id="fBeds" placeholder="e.g., 3" />
+        </div>
+        <div class="field">
+          <label for="fBaths">Bathrooms</label>
+          <input type="text" id="fBaths" placeholder="e.g., 2.5" />
+        </div>
+        <div class="field">
+          <label for="fStories">Stories</label>
+          <input type="text" id="fStories" placeholder="e.g., 2" />
+        </div>
+        <div class="field">
+          <label for="fGarage">Garage / Parking</label>
+          <input type="text" id="fGarage" placeholder="e.g., 2-car attached" />
+        </div>
+        <div class="field">
+          <label for="fMoveIn">Move-in / Purchase Date</label>
+          <input type="date" id="fMoveIn" />
+        </div>
+        <div class="field">
+          <label for="fHoa">HOA / Property Mgmt</label>
+          <input type="text" id="fHoa" placeholder="Optional" />
+        </div>
+        <div class="field">
+          <label for="fParcel">Parcel / APN</label>
+          <input type="text" id="fParcel" placeholder="Optional" />
+        </div>
+        <div class="field">
+          <label for="fTrash">Trash Day</label>
+          <input type="text" id="fTrash" placeholder="e.g., Tuesday morning" />
+        </div>
+        <div class="field">
+          <label for="fRecycling">Recycling / Green Waste</label>
+          <input type="text" id="fRecycling" placeholder="e.g., Every other Tuesday" />
+        </div>
+      </div>
+    </section>
+
+    <!-- Key Systems & Specs -->
+    <section class="panel">
+      <h2>
+        <span>Key Systems &amp; Specs <span class="badge" id="systemsCount">0</span></span>
+        <button type="button" class="primary small" id="btnAddSystem">+ Add Spec</button>
+      </h2>
+      <div id="systemsWrap"></div>
+    </section>
+
+    <!-- Utilities, Insurance & Contacts -->
+    <section class="panel">
+      <h2>
+        <span>Utilities, Insurance &amp; Contacts <span class="badge" id="contactsCount">0</span></span>
+        <button type="button" class="primary small" id="btnAddContact">+ Add Contact</button>
+      </h2>
+      <div id="contactsWrap"></div>
+    </section>
+
+    <!-- Notes -->
+    <section class="panel">
+      <h2>
+        <span>General House Notes</span>
+        <button type="button" class="small" id="btnSaveNotes">Save Notes</button>
+      </h2>
+      <textarea id="fNotes" rows="4" placeholder="Shutoff locations, paint colors, mailbox/gate notes, seasonal tips..."></textarea>
+    </section>
+  </div>
+
+  <!-- Add/Edit System Modal -->
+  <div class="modal-backdrop" id="sysModal">
+    <div class="modal">
+      <h3 id="sysModalTitle">Add House Spec</h3>
+      <div class="field">
+        <label for="mSysCat">Category</label>
+        <select id="mSysCat">
+          <option value="Shutoffs & Safety">Shutoffs &amp; Safety</option>
+          <option value="HVAC & Filters">HVAC &amp; Filters</option>
+          <option value="Plumbing & Water">Plumbing &amp; Water</option>
+          <option value="Electrical">Electrical</option>
+          <option value="Roof & Exterior">Roof &amp; Exterior</option>
+          <option value="Appliances">Appliances</option>
+          <option value="Internet & Smart Home">Internet &amp; Smart Home</option>
+          <option value="Other">Other</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="mSysLabel">Item / Spec Name</label>
+        <input type="text" id="mSysLabel" placeholder="e.g., Furnace Filter Size, Main Water Shutoff" />
+      </div>
+      <div class="field">
+        <label for="mSysVal">Value / Location / Model</label>
+        <input type="text" id="mSysVal" placeholder="e.g., 16x25x1 MERV 11 or Garage south wall" />
+      </div>
+      <div class="field">
+        <label for="mSysNotes">Notes</label>
+        <textarea id="mSysNotes" rows="2" placeholder="Optional details, install year, warranty..."></textarea>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="danger" id="btnDeleteSys" style="display:none;">Delete</button>
+        <div class="modal-actions-right">
+          <button type="button" id="btnCancelSys">Cancel</button>
+          <button type="button" class="primary" id="btnSaveSys">Save</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add/Edit Contact Modal -->
+  <div class="modal-backdrop" id="contactModal">
+    <div class="modal">
+      <h3 id="contactModalTitle">Add Utility / Contact</h3>
+      <div class="field-row">
+        <div class="field">
+          <label for="mConCat">Category</label>
+          <select id="mConCat">
+            <option value="Utility">Utility</option>
+            <option value="Insurance">Insurance</option>
+            <option value="HOA / Mgmt">HOA / Mgmt</option>
+            <option value="Contractor / Vendor">Contractor / Vendor</option>
+            <option value="Emergency">Emergency</option>
+            <option value="Other">Other</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="mConName">Provider / Name</label>
+          <input type="text" id="mConName" placeholder="e.g., Electric Co, Home Insurance" />
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="mConPhone">Phone</label>
+          <input type="text" id="mConPhone" placeholder="Optional" />
+        </div>
+        <div class="field">
+          <label for="mConAccount">Account / Policy #</label>
+          <input type="text" id="mConAccount" placeholder="Optional" />
+        </div>
+      </div>
+      <div class="field">
+        <label for="mConWeb">Website</label>
+        <input type="text" id="mConWeb" placeholder="https://..." />
+      </div>
+      <div class="field">
+        <label for="mConNotes">Notes</label>
+        <textarea id="mConNotes" rows="2" placeholder="Optional billing day, coverage notes..."></textarea>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="danger" id="btnDeleteCon" style="display:none;">Delete</button>
+        <div class="modal-actions-right">
+          <button type="button" id="btnCancelCon">Cancel</button>
+          <button type="button" class="primary" id="btnSaveCon">Save</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const $ = id => document.getElementById(id);
+    const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    }[c]));
+
+    const BASIC_FIELDS = [
+      ["name", "fName"],
+      ["address", "fAddress"],
+      ["propertyType", "fType"],
+      ["ownership", "fOwnership"],
+      ["yearBuilt", "fYearBuilt"],
+      ["sqFt", "fSqFt"],
+      ["lotSize", "fLotSize"],
+      ["bedrooms", "fBeds"],
+      ["bathrooms", "fBaths"],
+      ["stories", "fStories"],
+      ["garage", "fGarage"],
+      ["moveInDate", "fMoveIn"],
+      ["hoaName", "fHoa"],
+      ["parcelNumber", "fParcel"],
+      ["trashDay", "fTrash"],
+      ["recyclingDay", "fRecycling"]
+    ];
+
+    let state = {
+      version: 1,
+      updatedAt: null,
+      basics: {},
+      systems: [],
+      contacts: [],
+      notes: ""
+    };
+    let editingSysId = null;
+    let editingConId = null;
+    let autoSaveTimer = null;
+
+    function showToast(msg) {
+      const t = $("toast");
+      t.textContent = msg;
+      t.classList.add("show");
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => t.classList.remove("show"), 2200);
+    }
+
+    function setSyncPill(ok, label) {
+      const p = $("syncPill");
+      p.className = "sync-pill " + (ok ? "synced" : "local");
+      p.textContent = (ok ? "● " : "○ ") + label;
+    }
+
+    function applyThemeFromStorage() {
+      if (localStorage.getItem("lifeos_theme") === "light") document.body.classList.add("light");
+    }
+
+    $("btnTheme").onclick = () => {
+      document.body.classList.toggle("light");
+      try { localStorage.setItem("lifeos_theme", document.body.classList.contains("light") ? "light" : "dark"); } catch {}
+    };
+
+    function renderBasics() {
+      const b = state.basics || {};
+      BASIC_FIELDS.forEach(([key, id]) => {
+        const el = $(id);
+        if (el) el.value = b[key] || "";
+      });
+      $("fNotes").value = state.notes || "";
+      const titleName = String(b.name || "").trim();
+      $("pageTitle").textContent = titleName ? `House — ${titleName}` : "House";
+      $("updatedAtText").textContent = state.updatedAt
+        ? `Last saved: ${new Date(state.updatedAt).toLocaleString()}`
+        : "Shared file: house.json";
+    }
+
+    function readBasicsFromForm() {
+      const basics = Object.assign({}, state.basics || {});
+      BASIC_FIELDS.forEach(([key, id]) => {
+        const el = $(id);
+        if (el) basics[key] = el.value.trim();
+      });
+      state.basics = basics;
+      state.notes = $("fNotes").value;
+    }
+
+    function renderSystems() {
+      const list = Array.isArray(state.systems) ? state.systems : [];
+      $("systemsCount").textContent = String(list.length);
+      const wrap = $("systemsWrap");
+      if (!list.length) {
+        wrap.innerHTML = `<div class="empty-state">No house specs added yet. Add filter sizes, shutoff locations, roof/water-heater age, or appliance models for quick lookup.</div>`;
+        return;
+      }
+      wrap.innerHTML = `<div class="card-grid">${list.map(s => `
+        <div class="info-card">
+          <div class="info-card-head">
+            <span class="info-card-title">${esc(s.label || "Untitled Spec")}</span>
+            <span class="badge accent">${esc(s.category || "Other")}</span>
+          </div>
+          ${s.value ? `<div class="info-card-val">${esc(s.value)}</div>` : ""}
+          ${s.notes ? `<div class="info-card-meta">${esc(s.notes)}</div>` : ""}
+          <div class="info-card-actions">
+            <button type="button" class="small" data-edit-sys="${esc(s.id)}">Edit</button>
+          </div>
+        </div>
+      `).join("")}</div>`;
+      wrap.querySelectorAll("[data-edit-sys]").forEach(btn => {
+        btn.onclick = () => openSysModal(btn.getAttribute("data-edit-sys"));
+      });
+    }
+
+    function renderContacts() {
+      const list = Array.isArray(state.contacts) ? state.contacts : [];
+      $("contactsCount").textContent = String(list.length);
+      const wrap = $("contactsWrap");
+      if (!list.length) {
+        wrap.innerHTML = `<div class="empty-state">No utilities or house contacts added yet. Track electric/water/gas providers, home insurance, HOA, or go-to contractors.</div>`;
+        return;
+      }
+      wrap.innerHTML = `<div class="card-grid">${list.map(c => {
+        const safeUrl = c.website && /^https?:\/\//i.test(c.website) ? c.website : (c.website ? "https://" + c.website : "");
+        return `
+        <div class="info-card">
+          <div class="info-card-head">
+            <span class="info-card-title">${esc(c.name || "Untitled Contact")}</span>
+            <span class="badge purple">${esc(c.category || "Other")}</span>
+          </div>
+          ${c.phone ? `<div class="info-card-val">${esc(c.phone)}</div>` : ""}
+          ${c.account ? `<div class="info-card-meta">Account / Policy: <code>${esc(c.account)}</code></div>` : ""}
+          ${safeUrl ? `<div class="info-card-meta"><a href="${esc(safeUrl)}" target="_blank" rel="noopener noreferrer" style="color:var(--accent);">${esc(c.website)}</a></div>` : ""}
+          ${c.notes ? `<div class="info-card-meta">${esc(c.notes)}</div>` : ""}
+          <div class="info-card-actions">
+            <button type="button" class="small" data-edit-con="${esc(c.id)}">Edit</button>
+          </div>
+        </div>
+      `;
+      }).join("")}</div>`;
+      wrap.querySelectorAll("[data-edit-con]").forEach(btn => {
+        btn.onclick = () => openContactModal(btn.getAttribute("data-edit-con"));
+      });
+    }
+
+    function renderAll() {
+      renderBasics();
+      renderSystems();
+      renderContacts();
+    }
+
+    async function saveHouse(toastMsg) {
+      readBasicsFromForm();
+      setSyncPill(false, "Saving...");
+      try {
+        const res = await fetch("/api/shared/house", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(state)
+        });
+        if (!res.ok) throw new Error("Save failed");
+        const out = await res.json();
+        if (out && out.updatedAt) state.updatedAt = out.updatedAt;
+        setSyncPill(true, "Synced");
+        renderBasics();
+        if (toastMsg) showToast(toastMsg);
+      } catch {
+        setSyncPill(false, "Save failed");
+        showToast("Could not save house data");
+      }
+    }
+
+    function scheduleAutoSave() {
+      clearTimeout(autoSaveTimer);
+      autoSaveTimer = setTimeout(() => saveHouse("House facts saved"), 700);
+    }
+
+    BASIC_FIELDS.forEach(([, id]) => {
+      const el = $(id);
+      if (!el) return;
+      el.addEventListener("change", scheduleAutoSave);
+    });
+    $("fNotes").addEventListener("change", scheduleAutoSave);
+    $("btnSaveBasics").onclick = () => { clearTimeout(autoSaveTimer); saveHouse("Basic house facts saved"); };
+    $("btnSaveNotes").onclick = () => { clearTimeout(autoSaveTimer); saveHouse("House notes saved"); };
+
+    function openSysModal(id) {
+      editingSysId = id || null;
+      const item = id ? (state.systems || []).find(s => s.id === id) : null;
+      $("sysModalTitle").textContent = item ? "Edit House Spec" : "Add House Spec";
+      $("mSysCat").value = item?.category || "HVAC & Filters";
+      $("mSysLabel").value = item?.label || "";
+      $("mSysVal").value = item?.value || "";
+      $("mSysNotes").value = item?.notes || "";
+      $("btnDeleteSys").style.display = item ? "inline-flex" : "none";
+      $("sysModal").classList.add("open");
+      $("mSysLabel").focus();
+    }
+
+    function closeSysModal() {
+      $("sysModal").classList.remove("open");
+      editingSysId = null;
+    }
+
+    $("btnAddSystem").onclick = () => openSysModal(null);
+    $("btnCancelSys").onclick = closeSysModal;
+    $("sysModal").onclick = (e) => { if (e.target === $("sysModal")) closeSysModal(); };
+    $("btnSaveSys").onclick = async () => {
+      const label = $("mSysLabel").value.trim();
+      if (!label) { showToast("Enter a spec name"); return; }
+      state.systems = Array.isArray(state.systems) ? state.systems : [];
+      const rec = {
+        id: editingSysId || ("sys-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)),
+        category: $("mSysCat").value,
+        label,
+        value: $("mSysVal").value.trim(),
+        notes: $("mSysNotes").value.trim()
+      };
+      if (editingSysId) {
+        const idx = state.systems.findIndex(s => s.id === editingSysId);
+        if (idx >= 0) state.systems[idx] = rec;
+        else state.systems.push(rec);
+      } else {
+        state.systems.push(rec);
+      }
+      closeSysModal();
+      renderSystems();
+      await saveHouse("House spec saved");
+    };
+    $("btnDeleteSys").onclick = async () => {
+      if (!editingSysId) return;
+      state.systems = (state.systems || []).filter(s => s.id !== editingSysId);
+      closeSysModal();
+      renderSystems();
+      await saveHouse("House spec removed");
+    };
+
+    function openContactModal(id) {
+      editingConId = id || null;
+      const item = id ? (state.contacts || []).find(c => c.id === id) : null;
+      $("contactModalTitle").textContent = item ? "Edit Utility / Contact" : "Add Utility / Contact";
+      $("mConCat").value = item?.category || "Utility";
+      $("mConName").value = item?.name || "";
+      $("mConPhone").value = item?.phone || "";
+      $("mConAccount").value = item?.account || "";
+      $("mConWeb").value = item?.website || "";
+      $("mConNotes").value = item?.notes || "";
+      $("btnDeleteCon").style.display = item ? "inline-flex" : "none";
+      $("contactModal").classList.add("open");
+      $("mConName").focus();
+    }
+
+    function closeContactModal() {
+      $("contactModal").classList.remove("open");
+      editingConId = null;
+    }
+
+    $("btnAddContact").onclick = () => openContactModal(null);
+    $("btnCancelCon").onclick = closeContactModal;
+    $("contactModal").onclick = (e) => { if (e.target === $("contactModal")) closeContactModal(); };
+    $("btnSaveCon").onclick = async () => {
+      const name = $("mConName").value.trim();
+      if (!name) { showToast("Enter a provider or contact name"); return; }
+      state.contacts = Array.isArray(state.contacts) ? state.contacts : [];
+      const rec = {
+        id: editingConId || ("hc-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)),
+        category: $("mConCat").value,
+        name,
+        phone: $("mConPhone").value.trim(),
+        account: $("mConAccount").value.trim(),
+        website: $("mConWeb").value.trim(),
+        notes: $("mConNotes").value.trim()
+      };
+      if (editingConId) {
+        const idx = state.contacts.findIndex(c => c.id === editingConId);
+        if (idx >= 0) state.contacts[idx] = rec;
+        else state.contacts.push(rec);
+      } else {
+        state.contacts.push(rec);
+      }
+      closeContactModal();
+      renderContacts();
+      await saveHouse("Contact saved");
+    };
+    $("btnDeleteCon").onclick = async () => {
+      if (!editingConId) return;
+      state.contacts = (state.contacts || []).filter(c => c.id !== editingConId);
+      closeContactModal();
+      renderContacts();
+      await saveHouse("Contact removed");
+    };
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        closeSysModal();
+        closeContactModal();
+      }
+    });
+
+    async function loadMaintenancePreview() {
+      try {
+        const res = await fetch("/api/shared/maintenance", { cache: "no-store" });
+        if (!res.ok) return;
+        const m = await res.json();
+        const tasks = (m.tasks || []).filter(t => t && !t.paused);
+        const today = new Date().toISOString().slice(0, 10);
+        const weekOut = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+        const overdue = tasks.filter(t => t.nextDue && t.nextDue < today);
+        const soon = tasks.filter(t => t.nextDue && t.nextDue >= today && t.nextDue <= weekOut);
+        const badge = $("maintBadge");
+        if (overdue.length) {
+          badge.className = "badge red";
+          badge.textContent = `${overdue.length} past target`;
+        } else if (soon.length) {
+          badge.className = "badge yellow";
+          badge.textContent = `${soon.length} due this week`;
+        } else {
+          badge.className = "badge green";
+          badge.textContent = `${tasks.length} active`;
+        }
+        const sorted = tasks.slice().sort((a, b) => String(a.nextDue || "9999").localeCompare(String(b.nextDue || "9999")));
+        if (sorted.length) {
+          const next = sorted[0];
+          $("maintSummary").textContent = `Next up: ${next.title} (${next.nextDue || "unscheduled"}) · ${tasks.length} active task${tasks.length === 1 ? "" : "s"}`;
+        } else {
+          $("maintSummary").textContent = "No active maintenance tasks scheduled yet.";
+        }
+      } catch {
+        $("maintBadge").textContent = "Schedule";
+      }
+    }
+
+    async function loadHouse() {
+      setSyncPill(false, "Loading...");
+      try {
+        const res = await fetch("/api/shared/house", { cache: "no-store" });
+        if (!res.ok) throw new Error("Failed");
+        const data = await res.json();
+        state = {
+          version: data.version || 1,
+          updatedAt: data.updatedAt || null,
+          basics: (data.basics && typeof data.basics === "object") ? data.basics : {},
+          systems: Array.isArray(data.systems) ? data.systems : [],
+          contacts: Array.isArray(data.contacts) ? data.contacts : [],
+          notes: typeof data.notes === "string" ? data.notes : ""
+        };
+        setSyncPill(true, "Synced");
+        renderAll();
+      } catch {
+        setSyncPill(false, "Offline");
+        renderAll();
+      }
+    }
+
+    $("btnReload").onclick = () => { loadHouse(); loadMaintenancePreview(); showToast("Reloaded from disk"); };
+
+    applyThemeFromStorage();
+    loadHouse();
+    loadMaintenancePreview();
+  </script>
+  <script src="lifeos-session.js"></script>
+</body>
+</html>

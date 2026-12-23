@@ -1,0 +1,764 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Family Life OS — Diary</title>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#0d1117" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Life OS" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <link rel="icon" type="image/png" href="reminder.png" />
+  <script src="lifeos-local.js"></script>
+  <style>
+    :root {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface-2: #1f2630;
+      --border: #2d3540;
+      --border-hover: #445060;
+      --text: #e6edf3;
+      --text-muted: #8b949e;
+      --accent: #58a6ff;
+      --accent-soft: rgba(88, 166, 255, 0.14);
+      --green: #3fb950;
+      --green-soft: rgba(63, 185, 80, 0.14);
+      --yellow: #d29922;
+      --yellow-soft: rgba(210, 153, 34, 0.15);
+      --red: #f85149;
+      --red-soft: rgba(248, 81, 73, 0.14);
+      --purple: #a371f7;
+      --purple-soft: rgba(163, 113, 247, 0.15);
+      --gray-soft: rgba(139, 148, 158, 0.16);
+      --radius: 10px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body.light {
+      --bg: #f6f8fa;
+      --surface: #ffffff;
+      --surface-2: #f0f3f6;
+      --border: #d0d7de;
+      --border-hover: #afb8c1;
+      --text: #1f2328;
+      --text-muted: #57606a;
+      --accent: #0969da;
+      --accent-soft: rgba(9, 105, 218, 0.1);
+      --green: #1a7f37;
+      --green-soft: rgba(26, 127, 55, 0.1);
+      --yellow: #9a6700;
+      --yellow-soft: rgba(154, 103, 0, 0.12);
+      --red: #cf222e;
+      --red-soft: rgba(207, 34, 46, 0.1);
+      --purple: #8250df;
+      --purple-soft: rgba(130, 80, 223, 0.12);
+      --gray-soft: rgba(87, 96, 106, 0.12);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg); color: var(--text); font-family: var(--sans);
+      font-size: 14px; line-height: 1.5; min-height: 100vh; padding: 20px;
+    }
+    .container { max-width: 980px; margin: 0 auto; }
+
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--border); margin-bottom: 16px;
+    }
+    .title-group h1 { font-size: 20px; font-weight: 650; letter-spacing: -0.02em; }
+    .subtitle-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 3px; font-size: 12px; color: var(--text-muted); }
+    .sync-pill {
+      display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px;
+      border-radius: 99px; font-size: 11px; font-weight: 600; font-family: var(--mono);
+    }
+    .sync-pill.synced { background: var(--green-soft); color: var(--green); }
+    .sync-pill.local { background: var(--yellow-soft); color: var(--yellow); }
+
+    .header-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .reminder-thumb {
+      width: 52px; height: 52px; border-radius: 10px; object-fit: cover; object-position: center 35%;
+      border: 2px solid var(--accent); flex-shrink: 0;
+    }
+
+    button, select, input, textarea {
+      font-family: inherit; font-size: 14px; color: var(--text);
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 7px; padding: 7px 11px; outline: none;
+    }
+    button { cursor: pointer; font-weight: 500; font-size: 13px; }
+    button:hover, select:hover, input:focus, textarea:focus { border-color: var(--border-hover); }
+    button.primary { background: var(--accent); color: #fff; border-color: transparent; font-weight: 600; }
+    button.primary:hover { filter: brightness(1.08); }
+    button.purple-btn { background: var(--purple); color: #fff; border-color: transparent; font-weight: 600; }
+    button.purple-btn:hover { filter: brightness(1.08); }
+    button.small { padding: 4px 9px; font-size: 12px; }
+    button.danger { color: var(--red); }
+    button.danger:hover { border-color: var(--red); background: var(--red-soft); }
+
+    .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+    .tab-btn {
+      background: transparent; border: 1px solid transparent; color: var(--text-muted);
+      padding: 7px 14px; border-radius: 7px; font-weight: 600; text-decoration: none;
+      display: inline-flex; align-items: center; gap: 5px; font-size: 13px;
+    }
+    .tab-btn:hover { color: var(--text); border-color: var(--border); }
+    .tab-btn.active { background: var(--surface); border-color: var(--border); color: var(--text); }
+
+    .consent-banner {
+      display: flex; align-items: flex-start; gap: 10px;
+      background: var(--surface); border: 1px solid var(--border); border-left: 3px solid var(--purple);
+      border-radius: var(--radius); padding: 10px 14px; margin-bottom: 16px;
+      font-size: 12.5px; color: var(--text-muted);
+    }
+    .consent-banner strong { color: var(--text); }
+
+    .lane-switcher {
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between;
+      margin-bottom: 16px;
+    }
+    .lane-pills { display: inline-flex; gap: 6px; background: var(--surface); padding: 4px; border-radius: 9px; border: 1px solid var(--border); }
+    .lane-pill {
+      background: transparent; border: 1px solid transparent; color: var(--text-muted);
+      padding: 7px 14px; border-radius: 6px; font-weight: 600; font-size: 13px;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .lane-pill:hover { color: var(--text); }
+    .lane-pill.active-shared { background: var(--accent-soft); color: var(--accent); border-color: rgba(88, 166, 255, 0.3); }
+    .lane-pill.active-private { background: var(--purple-soft); color: var(--purple); border-color: rgba(163, 113, 247, 0.35); }
+    .lane-count {
+      font-family: var(--mono); font-size: 11px; padding: 1px 6px; border-radius: 99px;
+      background: var(--surface-2); color: var(--text-muted);
+    }
+
+    .card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 16px; margin-bottom: 16px;
+    }
+    .card.private-accent { border-top: 3px solid var(--purple); }
+    .card.shared-accent { border-top: 3px solid var(--accent); }
+
+    .compose-header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 8px; margin-bottom: 12px;
+    }
+    .compose-header h2 { font-size: 15px; font-weight: 650; }
+    .compose-row {
+      display: grid; grid-template-columns: 170px 1fr; gap: 10px; margin-bottom: 10px;
+    }
+    .compose-body {
+      width: 100%; min-height: 120px; resize: vertical; line-height: 1.6;
+      padding: 10px 12px; margin-bottom: 10px;
+    }
+    .compose-footer {
+      display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
+    }
+    .compose-tags { flex: 1; min-width: 200px; }
+    .compose-btns { display: flex; gap: 8px; align-items: center; }
+    .hint { font-size: 11.5px; color: var(--text-muted); }
+
+    .toolbar {
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 16px;
+    }
+    .toolbar input[type="search"] { flex: 1; min-width: 180px; }
+
+    .month-group { margin-bottom: 22px; }
+    .month-heading {
+      font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em;
+      color: var(--text-muted); margin-bottom: 10px; padding-bottom: 5px;
+      border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center;
+    }
+
+    .entry-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 15px 16px; margin-bottom: 10px; transition: border-color 0.15s;
+    }
+    .entry-card:hover { border-color: var(--border-hover); }
+    .entry-top {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start;
+      gap: 8px; margin-bottom: 8px;
+    }
+    .entry-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .entry-date {
+      font-family: var(--mono); font-size: 12.5px; font-weight: 650;
+      padding: 2px 8px; border-radius: 6px; background: var(--accent-soft); color: var(--accent);
+    }
+    .entry-card.is-private .entry-date {
+      background: var(--purple-soft); color: var(--purple);
+    }
+    .entry-weekday { font-size: 12px; color: var(--text-muted); }
+    .entry-author {
+      font-size: 11.5px; font-weight: 600; padding: 2px 7px; border-radius: 99px;
+      background: var(--gray-soft); color: var(--text-muted);
+    }
+    .entry-title { font-size: 15.5px; font-weight: 650; margin-bottom: 6px; color: var(--text); }
+    .entry-body {
+      white-space: pre-wrap; word-break: break-word; font-size: 14px; line-height: 1.65;
+      color: var(--text);
+    }
+    .entry-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+    .tag-pill {
+      font-size: 11.5px; padding: 2px 8px; border-radius: 99px;
+      background: var(--surface-2); border: 1px solid var(--border); color: var(--text-muted);
+      cursor: pointer;
+    }
+    .tag-pill:hover { border-color: var(--accent); color: var(--accent); }
+    .entry-actions { display: flex; gap: 6px; }
+    .entry-stamp { font-size: 11px; color: var(--text-muted); margin-top: 8px; font-family: var(--mono); }
+
+    .empty-state {
+      text-align: center; padding: 36px 20px; color: var(--text-muted);
+      background: var(--surface); border: 1px dashed var(--border); border-radius: var(--radius);
+    }
+    .empty-state p { margin-top: 6px; font-size: 13px; }
+
+    .toast {
+      position: fixed; bottom: 24px; right: 24px; background: var(--surface);
+      border: 1px solid var(--green); color: var(--text); padding: 10px 14px;
+      border-radius: 8px; font-size: 13px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+      opacity: 0; pointer-events: none; transform: translateY(8px); transition: all 0.2s;
+      z-index: 999;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+
+    @media (max-width: 640px) {
+      body { padding: 14px; }
+      .compose-row { grid-template-columns: 1fr; }
+      input, select, textarea { font-size: 16px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div style="display:flex;align-items:center;gap:12px;">
+        <img src="reminder.png" alt="" class="reminder-thumb" onerror="this.style.display='none'" />
+        <div class="title-group">
+          <h1 id="pageTitle">Family Diary</h1>
+          <div class="subtitle-row">
+            <span id="syncPill" class="sync-pill local">Connecting…</span>
+            <span id="entrySummary">Free-form dated journal</span>
+          </div>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="reloadBtn" title="Reload from disk">↻ Reload Disk</button>
+        <button id="themeBtn" title="Toggle Light/Dark">☀ Light / Dark</button>
+      </div>
+    </header>
+
+    <nav class="tabs" data-lifeos-nav="shared"></nav>
+
+    <div class="consent-banner">
+      <span style="font-size:15px;line-height:1.2;">🔒</span>
+      <div>
+        <strong>AI Consent Protected:</strong> Life OS AI coaching tools will <strong>never</strong> read, search, or summarize your Family or Private diary entries unless you explicitly grant consent in conversation.
+      </div>
+    </div>
+
+    <div class="lane-switcher">
+      <div class="lane-pills" id="lanePills">
+        <button type="button" class="lane-pill active-shared" id="tabShared" data-lane="shared">
+          🏡 Family Diary <span class="lane-count" id="sharedCount">0</span>
+        </button>
+        <button type="button" class="lane-pill" id="tabPrivate" data-lane="private" style="display:none;">
+          🔐 My Private Diary <span class="lane-count" id="privateCount">0</span>
+        </button>
+      </div>
+      <div class="hint" id="laneDesc">Shared with all household members.</div>
+    </div>
+
+    <section class="card shared-accent" id="composeCard">
+      <div class="compose-header">
+        <h2 id="composeHeading">New Family Diary Entry</h2>
+        <span class="hint">Tip: Press Ctrl/⌘ + Enter to save</span>
+      </div>
+      <form id="diaryForm">
+        <div class="compose-row">
+          <input type="date" id="entryDate" required aria-label="Entry date" />
+          <input type="text" id="entryTitle" placeholder="Optional title (e.g., Quiet Sunday, Park trip…)" maxlength="160" aria-label="Optional title" />
+        </div>
+        <textarea id="entryBody" class="compose-body" placeholder="Write freely… memories, thoughts, funny moments, milestones, or whatever you want to remember." required aria-label="Diary entry text"></textarea>
+        <div class="compose-footer">
+          <input type="text" id="entryTags" class="compose-tags" placeholder="Optional tags, comma-separated (e.g., memories, funny, travel)" aria-label="Optional tags" />
+          <div class="compose-btns">
+            <button type="button" id="cancelEditBtn" style="display:none;">Cancel</button>
+            <button type="submit" id="saveBtn" class="primary">Save Entry</button>
+          </div>
+        </div>
+      </form>
+    </section>
+
+    <div class="toolbar">
+      <input type="search" id="searchInput" placeholder="Search this diary (text, title, tags, date)…" aria-label="Search diary" />
+      <select id="monthFilter" aria-label="Filter by month">
+        <option value="">All months</option>
+      </select>
+      <select id="sortOrder" aria-label="Sort order">
+        <option value="desc">Newest first</option>
+        <option value="asc">Oldest first</option>
+      </select>
+      <button type="button" id="exportBtn" title="Download current diary as Markdown">⬇ Export .md</button>
+    </div>
+
+    <div id="entriesContainer"></div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    (function () {
+      const $ = (id) => document.getElementById(id);
+
+      let me = { user: "", displayName: "", role: "adult" };
+      let hh = { householdName: "Family Life OS", members: [] };
+      let activeLane = "shared"; // "shared" | "private"
+      let sharedData = { version: 1, updatedAt: null, entries: [] };
+      let privateData = { version: 1, updatedAt: null, entries: [] };
+      let editingId = null;
+      let toastTimer = null;
+
+      function todayLocal() {
+        const d = new Date();
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, "0");
+        const day = String(d.getDate()).padStart(2, "0");
+        return `${y}-${m}-${day}`;
+      }
+
+      function showToast(msg) {
+        const el = $("toast");
+        el.textContent = msg;
+        el.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.remove("show"), 2600);
+      }
+
+      function setSyncStatus(synced, label) {
+        const pill = $("syncPill");
+        pill.className = "sync-pill " + (synced ? "synced" : "local");
+        pill.textContent = label || (synced ? "Synced" : "Local");
+      }
+
+      function escapeHtml(s) {
+        return String(s || "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      function formatWeekday(dateStr) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr || "")) return "";
+        const [y, m, d] = dateStr.split("-").map(Number);
+        const dt = new Date(y, m - 1, d);
+        return dt.toLocaleDateString(undefined, { weekday: "long" });
+      }
+
+      function formatMonthLabel(ym) {
+        if (!/^\d{4}-\d{2}$/.test(ym || "")) return "Undated";
+        const [y, m] = ym.split("-").map(Number);
+        const dt = new Date(y, m - 1, 1);
+        return dt.toLocaleDateString(undefined, { month: "long", year: "numeric" });
+      }
+
+      function currentData() {
+        return activeLane === "private" ? privateData : sharedData;
+      }
+
+      function setCurrentData(d) {
+        if (activeLane === "private") privateData = d;
+        else sharedData = d;
+      }
+
+      function updateLaneUI() {
+        const isPriv = activeLane === "private";
+        $("tabShared").className = "lane-pill" + (!isPriv ? " active-shared" : "");
+        $("tabPrivate").className = "lane-pill" + (isPriv ? " active-private" : "");
+        $("sharedCount").textContent = String((sharedData.entries || []).length);
+        $("privateCount").textContent = String((privateData.entries || []).length);
+
+        const card = $("composeCard");
+        card.className = "card " + (isPriv ? "private-accent" : "shared-accent");
+
+        const saveBtn = $("saveBtn");
+        saveBtn.className = isPriv ? "purple-btn" : "primary";
+
+        if (isPriv) {
+          $("laneDesc").textContent = `Private to ${me.displayName || me.user || "you"} — hidden from other household members and AI.`;
+          $("composeHeading").textContent = editingId ? "Edit Private Diary Entry" : "New Private Diary Entry";
+        } else {
+          $("laneDesc").textContent = "Shared with all household members — hidden from AI unless you consent.";
+          $("composeHeading").textContent = editingId ? "Edit Family Diary Entry" : "New Family Diary Entry";
+        }
+        saveBtn.textContent = editingId ? "Update Entry" : "Save Entry";
+        $("cancelEditBtn").style.display = editingId ? "inline-block" : "none";
+      }
+
+      function populateMonthFilter(entries) {
+        const sel = $("monthFilter");
+        const prev = sel.value;
+        const months = Array.from(new Set(
+          (entries || [])
+            .map((e) => String(e.date || "").slice(0, 7))
+            .filter((ym) => /^\d{4}-\d{2}$/.test(ym))
+        )).sort().reverse();
+
+        sel.innerHTML = `<option value="">All months</option>` +
+          months.map((ym) => `<option value="${ym}">${escapeHtml(formatMonthLabel(ym))}</option>`).join("");
+        if (months.includes(prev)) sel.value = prev;
+      }
+
+      function getFilteredEntries() {
+        const data = currentData();
+        const entries = Array.isArray(data.entries) ? data.entries.slice() : [];
+        const q = ($("searchInput").value || "").trim().toLowerCase();
+        const month = $("monthFilter").value;
+        const order = $("sortOrder").value;
+
+        const filtered = entries.filter((e) => {
+          if (month && !String(e.date || "").startsWith(month)) return false;
+          if (!q) return true;
+          const hay = [
+            e.date || "",
+            e.title || "",
+            e.body || "",
+            (e.tags || []).join(" "),
+            e.authorName || e.author || ""
+          ].join(" ").toLowerCase();
+          return hay.includes(q);
+        });
+
+        filtered.sort((a, b) => {
+          const da = String(a.date || "");
+          const db = String(b.date || "");
+          if (da !== db) return order === "asc" ? da.localeCompare(db) : db.localeCompare(da);
+          const ca = String(a.createdAt || "");
+          const cb = String(b.createdAt || "");
+          return order === "asc" ? ca.localeCompare(cb) : cb.localeCompare(ca);
+        });
+
+        return filtered;
+      }
+
+      function renderEntries() {
+        updateLaneUI();
+        const all = (currentData().entries || []);
+        populateMonthFilter(all);
+        const list = getFilteredEntries();
+        const isPriv = activeLane === "private";
+
+        const label = isPriv ? "Private Diary" : "Family Diary";
+        $("entrySummary").textContent = `${all.length} ${all.length === 1 ? "entry" : "entries"} in ${label}`;
+
+        const container = $("entriesContainer");
+        if (!list.length) {
+          const hasFilter = ($("searchInput").value || "").trim() || $("monthFilter").value;
+          container.innerHTML = `
+            <div class="empty-state">
+              <div style="font-size:24px;">${isPriv ? "🔐" : "📖"}</div>
+              <strong>${hasFilter ? "No matching entries" : `No entries in ${label} yet`}</strong>
+              <p>${hasFilter ? "Try clearing your search or month filter." : "Pick a date above and write your first memory or reflection."}</p>
+            </div>`;
+          return;
+        }
+
+        const groups = new Map();
+        for (const e of list) {
+          const ym = /^\d{4}-\d{2}/.test(e.date || "") ? e.date.slice(0, 7) : "undated";
+          if (!groups.has(ym)) groups.set(ym, []);
+          groups.get(ym).push(e);
+        }
+
+        let html = "";
+        for (const [ym, items] of groups.entries()) {
+          html += `<div class="month-group">
+            <div class="month-heading">
+              <span>${escapeHtml(formatMonthLabel(ym))}</span>
+              <span>${items.length} ${items.length === 1 ? "entry" : "entries"}</span>
+            </div>`;
+          for (const e of items) {
+            const wd = formatWeekday(e.date);
+            const tagsHtml = (e.tags || []).length
+              ? `<div class="entry-tags">${e.tags.map((t) => `<span class="tag-pill" data-tag="${escapeHtml(t)}">#${escapeHtml(t)}</span>`).join("")}</div>`
+              : "";
+            const authorHtml = (!isPriv && (e.authorName || e.author))
+              ? `<span class="entry-author">${escapeHtml(e.authorName || e.author)}</span>`
+              : "";
+            const titleHtml = e.title ? `<div class="entry-title">${escapeHtml(e.title)}</div>` : "";
+            const editedNote = e.updatedAt && e.updatedAt !== e.createdAt
+              ? `Edited ${new Date(e.updatedAt).toLocaleString()}`
+              : (e.createdAt ? `Saved ${new Date(e.createdAt).toLocaleString()}` : "");
+
+            html += `
+              <article class="entry-card${isPriv ? " is-private" : ""}" data-id="${escapeHtml(e.id)}">
+                <div class="entry-top">
+                  <div class="entry-meta">
+                    <span class="entry-date">${escapeHtml(e.date || "Undated")}</span>
+                    ${wd ? `<span class="entry-weekday">${escapeHtml(wd)}</span>` : ""}
+                    ${authorHtml}
+                  </div>
+                  <div class="entry-actions">
+                    <button type="button" class="small" data-edit="${escapeHtml(e.id)}">Edit</button>
+                    <button type="button" class="small danger" data-delete="${escapeHtml(e.id)}">Delete</button>
+                  </div>
+                </div>
+                ${titleHtml}
+                <div class="entry-body">${escapeHtml(e.body || "")}</div>
+                ${tagsHtml}
+                ${editedNote ? `<div class="entry-stamp">${escapeHtml(editedNote)}</div>` : ""}
+              </article>`;
+          }
+          html += `</div>`;
+        }
+
+        container.innerHTML = html;
+
+        container.querySelectorAll("[data-edit]").forEach((btn) => {
+          btn.addEventListener("click", () => startEdit(btn.getAttribute("data-edit")));
+        });
+        container.querySelectorAll("[data-delete]").forEach((btn) => {
+          btn.addEventListener("click", () => deleteEntry(btn.getAttribute("data-delete")));
+        });
+        container.querySelectorAll("[data-tag]").forEach((pill) => {
+          pill.addEventListener("click", () => {
+            $("searchInput").value = pill.getAttribute("data-tag") || "";
+            renderEntries();
+          });
+        });
+      }
+
+      function startEdit(id) {
+        const entry = (currentData().entries || []).find((e) => e.id === id);
+        if (!entry) return;
+        editingId = id;
+        $("entryDate").value = entry.date || todayLocal();
+        $("entryTitle").value = entry.title || "";
+        $("entryBody").value = entry.body || "";
+        $("entryTags").value = (entry.tags || []).join(", ");
+        updateLaneUI();
+        $("composeCard").scrollIntoView({ behavior: "smooth", block: "start" });
+        $("entryBody").focus();
+      }
+
+      function resetForm() {
+        editingId = null;
+        $("entryDate").value = todayLocal();
+        $("entryTitle").value = "";
+        $("entryBody").value = "";
+        $("entryTags").value = "";
+        updateLaneUI();
+      }
+
+      async function persistCurrentLane() {
+        const endpoint = activeLane === "private" ? "/api/member/diary" : "/api/shared/diary";
+        const payload = currentData();
+        setSyncStatus(false, "Saving…");
+        const res = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          setSyncStatus(false, "Save failed");
+          throw new Error(err.error || `HTTP ${res.status}`);
+        }
+        const out = await res.json();
+        payload.updatedAt = out.updatedAt || new Date().toISOString();
+        setSyncStatus(true, "Saved");
+      }
+
+      async function saveEntry(ev) {
+        if (ev) ev.preventDefault();
+        const date = ($("entryDate").value || "").trim() || todayLocal();
+        const title = ($("entryTitle").value || "").trim();
+        const body = ($("entryBody").value || "").trim();
+        const tags = ($("entryTags").value || "")
+          .split(",")
+          .map((t) => t.trim().replace(/^#/, ""))
+          .filter(Boolean);
+
+        if (!body) {
+          $("entryBody").focus();
+          return;
+        }
+
+        const data = currentData();
+        if (!Array.isArray(data.entries)) data.entries = [];
+        const now = new Date().toISOString();
+
+        if (editingId) {
+          const idx = data.entries.findIndex((e) => e.id === editingId);
+          if (idx >= 0) {
+            data.entries[idx] = {
+              ...data.entries[idx],
+              date,
+              title,
+              body,
+              tags,
+              updatedAt: now
+            };
+          }
+        } else {
+          const id = "diary-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7);
+          data.entries.unshift({
+            id,
+            date,
+            title,
+            body,
+            tags,
+            author: me.user || "",
+            authorName: me.displayName || me.user || "",
+            createdAt: now,
+            updatedAt: now
+          });
+        }
+
+        try {
+          await persistCurrentLane();
+          const wasEdit = Boolean(editingId);
+          resetForm();
+          renderEntries();
+          showToast(wasEdit ? "Diary entry updated." : "Diary entry saved.");
+        } catch (err) {
+          showToast("Error saving: " + err.message);
+        }
+      }
+
+      async function deleteEntry(id) {
+        const entry = (currentData().entries || []).find((e) => e.id === id);
+        if (!entry) return;
+        const label = entry.title ? `"${entry.title}" (${entry.date})` : `the entry from ${entry.date || "unknown date"}`;
+        if (!confirm(`Delete ${label}? This cannot be undone.`)) return;
+        const data = currentData();
+        data.entries = (data.entries || []).filter((e) => e.id !== id);
+        if (editingId === id) resetForm();
+        try {
+          await persistCurrentLane();
+          renderEntries();
+          showToast("Entry deleted.");
+        } catch (err) {
+          showToast("Error deleting: " + err.message);
+        }
+      }
+
+      function exportMarkdown() {
+        const isPriv = activeLane === "private";
+        const heading = isPriv
+          ? `${me.displayName || "Personal"} Private Diary`
+          : `${hh.householdName || "Family"} Diary`;
+        const entries = getFilteredEntries();
+        const lines = [`# ${heading}`, "", `Exported: ${new Date().toLocaleString()}`, ""];
+        for (const e of entries) {
+          const t = e.title ? ` — ${e.title}` : "";
+          const wd = formatWeekday(e.date);
+          const wdPart = wd ? ` (${wd})` : "";
+          lines.push(`## ${e.date || "Undated"}${wdPart}${t}`);
+          if (!isPriv && (e.authorName || e.author)) {
+            lines.push(`*By ${e.authorName || e.author}*`);
+          }
+          if ((e.tags || []).length) {
+            lines.push(`*Tags: ${e.tags.map((x) => "#" + x).join(" ")}*`);
+          }
+          lines.push("", e.body || "", "", "---", "");
+        }
+        const blob = new Blob([lines.join("\n")], { type: "text/markdown;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `${isPriv ? "private" : "family"}-diary-${todayLocal()}.md`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      }
+
+      async function loadAll() {
+        setSyncStatus(false, "Loading…");
+        try {
+          const [meRes, hhRes, shRes] = await Promise.all([
+            fetch("/api/auth/me", { cache: "no-store" }),
+            fetch("/api/household", { cache: "no-store" }),
+            fetch("/api/shared/diary", { cache: "no-store" })
+          ]);
+          if (meRes.ok) me = await meRes.json();
+          if (hhRes.ok) hh = await hhRes.json();
+          if (shRes.ok) sharedData = await shRes.json();
+          if (!Array.isArray(sharedData.entries)) sharedData.entries = [];
+
+          if (me.role !== "wallboard" && me.user) {
+            $("tabPrivate").style.display = "inline-flex";
+            const prRes = await fetch("/api/member/diary", { cache: "no-store" });
+            if (prRes.ok) {
+              privateData = await prRes.json();
+              if (!Array.isArray(privateData.entries)) privateData.entries = [];
+            }
+          } else {
+            $("tabPrivate").style.display = "none";
+            activeLane = "shared";
+          }
+
+          $("pageTitle").textContent = `${hh.householdName || "Family"} — Diary`;
+          setSyncStatus(true, "Synced");
+          renderEntries();
+        } catch (err) {
+          setSyncStatus(false, "Offline");
+          showToast("Failed to load diary: " + err.message);
+        }
+      }
+
+      function switchLane(lane) {
+        if (lane === "private" && (me.role === "wallboard" || !me.user)) return;
+        if (editingId && !confirm("Discard unsaved edits and switch diary tab?")) return;
+        editingId = null;
+        activeLane = lane;
+        try { localStorage.setItem("lifeos_diary_lane", lane); } catch {}
+        resetForm();
+        renderEntries();
+      }
+
+      // Theme toggle
+      try {
+        if (localStorage.getItem("lifeos_theme") === "light") document.body.classList.add("light");
+      } catch {}
+      $("themeBtn").addEventListener("click", () => {
+        document.body.classList.toggle("light");
+        try {
+          localStorage.setItem("lifeos_theme", document.body.classList.contains("light") ? "light" : "dark");
+        } catch {}
+      });
+
+      $("reloadBtn").addEventListener("click", loadAll);
+      $("tabShared").addEventListener("click", () => switchLane("shared"));
+      $("tabPrivate").addEventListener("click", () => switchLane("private"));
+      $("diaryForm").addEventListener("submit", saveEntry);
+      $("cancelEditBtn").addEventListener("click", resetForm);
+      $("searchInput").addEventListener("input", renderEntries);
+      $("monthFilter").addEventListener("change", renderEntries);
+      $("sortOrder").addEventListener("change", renderEntries);
+      $("exportBtn").addEventListener("click", exportMarkdown);
+
+      $("entryBody").addEventListener("keydown", (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+          e.preventDefault();
+          saveEntry();
+        }
+      });
+
+      $("entryDate").value = todayLocal();
+      try {
+        const savedLane = localStorage.getItem("lifeos_diary_lane");
+        if (savedLane === "private") activeLane = "private";
+      } catch {}
+
+      loadAll();
+    })();
+  </script>
+  <script src="lifeos-session.js"></script>
+</body>
+</html>

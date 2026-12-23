@@ -9,6 +9,7 @@ description: Family Life OS — Joint Family dedicated workspace (shared lane on
 ## 1. Strict Privacy Firewall
 - **Allowed:** `shared/` files only (`family_context.md`, dependent schedule file, `meals.json`, `sync.json`, `conflicts.json`, `priorities.json`, `finances.json`, `custom_pages/`, `activity.json`, `history.json`).
 - **Strictly Forbidden:** **NEVER read, search, quote, inspect, or reveal any individual member's private directory.**
+- **Consent-Gated Diary:** **NEVER read, search, summarize, or inspect `shared/diary.json`** unless the user explicitly gives consent in the current conversation (only then use `lifeos_cli.py read --module diary --consent`).
 
 ## 2. Token-Efficient Turn-1 Brief & Shared Workflow
 - **Turn 1:** Run `python3 ../../scripts/lifeos_cli.py brief --profile family` instead of reading multiple raw JSON files.
