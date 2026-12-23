@@ -12,6 +12,7 @@ import json
 import os
 import re
 import secrets
+import stat
 import struct
 import tempfile
 import time
@@ -489,11 +490,31 @@ def today_local() -> str:
 
 def atomic_write_json(path: Path, data: dict):
     path.parent.mkdir(parents=True, exist_ok=True)
+    existing_mode = None
+    try:
+        existing_mode = stat.S_IMODE(path.stat().st_mode)
+    except OSError:
+        pass
+    parent_mode = None
+    try:
+        parent_mode = path.parent.stat().st_mode
+    except OSError:
+        pass
     fd, tmp_path = tempfile.mkstemp(dir=str(path.parent), suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as tmp:
             json.dump(data, tmp, indent=2, ensure_ascii=False)
             tmp.write("\n")
+        target_mode = existing_mode
+        if parent_mode is not None and (parent_mode & stat.S_ISGID):
+            # In setgid shared dirs (e.g. shared/ with group rws), keep files group-rw
+            # so multi-user CLI/server writes never lock out other household accounts.
+            target_mode = (existing_mode if existing_mode is not None else 0o660) | 0o660
+        if target_mode is not None:
+            try:
+                os.chmod(tmp_path, target_mode)
+            except OSError:
+                pass
         os.replace(tmp_path, path)
     except Exception:
         if os.path.exists(tmp_path):
