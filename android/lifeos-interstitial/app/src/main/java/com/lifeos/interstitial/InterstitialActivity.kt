@@ -1,10 +1,21 @@
 package com.lifeos.interstitial
 
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.StartOffset
+import androidx.compose.animation.core.StartOffsetType
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,12 +46,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.max
+import kotlin.math.min
 import kotlinx.coroutines.delay
 
 class InterstitialActivity : ComponentActivity() {
@@ -97,15 +113,18 @@ fun InterstitialScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.bg)
-            .background(
-                Brush.radialGradient(
-                    colors = listOf(cardAccent.copy(alpha = 0.14f), Color.Transparent),
-                    radius = 900f
-                )
-            )
-            .safeDrawingPadding()
-            .padding(horizontal = 20.dp, vertical = 20.dp)
     ) {
+        BreathingBackground(
+            accentColor = cardAccent,
+            modifier = Modifier.fillMaxSize()
+        )
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .safeDrawingPadding()
+                .padding(horizontal = 20.dp, vertical = 20.dp)
+        ) {
         // Top Brand Strip
         Row(
             modifier = Modifier
@@ -264,5 +283,117 @@ fun InterstitialScreen(
                 }
             }
         }
+        }
+    }
+}
+
+@Composable
+private fun BreathingBackground(
+    accentColor: Color,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val reduceMotion = remember(context) {
+        runCatching {
+            Settings.Global.getFloat(
+                context.contentResolver,
+                Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f
+            ) == 0f
+        }.getOrDefault(false)
+    }
+
+    val animatedAccent by animateColorAsState(
+        targetValue = accentColor,
+        animationSpec = tween(durationMillis = 450),
+        label = "breathAccent"
+    )
+
+    val breathPhase: Float
+    val outerPhase: Float
+    if (reduceMotion) {
+        breathPhase = 0.5f
+        outerPhase = 0.5f
+    } else {
+        val infiniteTransition = rememberInfiniteTransition(label = "breathingBg")
+        val primary by infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 4500, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "breathPrimary"
+        )
+        val outer by infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 4500, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+                initialStartOffset = StartOffset(600, StartOffsetType.FastForward)
+            ),
+            label = "breathOuter"
+        )
+        breathPhase = primary
+        outerPhase = outer
+    }
+
+    Canvas(modifier = modifier) {
+        val minDim = min(size.width, size.height)
+        val maxDim = max(size.width, size.height)
+        if (minDim <= 0f || maxDim <= 0f) return@Canvas
+        val center = Offset(size.width * 0.5f, size.height * 0.5f)
+        val auraCenter = Offset(size.width * 0.5f, size.height * 0.46f)
+        val strokePx = 1.dp.toPx()
+
+        // 1. Primary soft breathing aura
+        val auraScale = 0.86f + 0.26f * breathPhase
+        val auraAlpha = 0.08f + 0.11f * breathPhase
+        val auraRadius = (maxDim * 0.52f) * auraScale
+        drawCircle(
+            brush = Brush.radialGradient(
+                0.0f to animatedAccent.copy(alpha = auraAlpha),
+                0.45f to animatedAccent.copy(alpha = auraAlpha * 0.35f),
+                1.0f to Color.Transparent,
+                center = auraCenter,
+                radius = auraRadius
+            ),
+            radius = auraRadius,
+            center = auraCenter
+        )
+
+        // 2. Inner concentric breathing ring
+        val innerScale = 0.82f + 0.32f * breathPhase
+        val innerRadius = (minDim * 0.38f) * innerScale
+        val innerFillAlpha = 0.02f + 0.05f * breathPhase
+        val innerStrokeAlpha = 0.06f + 0.16f * breathPhase
+        drawCircle(
+            brush = Brush.radialGradient(
+                0.55f to Color.Transparent,
+                1.0f to animatedAccent.copy(alpha = innerFillAlpha),
+                center = center,
+                radius = innerRadius
+            ),
+            radius = innerRadius,
+            center = center
+        )
+        drawCircle(
+            color = animatedAccent.copy(alpha = innerStrokeAlpha),
+            radius = innerRadius,
+            center = center,
+            style = Stroke(width = strokePx)
+        )
+
+        // 3. Outer concentric breathing ring (subtle phase offset)
+        val outerScale = 0.88f + 0.30f * outerPhase
+        val outerRadius = (minDim * 0.51f) * outerScale
+        val outerStrokeAlpha = 0.03f + 0.10f * outerPhase
+        drawCircle(
+            color = animatedAccent.copy(alpha = outerStrokeAlpha),
+            radius = outerRadius,
+            center = center,
+            style = Stroke(width = strokePx)
+        )
     }
 }
