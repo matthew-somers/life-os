@@ -3,8 +3,10 @@ package com.lifeos.interstitial
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -36,6 +38,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -47,11 +50,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -81,11 +87,25 @@ fun MainSetupScreen(onPreview: () -> Unit) {
     var payload by remember { mutableStateOf(store.loadPayload()) }
     var serverUrl by remember { mutableStateOf(store.serverUrl) }
     var enabled by remember { mutableStateOf(store.enabled) }
+    var popUpOverApps by remember { mutableStateOf(store.popUpOverApps) }
+    var queueForNextUnlock by remember { mutableStateOf(store.queueForNextUnlock) }
+    var canDrawOverlays by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
     var countPerDay by remember { mutableIntStateOf(store.effectiveCountPerDay(payload)) }
     var hasLocalOverride by remember { mutableStateOf(store.countPerDayOverride in 1..24) }
     var nextTriggerMs by remember { mutableLongStateOf(store.nextTriggerMillis) }
     var statusText by remember { mutableStateOf("Ready to sync with Life OS") }
     var syncing by remember { mutableStateOf(false) }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                canDrawOverlays = Settings.canDrawOverlays(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     fun applyFrequency(newCount: Int, isOverride: Boolean = true) {
         val clamped = newCount.coerceIn(1, 24)
@@ -225,9 +245,11 @@ fun MainSetupScreen(onPreview: () -> Unit) {
                             onCheckedChange = { checked ->
                                 enabled = checked
                                 store.enabled = checked
-                                nextTriggerMs = if (checked) {
+                                    nextTriggerMs = if (checked) {
                                     InterstitialScheduler.scheduleNext(context) ?: 0L
                                 } else {
+                                    UnlockWatchService.stop(context)
+                                    store.pendingUnlockIndex = -1
                                     InterstitialScheduler.cancel(context)
                                     0L
                                 }
@@ -316,6 +338,124 @@ fun MainSetupScreen(onPreview: () -> Unit) {
                                         )
                                     ) {
                                         Text("${preset}x", fontSize = 11.5.sp, fontFamily = FontFamily.Monospace)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = colors.surface2,
+                        border = BorderStroke(1.dp, colors.border)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = "POP-UP BEHAVIOR (OPTIONAL)",
+                                color = colors.textMuted,
+                                fontSize = 11.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold
+                            )
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                    Text(
+                                        text = "Pop up while using phone",
+                                        color = colors.text,
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    Text(
+                                        text = "Open full-screen over other apps when unlocked",
+                                        color = colors.textMuted,
+                                        fontSize = 11.5.sp
+                                    )
+                                }
+                                Switch(
+                                    checked = popUpOverApps,
+                                    onCheckedChange = { checked ->
+                                        popUpOverApps = checked
+                                        store.popUpOverApps = checked
+                                    }
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                    Text(
+                                        text = "Queue for next unlock",
+                                        color = colors.text,
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    Text(
+                                        text = "If locked when triggered, show right when you unlock",
+                                        color = colors.textMuted,
+                                        fontSize = 11.5.sp
+                                    )
+                                }
+                                Switch(
+                                    checked = queueForNextUnlock,
+                                    onCheckedChange = { checked ->
+                                        queueForNextUnlock = checked
+                                        store.queueForNextUnlock = checked
+                                        if (!checked) {
+                                            UnlockWatchService.stop(context)
+                                            store.pendingUnlockIndex = -1
+                                        }
+                                    }
+                                )
+                            }
+
+                            if ((popUpOverApps || queueForNextUnlock) && !canDrawOverlays) {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = colors.yellow.copy(alpha = 0.14f),
+                                    border = BorderStroke(1.dp, colors.yellow.copy(alpha = 0.4f))
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(10.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "Allow \"Display over other apps\" for full-screen pop-ups",
+                                            color = colors.text,
+                                            fontSize = 11.5.sp,
+                                            modifier = Modifier.weight(1f).padding(end = 8.dp)
+                                        )
+                                        Button(
+                                            onClick = {
+                                                val intent = Intent(
+                                                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                                    Uri.parse("package:${context.packageName}")
+                                                )
+                                                context.startActivity(intent)
+                                            },
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = colors.yellow,
+                                                contentColor = Color.Black
+                                            ),
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                        ) {
+                                            Text("Grant", fontSize = 11.5.sp)
+                                        }
                                     }
                                 }
                             }

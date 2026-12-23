@@ -32,6 +32,18 @@ class LifeOsStore(context: Context) {
             prefs.edit().putInt(KEY_COUNT_OVERRIDE, clean).apply()
         }
 
+    var popUpOverApps: Boolean
+        get() = prefs.getBoolean(KEY_POPUP_OVER_APPS, false)
+        set(value) = prefs.edit().putBoolean(KEY_POPUP_OVER_APPS, value).apply()
+
+    var queueForNextUnlock: Boolean
+        get() = prefs.getBoolean(KEY_QUEUE_FOR_UNLOCK, false)
+        set(value) = prefs.edit().putBoolean(KEY_QUEUE_FOR_UNLOCK, value).apply()
+
+    var pendingUnlockIndex: Int
+        get() = prefs.getInt(KEY_PENDING_UNLOCK_INDEX, -1)
+        set(value) = prefs.edit().putInt(KEY_PENDING_UNLOCK_INDEX, value).apply()
+
     fun effectiveCountPerDay(payload: InterstitialPayload): Int {
         val ov = countPerDayOverride
         return if (ov in 1..24) ov else payload.schedule.countPerDay.coerceIn(1, 24)
@@ -68,5 +80,8 @@ class LifeOsStore(context: Context) {
         private const val KEY_LAST_SYNCED = "last_synced_ms"
         private const val KEY_LAST_INDEX = "last_index"
         private const val KEY_COUNT_OVERRIDE = "count_per_day_override"
+        private const val KEY_POPUP_OVER_APPS = "popup_over_apps"
+        private const val KEY_QUEUE_FOR_UNLOCK = "queue_for_unlock"
+        private const val KEY_PENDING_UNLOCK_INDEX = "pending_unlock_index"
     }
 }

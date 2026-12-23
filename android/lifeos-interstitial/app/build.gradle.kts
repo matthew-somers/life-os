@@ -17,8 +17,8 @@ android {
         applicationId = "com.lifeos.interstitial"
         minSdk = 26
         targetSdk = 35
-        versionCode = envVersionCode ?: 10201
-        versionName = envVersionName ?: "1.2.1"
+        versionCode = envVersionCode ?: 20102
+        versionName = envVersionName ?: "2.1.2"
     }
 
     if (hasReleaseKeystore) {

@@ -6,7 +6,9 @@ import android.content.Intent
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
-        if (LifeOsStore(context).enabled) {
+        val store = LifeOsStore(context)
+        store.pendingUnlockIndex = -1
+        if (store.enabled) {
             InterstitialScheduler.scheduleNext(context)
         }
     }
