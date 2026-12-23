@@ -744,7 +744,7 @@
       return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
     }
 
-    function _maintComputeNextDue(task, fromStr) {
+    function _maintComputeNextDue(task, fromStr, advancePastStr = null) {
       const val = Math.max(1, parseInt(task.intervalValue, 10) || 1);
       const u = String(task.intervalUnit || "weeks").toLowerCase();
       const base = _maintParseISO(fromStr || localDateISO()) || _maintParseISO(localDateISO());
@@ -776,19 +776,27 @@
         if (minAfter && s <= minAfter) s.setDate(s.getDate() + 7);
         return s;
       };
+      const prevDue = _maintParseISO(advancePastStr);
+      const cutoff = prevDue && prevDue > base ? prevDue : base;
       if (String(task.scheduleMode || "").toLowerCase() === "anchored" && task.anchorDate) {
         const anchor = _maintParseISO(task.anchorDate);
         if (anchor) {
           let cand = new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate());
+          let snapped = snapDay(cand, task.preferredDay, null);
           let steps = 0;
-          while (cand <= base && steps < 5000) {
+          while (snapped <= cutoff && steps < 5000) {
             steps++;
             cand = addInt(anchor, val * steps, u);
+            snapped = snapDay(cand, task.preferredDay, null);
           }
-          return _maintFmtISO(snapDay(cand, task.preferredDay, base));
+          return _maintFmtISO(snapped);
         }
       }
-      return _maintFmtISO(snapDay(addInt(base, val, u), task.preferredDay, base));
+      let cand = snapDay(addInt(base, val, u), task.preferredDay, cutoff);
+      if (cand <= cutoff) {
+        cand = snapDay(addInt(cutoff, val, u), task.preferredDay, cutoff);
+      }
+      return _maintFmtISO(cand);
     }
 
     function getWeeklyMaintenanceForMe() {
@@ -815,9 +823,10 @@
       const task = (maintData.tasks || []).find(t => t && t.id === taskId);
       if (!task) return;
       const doneDate = localDateISO();
+      const prevDue = task.nextDue || null;
       task.lastCompleted = doneDate;
       task.lastCompletedBy = currentMemberName;
-      task.nextDue = _maintComputeNextDue(task, doneDate);
+      task.nextDue = _maintComputeNextDue(task, doneDate, prevDue);
       if (!Array.isArray(task.history)) task.history = [];
       task.history.unshift({ date: doneDate, by: currentMemberName, note: "" });
       task.history = task.history.slice(0, 25);

@@ -1935,7 +1935,11 @@ def _snap_to_weekday(target: date, preferred_day: str | None, min_after: date | 
     return snapped
 
 
-def compute_maintenance_next_due(task: dict, from_date_str: str | None = None) -> str:
+def compute_maintenance_next_due(
+    task: dict,
+    from_date_str: str | None = None,
+    advance_past_str: str | None = None,
+) -> str:
     """Compute the next due YYYY-MM-DD date for a maintenance task."""
     val = max(1, int(task.get("intervalValue") or 1))
     unit = str(task.get("intervalUnit") or "weeks").lower()
@@ -1949,22 +1953,35 @@ def compute_maintenance_next_due(task: dict, from_date_str: str | None = None) -
     except Exception:
         base = date.today()
 
+    cutoff = base
+    if advance_past_str:
+        try:
+            prev_due = date.fromisoformat(str(advance_past_str).strip()[:10])
+            if prev_due > cutoff:
+                cutoff = prev_due
+        except Exception:
+            pass
+
     if mode == "anchored" and anchor_str:
         try:
             anchor = date.fromisoformat(anchor_str[:10])
             cand = anchor
-            # Step forward until strictly after base (safety cap 5000 steps)
+            snapped = _snap_to_weekday(cand, pref_day, min_after=None)
+            # Step forward until strictly after cutoff (safety cap 5000 steps)
             steps = 0
-            while cand <= base and steps < 5000:
+            while snapped <= cutoff and steps < 5000:
                 steps += 1
                 cand = _add_calendar_interval(anchor, val * steps, unit)
-            cand = _snap_to_weekday(cand, pref_day, min_after=base)
-            return cand.isoformat()
+                snapped = _snap_to_weekday(cand, pref_day, min_after=None)
+            return snapped.isoformat()
         except Exception:
             pass
 
     cand = _add_calendar_interval(base, val, unit)
-    cand = _snap_to_weekday(cand, pref_day, min_after=base)
+    cand = _snap_to_weekday(cand, pref_day, min_after=cutoff)
+    if cand <= cutoff:
+        cand = _add_calendar_interval(cutoff, val, unit)
+        cand = _snap_to_weekday(cand, pref_day, min_after=cutoff)
     return cand.isoformat()
 
 

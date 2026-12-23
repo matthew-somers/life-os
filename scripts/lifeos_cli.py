@@ -1532,9 +1532,10 @@ def cmd_maintenance_done(args: argparse.Namespace) -> int:
         if not isinstance(t, dict):
             continue
         if needle == str(t.get("id") or "").lower() or (needle and needle in str(t.get("title") or "").lower()):
+            prev_due = t.get("nextDue")
             t["lastCompleted"] = done_date
             t["lastCompletedBy"] = actor_name
-            t["nextDue"] = srv.compute_maintenance_next_due(t, done_date)
+            t["nextDue"] = srv.compute_maintenance_next_due(t, done_date, advance_past_str=prev_due)
             hist = t.setdefault("history", [])
             if isinstance(hist, list):
                 hist.insert(0, {"date": done_date, "by": actor_name, "note": args.note.strip()})

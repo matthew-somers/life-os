@@ -609,27 +609,34 @@
       return snapped;
     }
 
-    function computeNextDue(task, fromDateStr) {
+    function computeNextDue(task, fromDateStr, advancePastStr = null) {
       const val = Math.max(1, parseInt(task.intervalValue, 10) || 1);
       const unit = String(task.intervalUnit || "weeks").toLowerCase();
       const prefDay = String(task.preferredDay || "").trim();
       const mode = String(task.scheduleMode || "floating").toLowerCase();
       const anchor = parseISO(task.anchorDate);
       const base = parseISO(fromDateStr || task.lastCompleted || todayISO()) || parseISO(todayISO());
+      const prevDue = parseISO(advancePastStr);
+      const cutoff = prevDue && prevDue > base ? prevDue : base;
 
       if (mode === "anchored" && anchor) {
         let cand = new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate());
+        let snapped = snapToWeekday(cand, prefDay, null);
         let steps = 0;
-        while (cand <= base && steps < 5000) {
+        while (snapped <= cutoff && steps < 5000) {
           steps++;
           cand = addCalendarInterval(anchor, val * steps, unit);
+          snapped = snapToWeekday(cand, prefDay, null);
         }
-        cand = snapToWeekday(cand, prefDay, base);
-        return formatISO(cand);
+        return formatISO(snapped);
       }
 
       let cand = addCalendarInterval(base, val, unit);
-      cand = snapToWeekday(cand, prefDay, base);
+      cand = snapToWeekday(cand, prefDay, cutoff);
+      if (cand <= cutoff) {
+        cand = addCalendarInterval(cutoff, val, unit);
+        cand = snapToWeekday(cand, prefDay, cutoff);
+      }
       return formatISO(cand);
     }
 
@@ -769,9 +776,10 @@
       const task = (maintData.tasks || []).find(t => t.id === taskId);
       if (!task) return;
       const doneDate = dateStr || todayISO();
+      const prevDue = task.nextDue || null;
       task.lastCompleted = doneDate;
       task.lastCompletedBy = currentActor;
-      task.nextDue = computeNextDue(task, doneDate);
+      task.nextDue = computeNextDue(task, doneDate, prevDue);
       if (!Array.isArray(task.history)) task.history = [];
       task.history.unshift({ date: doneDate, by: currentActor, note: note.trim() });
       task.history = task.history.slice(0, 25);
