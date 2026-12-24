@@ -184,6 +184,40 @@
     }
     .checkbox-row input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--accent); cursor: pointer; }
 
+    .child-card {
+      padding: 12px 14px; background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 8px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .child-top-row {
+      display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.9fr) auto auto;
+      gap: 8px; align-items: center;
+    }
+    @media (max-width: 720px) {
+      .child-top-row { grid-template-columns: minmax(0, 1fr); }
+    }
+    .child-pages-grid {
+      display: flex; flex-wrap: wrap; gap: 8px;
+    }
+    .child-page-chip {
+      display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px;
+      border-radius: 6px; background: var(--surface); border: 1px solid var(--border);
+      font-size: 12px; cursor: pointer; user-select: none;
+    }
+    .child-page-chip input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent); cursor: pointer; }
+    .child-pages-wrap.disabled { opacity: 0.55; }
+    .child-bottom-row {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 10px; padding-top: 8px; border-top: 1px solid var(--border);
+    }
+    .child-pin-row {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+    }
+    .child-pin-row input { width: 150px; padding: 4px 8px; font-size: 12px; }
+    .add-child-box {
+      padding: 12px 14px; background: var(--bg); border: 1px dashed var(--border-hover);
+      border-radius: 8px; display: flex; flex-direction: column; gap: 10px;
+    }
+
     .audit-list { display: flex; flex-direction: column; gap: 7px; }
     .audit-item {
       padding: 8px 10px; background: var(--surface-2); border: 1px solid var(--border);
@@ -307,6 +341,56 @@
         </div>
       </section>
 
+      <!-- Children & Child Login Views -->
+      <section class="card span-2">
+        <div class="card-head">
+          <h2>Children &amp; Login Views</h2>
+          <span class="badge yellow" id="childrenCountBadge">0 children</span>
+        </div>
+        <p class="card-desc">
+          Add children to the household and optionally enable a restricted Child Login View on the sign-in screen. Child logins can only access the pages you check below and are blocked from Admin, Finances, Conflicts, Sync, Diary, and adult private pages.
+        </p>
+        <div class="item-list" id="childrenManageList"></div>
+        <div class="msg-line" id="childrenMsg"></div>
+
+        <form class="add-child-box" id="addChildForm">
+          <div class="sub-heading" style="margin-top:0;">Add Child</div>
+          <div class="form-grid">
+            <div class="field">
+              <label for="newChildName">Child Name</label>
+              <input type="text" id="newChildName" maxlength="60" required placeholder="e.g. Sam" />
+            </div>
+            <div class="field">
+              <label for="newChildAccent">Accent Color</label>
+              <select id="newChildAccent">
+                <option value="yellow" selected>Yellow</option>
+                <option value="green">Green</option>
+                <option value="accent">Blue (Accent)</option>
+                <option value="purple">Purple</option>
+                <option value="red">Red</option>
+              </select>
+            </div>
+          </div>
+          <label class="checkbox-row">
+            <input type="checkbox" id="newChildLoginEnabled" />
+            <span>Enable restricted Child Login View on sign-in screen</span>
+          </label>
+          <div id="newChildLoginOpts" style="display:none; flex-direction:column; gap:10px;">
+            <div class="field" style="max-width:260px;">
+              <label for="newChildPin">Optional Login PIN (4–16 chars)</label>
+              <input type="password" id="newChildPin" maxlength="16" placeholder="Leave blank for one-click" autocomplete="new-password" />
+            </div>
+            <div class="field">
+              <label>Allowed Pages for Child Login</label>
+              <div class="child-pages-grid" id="newChildPagesGrid"></div>
+            </div>
+          </div>
+          <div class="actions-row left">
+            <button type="submit" class="primary" id="btnAddChild">Add Child</button>
+          </div>
+        </form>
+      </section>
+
       <!-- Household Overall Metadata -->
       <section class="card span-2">
         <div class="card-head">
@@ -359,9 +443,6 @@
 
           <div class="sub-heading">Members</div>
           <div class="item-list" id="membersList"></div>
-
-          <div class="sub-heading" id="dependentsHeading" style="display:none;">Dependents</div>
-          <div class="item-list" id="dependentsList"></div>
 
           <div class="sub-heading">Shared Pages &amp; Modules</div>
           <div class="item-list" id="modulesList"></div>
@@ -517,14 +598,7 @@
         : `<div class="card-desc">No members configured.</div>`;
 
       const deps = Array.isArray(hh.dependents) ? hh.dependents : [];
-      $("dependentsHeading").style.display = deps.length ? "block" : "none";
-      $("dependentsList").innerHTML = deps.map((d) => `
-        <div class="item-row" data-dep-id="${esc(d.id)}">
-          <input type="text" data-field="displayName" value="${esc(d.displayName || d.id)}" maxlength="60" aria-label="Dependent display name" />
-          <span class="mono-id">${esc(d.page || "")}</span>
-          <span class="mono-id">${esc(d.id)}</span>
-        </div>
-      `).join("");
+      renderChildrenManager(hh, deps);
 
       const mods = (hh.shared && Array.isArray(hh.shared.modules)) ? hh.shared.modules : [];
       $("modulesList").innerHTML = mods.length
@@ -719,10 +793,6 @@
         displayName: row.querySelector('[data-field="displayName"]').value.trim(),
         accent: row.querySelector('[data-field="accent"]').value
       }));
-      const dependents = Array.from(document.querySelectorAll("#dependentsList .item-row")).map((row) => ({
-        id: row.dataset.depId,
-        displayName: row.querySelector('[data-field="displayName"]').value.trim()
-      }));
       const modules = Array.from(document.querySelectorAll("#modulesList .item-row")).map((row) => {
         const statusEl = row.querySelector('[data-field="status"]');
         return {
@@ -743,7 +813,6 @@
           maxNavCategories: Number($("hhMaxNav").value)
         },
         members,
-        dependents,
         modules
       };
 
@@ -774,6 +843,252 @@
       } catch {
         msg.className = "msg-line err";
         msg.textContent = "Server error saving metadata";
+      }
+    };
+
+    const DEFAULT_CHILD_PAGES = ["/child.html", "/meals.html", "/media.html"];
+    const FALLBACK_CHILD_SELECTABLE = [
+      { path: "/child.html", label: "Child Profile" },
+      { path: "/family.html", label: "Family Today" },
+      { path: "/meals.html", label: "Weekly Meals" },
+      { path: "/shopping.html", label: "Shopping List" },
+      { path: "/media.html", label: "Media & Books" },
+      { path: "/priorities.html", label: "Priority Goals" },
+      { path: "/contacts.html", label: "Contacts" }
+    ];
+
+    function getChildSelectablePages(hh) {
+      const list = hh && hh.ui && Array.isArray(hh.ui.childSelectablePages) && hh.ui.childSelectablePages.length
+        ? hh.ui.childSelectablePages
+        : FALLBACK_CHILD_SELECTABLE;
+      return list;
+    }
+
+    function renderNewChildPagesGrid(hh) {
+      const pages = getChildSelectablePages(hh);
+      $("newChildPagesGrid").innerHTML = pages.map((p) => `
+        <label class="child-page-chip">
+          <input type="checkbox" value="${esc(p.path)}" ${DEFAULT_CHILD_PAGES.includes(p.path) ? "checked" : ""} />
+          <span>${esc(p.label)}</span>
+        </label>
+      `).join("");
+    }
+
+    function renderChildrenManager(hh, deps) {
+      const selectable = getChildSelectablePages(hh);
+      renderNewChildPagesGrid(hh);
+      $("childrenCountBadge").textContent = `${deps.length} ${deps.length === 1 ? "child" : "children"}`;
+      const listEl = $("childrenManageList");
+      if (!deps.length) {
+        listEl.innerHTML = `<div class="card-desc">No children configured yet. Use the form below to add one.</div>`;
+        return;
+      }
+      listEl.innerHTML = deps.map((d) => {
+        const allowed = new Set(Array.isArray(d.allowedPages) && d.allowedPages.length ? d.allowedPages : DEFAULT_CHILD_PAGES);
+        const loginOn = Boolean(d.loginEnabled);
+        return `
+          <div class="child-card" data-child-id="${esc(d.id)}">
+            <div class="child-top-row">
+              <input type="text" data-cfield="displayName" value="${esc(d.displayName || d.id)}" maxlength="60" aria-label="Child display name" />
+              <select data-cfield="accent" aria-label="Child accent color">
+                ${ACCENTS.map((a) => `<option value="${a.value}" ${(d.accent || "yellow") === a.value ? "selected" : ""}>${a.label}</option>`).join("")}
+              </select>
+              <span class="badge ${loginOn ? "green" : ""}">${loginOn ? "Login Enabled" : "No Login"}</span>
+              <span class="mono-id">${esc(d.id)}</span>
+            </div>
+            <label class="checkbox-row">
+              <input type="checkbox" data-cfield="loginEnabled" ${loginOn ? "checked" : ""} />
+              <span>Enable restricted Child Login View on sign-in screen</span>
+            </label>
+            <div class="child-pages-wrap ${loginOn ? "" : "disabled"}">
+              <div class="field" style="gap:6px;">
+                <label>Allowed Pages when signed in</label>
+                <div class="child-pages-grid">
+                  ${selectable.map((p) => `
+                    <label class="child-page-chip">
+                      <input type="checkbox" data-cpage="${esc(p.path)}" ${allowed.has(p.path) ? "checked" : ""} />
+                      <span>${esc(p.label)}</span>
+                    </label>
+                  `).join("")}
+                </div>
+              </div>
+            </div>
+            <div class="child-bottom-row">
+              <div class="child-pin-row">
+                <span class="badge ${d.hasPin ? "green" : "yellow"}">${d.hasPin ? "PIN Set" : "No PIN"}</span>
+                <input type="password" data-cfield="pin" maxlength="16" placeholder="New PIN (blank clears)" autocomplete="new-password" />
+                <button type="button" class="small" data-caction="set-pin">Set / Clear PIN</button>
+              </div>
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <button type="button" class="small primary" data-caction="save">Save Child</button>
+                <button type="button" class="small danger" data-caction="remove">Remove</button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      listEl.querySelectorAll(".child-card").forEach((card) => {
+        const cid = card.dataset.childId;
+        const loginCb = card.querySelector('[data-cfield="loginEnabled"]');
+        const pagesWrap = card.querySelector(".child-pages-wrap");
+        loginCb.onchange = () => {
+          pagesWrap.classList.toggle("disabled", !loginCb.checked);
+        };
+
+        card.querySelector('[data-caction="save"]').onclick = async () => {
+          const msg = $("childrenMsg");
+          msg.className = "msg-line";
+          msg.textContent = "";
+          const allowedPages = Array.from(card.querySelectorAll('[data-cpage]:checked')).map((el) => el.dataset.cpage);
+          const payload = {
+            action: "update",
+            id: cid,
+            displayName: card.querySelector('[data-cfield="displayName"]').value.trim(),
+            accent: card.querySelector('[data-cfield="accent"]').value,
+            loginEnabled: loginCb.checked,
+            allowedPages
+          };
+          try {
+            const res = await fetch("/api/admin/children", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(payload)
+            });
+            const out = await res.json();
+            if (res.status === 403 && out.adminLocked) { await loadAll(); return; }
+            if (!res.ok) {
+              msg.className = "msg-line err";
+              msg.textContent = out.error || "Could not update child";
+              return;
+            }
+            currentHousehold = out.household || currentHousehold;
+            renderHouseholdForm(currentHousehold);
+            msg.className = "msg-line ok";
+            msg.textContent = (out.changes && out.changes.length) ? `Saved child settings (${out.changes.length} change${out.changes.length === 1 ? "" : "s"}).` : "No changes to save.";
+            showToast("Child settings saved");
+            loadAuditPreview();
+          } catch {
+            msg.className = "msg-line err";
+            msg.textContent = "Server error saving child settings";
+          }
+        };
+
+        card.querySelector('[data-caction="set-pin"]').onclick = async () => {
+          const msg = $("childrenMsg");
+          msg.className = "msg-line";
+          msg.textContent = "";
+          const pin = card.querySelector('[data-cfield="pin"]').value.trim();
+          if (pin && (pin.length < 4 || pin.length > 16)) {
+            msg.className = "msg-line err";
+            msg.textContent = "Child PIN must be 4–16 characters (or blank to clear).";
+            return;
+          }
+          try {
+            const res = await fetch("/api/admin/children", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ action: "set-pin", id: cid, pin })
+            });
+            const out = await res.json();
+            if (res.status === 403 && out.adminLocked) { await loadAll(); return; }
+            if (!res.ok) {
+              msg.className = "msg-line err";
+              msg.textContent = out.error || "Could not update child PIN";
+              return;
+            }
+            currentHousehold = out.household || currentHousehold;
+            renderHouseholdForm(currentHousehold);
+            msg.className = "msg-line ok";
+            msg.textContent = out.hasPin ? "Child login PIN saved." : "Child login PIN cleared.";
+            showToast(out.hasPin ? "Child PIN saved" : "Child PIN cleared");
+            loadAuditPreview();
+          } catch {
+            msg.className = "msg-line err";
+            msg.textContent = "Server error updating child PIN";
+          }
+        };
+
+        card.querySelector('[data-caction="remove"]').onclick = async () => {
+          const name = card.querySelector('[data-cfield="displayName"]').value.trim() || cid;
+          if (!confirm(`Remove "${name}" from household children? Their JSON data file will remain on disk.`)) return;
+          const msg = $("childrenMsg");
+          msg.className = "msg-line";
+          msg.textContent = "";
+          try {
+            const res = await fetch("/api/admin/children", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ action: "remove", id: cid })
+            });
+            const out = await res.json();
+            if (res.status === 403 && out.adminLocked) { await loadAll(); return; }
+            if (!res.ok) {
+              msg.className = "msg-line err";
+              msg.textContent = out.error || "Could not remove child";
+              return;
+            }
+            currentHousehold = out.household || currentHousehold;
+            renderHouseholdForm(currentHousehold);
+            msg.className = "msg-line ok";
+            msg.textContent = `Removed "${name}" from household.`;
+            showToast("Child removed");
+            loadAuditPreview();
+          } catch {
+            msg.className = "msg-line err";
+            msg.textContent = "Server error removing child";
+          }
+        };
+      });
+    }
+
+    $("newChildLoginEnabled").onchange = () => {
+      $("newChildLoginOpts").style.display = $("newChildLoginEnabled").checked ? "flex" : "none";
+    };
+
+    $("addChildForm").onsubmit = async (e) => {
+      e.preventDefault();
+      const msg = $("childrenMsg");
+      msg.className = "msg-line";
+      msg.textContent = "";
+      const displayName = $("newChildName").value.trim();
+      const accent = $("newChildAccent").value;
+      const loginEnabled = $("newChildLoginEnabled").checked;
+      const pin = loginEnabled ? $("newChildPin").value.trim() : "";
+      const allowedPages = Array.from(document.querySelectorAll("#newChildPagesGrid input:checked")).map((el) => el.value);
+
+      if (pin && (pin.length < 4 || pin.length > 16)) {
+        msg.className = "msg-line err";
+        msg.textContent = "Child PIN must be 4–16 characters (or blank).";
+        return;
+      }
+
+      try {
+        const res = await fetch("/api/admin/children", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "add", displayName, accent, loginEnabled, pin, allowedPages })
+        });
+        const out = await res.json();
+        if (res.status === 403 && out.adminLocked) { await loadAll(); return; }
+        if (!res.ok) {
+          msg.className = "msg-line err";
+          msg.textContent = out.error || "Could not add child";
+          return;
+        }
+        $("newChildName").value = "";
+        $("newChildPin").value = "";
+        $("newChildLoginEnabled").checked = false;
+        $("newChildLoginOpts").style.display = "none";
+        currentHousehold = out.household || currentHousehold;
+        renderHouseholdForm(currentHousehold);
+        msg.className = "msg-line ok";
+        msg.textContent = `Added child "${displayName}".`;
+        showToast("Child added");
+        loadAuditPreview();
+      } catch {
+        msg.className = "msg-line err";
+        msg.textContent = "Server error adding child";
       }
     };
 

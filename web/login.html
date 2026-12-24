@@ -448,8 +448,13 @@
         return toRel(defaultHome);
       }
       const nextPath = next.split("?")[0].split("#")[0];
+      const dep = (household?.dependents || []).find(d => d.id === profileId && d.loginEnabled);
+      if (dep) {
+        const allowed = Array.isArray(dep.allowedPages) ? dep.allowedPages : ["/child.html"];
+        return allowed.includes(nextPath) ? toRel(next) : toRel(defaultHome);
+      }
       const members = household?.members || [];
-      const sharedSet = new Set(["/family.html", "/priorities.html", "/child.html", "/meals.html", "/shopping.html", "/house.html", "/maintenance.html", "/contacts.html", "/media.html", "/diary.html", "/sync.html", "/conflicts.html", "/finances.html", "/health.html", "/history.html", "/goal-page.html", "/admin.html", "/dashboard-settings.html"]);
+      const sharedSet = new Set(["/family.html", "/priorities.html", "/child.html", "/meals.html", "/shopping.html", "/house.html", "/maintenance.html", "/contacts.html", "/family-tree.html", "/media.html", "/diary.html", "/sync.html", "/conflicts.html", "/finances.html", "/health.html", "/history.html", "/goal-page.html", "/admin.html", "/dashboard-settings.html"]);
       if (sharedSet.has(nextPath)) return toRel(next);
       const member = members.find(m => m.id === profileId);
       if (member && Array.isArray(member.pages) && member.pages.includes(nextPath)) {
@@ -508,11 +513,14 @@
         grid.innerHTML = "";
         (data.profiles || []).forEach(p => {
           const isWallboard = p.role === "wallboard";
-          const accent = p.accent || (isWallboard ? "green" : "accent");
-          const badge = isWallboard ? "Shared Only" : "Personal + Family";
+          const isChild = p.role === "child";
+          const accent = p.accent || (isWallboard ? "green" : (isChild ? "yellow" : "accent"));
+          const badge = isWallboard ? "Shared Only" : (isChild ? "Child View" : "Personal + Family");
           const desc = isWallboard
             ? "Shared household wallboard only. No personal private pages."
-            : `${p.displayName}’s private dashboard plus full access to all shared Family pages and cross-partner update recaps.`;
+            : (isChild
+              ? `Restricted child view for ${p.displayName} with access only to parent-approved pages.`
+              : `${p.displayName}’s private dashboard plus full access to all shared Family pages and cross-partner update recaps.`);
 
           const btn = document.createElement("button");
           btn.type = "button";

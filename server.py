@@ -4,14 +4,17 @@ Serves static views from ./web and persists personal & shared family data
 atomically to an external LIFE_OS_DATA_DIR outside version control.
 """
 
+import base64
 import csv
 import hashlib
 import hmac
 import io
+import ipaddress
 import json
 import os
 import re
 import secrets
+import socket
 import stat
 import struct
 import tempfile
@@ -59,6 +62,7 @@ FINANCES_FILE = DATA_DIR / "shared" / "finances.json"
 HOUSE_FILE = DATA_DIR / "shared" / "house.json"
 MAINTENANCE_FILE = DATA_DIR / "shared" / "maintenance.json"
 CONTACTS_FILE = DATA_DIR / "shared" / "contacts.json"
+FAMILY_TREE_FILE = DATA_DIR / "shared" / "family_tree.json"
 MEDIA_FILE = DATA_DIR / "shared" / "media.json"
 DIARY_FILE = DATA_DIR / "shared" / "diary.json"
 CUSTOM_PAGES_DIR = DATA_DIR / "shared" / "custom_pages"
@@ -99,6 +103,7 @@ SHARED_PAGES = {
     "/house.html",
     "/maintenance.html",
     "/contacts.html",
+    "/family-tree.html",
     "/media.html",
     "/diary.html",
     "/sync.html",
@@ -109,6 +114,34 @@ SHARED_PAGES = {
     "/goal-page.html",
     "/admin.html",
     "/dashboard-settings.html",
+}
+
+CHILD_SELECTABLE_PAGES = (
+    {"path": "/child.html", "label": "Child Profile"},
+    {"path": "/family.html", "label": "Family Today"},
+    {"path": "/meals.html", "label": "Weekly Meals"},
+    {"path": "/shopping.html", "label": "Shopping List"},
+    {"path": "/media.html", "label": "Media & Books"},
+    {"path": "/priorities.html", "label": "Priority Goals"},
+    {"path": "/contacts.html", "label": "Contacts"},
+    {"path": "/family-tree.html", "label": "Family Tree"},
+)
+CHILD_SELECTABLE_PAGE_SET = {p["path"] for p in CHILD_SELECTABLE_PAGES}
+DEFAULT_CHILD_ALLOWED_PAGES = ["/child.html", "/meals.html", "/media.html"]
+SHARED_API_PAGE_MAP = {
+    "/api/shared/child": "/child.html",
+    "/api/shared/meals": "/meals.html",
+    "/api/shared/shopping": "/shopping.html",
+    "/api/shared/sync": "/sync.html",
+    "/api/shared/conflicts": "/conflicts.html",
+    "/api/shared/priorities": "/priorities.html",
+    "/api/shared/finances": "/finances.html",
+    "/api/shared/house": "/house.html",
+    "/api/shared/maintenance": "/maintenance.html",
+    "/api/shared/contacts": "/contacts.html",
+    "/api/shared/family-tree": "/family-tree.html",
+    "/api/shared/media": "/media.html",
+    "/api/shared/diary": "/diary.html",
 }
 PUBLIC_STATIC = {
     "/login.html",
@@ -555,7 +588,10 @@ def atomic_write_json(path: Path, data: dict):
 def load_json(path: Path, default: dict) -> dict:
     if not path.exists():
         return default
-    return json.loads(path.read_text(encoding="utf-8"))
+    raw = path.read_text(encoding="utf-8")
+    if not raw.strip():
+        return default
+    return json.loads(raw)
 
 
 def _default_household() -> dict:
@@ -611,6 +647,7 @@ def _default_household() -> dict:
                 {"id": "shopping", "label": "Shopping List", "href": "/shopping.html", "enabled": True, "status": "active"},
                 {"id": "house", "label": "House", "href": "/house.html", "enabled": True, "status": "active"},
                 {"id": "contacts", "label": "Contacts", "href": "/contacts.html", "enabled": True, "status": "active"},
+                {"id": "family-tree", "label": "Family Tree", "href": "/family-tree.html", "enabled": True, "status": "active"},
                 {"id": "media", "label": "Media & Books", "href": "/media.html", "enabled": True, "status": "active"},
                 {"id": "diary", "label": "Diary", "href": "/diary.html", "enabled": True, "status": "active"},
                 {"id": "sync", "label": "Weekly Sync", "href": "/sync.html", "enabled": True, "status": "active"},
@@ -665,12 +702,72 @@ def get_wallboard_id(hh: dict) -> str | None:
     return None
 
 
-def get_all_profile_ids(hh: dict) -> set[str]:
+def sanitize_child_allowed_pages(raw_pages) -> list[str]:
+    if raw_pages is None:
+        return list(DEFAULT_CHILD_ALLOWED_PAGES)
+    out: list[str] = []
+    seen: set[str] = set()
+    if isinstance(raw_pages, list):
+        for p in raw_pages:
+            ps = str(p or "").strip()
+            if not ps:
+                continue
+            if not ps.startswith("/"):
+                ps = "/" + ps
+            if ps in CHILD_SELECTABLE_PAGE_SET and ps not in seen:
+                seen.add(ps)
+                out.append(ps)
+    return out or ["/child.html"]
+
+
+def get_child_login_profiles(hh: dict) -> dict[str, dict]:
+    out: dict[str, dict] = {}
+    member_ids = set(get_members_map(hh).keys())
+    wb_id = get_wallboard_id(hh)
+    for d in (hh.get("dependents") or []):
+        if not isinstance(d, dict):
+            continue
+        did = str(d.get("id") or "").strip().lower()
+        if not did or did in member_ids or (wb_id and did == wb_id):
+            continue
+        if bool(d.get("loginEnabled", False)):
+            out[did] = d
+    return out
+
+
+def is_child_profile(hh: dict, user_id: str | None) -> bool:
+    if not user_id:
+        return False
+    return str(user_id) in get_child_login_profiles(hh)
+
+
+def get_child_allowed_pages(hh: dict, user_id: str | None) -> set[str]:
+    dep = get_child_login_profiles(hh).get(str(user_id or ""))
+    if not dep:
+        return set()
+    return set(sanitize_child_allowed_pages(dep.get("allowedPages")))
+
+
+def get_adult_and_wallboard_profile_ids(hh: dict) -> set[str]:
     ids = set(get_members_map(hh).keys())
     wb_id = get_wallboard_id(hh)
     if wb_id:
         ids.add(wb_id)
     return ids
+
+
+def get_all_profile_ids(hh: dict) -> set[str]:
+    ids = get_adult_and_wallboard_profile_ids(hh)
+    ids |= set(get_child_login_profiles(hh).keys())
+    return ids
+
+
+def get_allowed_profiles_for_shared_page(hh: dict, page_path: str) -> set[str]:
+    allowed = get_adult_and_wallboard_profile_ids(hh)
+    for cid, dep in get_child_login_profiles(hh).items():
+        if page_path in set(sanitize_child_allowed_pages(dep.get("allowedPages"))):
+            allowed.add(cid)
+    return allowed
 
 
 def get_member_file(member: dict, filename: str) -> Path:
@@ -681,15 +778,48 @@ def get_member_file(member: dict, filename: str) -> Path:
     return target
 
 
-def get_dependent(hh: dict) -> dict:
+def default_child_data(display_name: str = "Child") -> dict:
+    return {
+        "version": 1,
+        "childName": display_name,
+        "profile": {},
+        "facts": [],
+        "growthLog": [],
+        "upcomingMilestones": [],
+        "dailyRhythm": [],
+        "monthlyExpectations": [],
+        "games": [],
+        "wordAndMilestoneLog": [],
+        "caregiverNotes": [],
+    }
+
+
+def slugify_child_id(name: str, existing_ids: set[str]) -> str:
+    base = re.sub(r"[^a-z0-9]+", "_", str(name or "").strip().lower()).strip("_")[:24] or "child"
+    if base in ("family", "admin", "shared", "system"):
+        base = f"child_{base}"
+    cid = base
+    n = 2
+    while cid in existing_ids:
+        cid = f"{base}_{n}"
+        n += 1
+    return cid
+
+
+def get_dependent(hh: dict, dep_id: str | None = None) -> dict:
     deps = [d for d in (hh.get("dependents") or []) if isinstance(d, dict)]
+    if dep_id:
+        want = str(dep_id).strip().lower()
+        for d in deps:
+            if str(d.get("id") or "").strip().lower() == want:
+                return d
     if deps:
         return deps[0]
     return {"id": "child", "displayName": "Child", "dataFile": "shared/child.json", "mealsField": "child", "page": "/child.html"}
 
 
-def get_child_file(hh: dict) -> Path:
-    dep = get_dependent(hh)
+def get_child_file(hh: dict, dep_id: str | None = None) -> Path:
+    dep = get_dependent(hh, dep_id)
     rel = str(dep.get("dataFile") or "shared/child.json").lstrip("/")
     target = (DATA_DIR / rel).resolve()
     if DATA_DIR not in target.parents:
@@ -744,6 +874,7 @@ MODULE_AI_CONSENT_PAGES: dict[str, tuple[str, ...]] = {
     "house": ("/house.html",),
     "maintenance": ("/maintenance.html",),
     "contacts": ("/contacts.html",),
+    "family-tree": ("/family-tree.html",),
     "media": ("/media.html",),
     "diary": ("/diary.html",),
     "private-diary": ("/diary.html",),
@@ -826,15 +957,22 @@ def build_public_household(hh: dict, current_user: str | None = None) -> dict:
                 "health": m.get("health") or {},
             }
         )
+    auth_profiles = (load_auth_config(hh).get("profiles") or {}) if current_user and not is_child_profile(hh, current_user) else {}
     deps = []
     for d in (hh.get("dependents") or []):
         if isinstance(d, dict):
+            did = str(d.get("id") or "child")
+            pinfo = auth_profiles.get(did) or {}
             deps.append(
                 {
-                    "id": d.get("id", "child"),
+                    "id": did,
                     "displayName": d.get("displayName", "Child"),
-                    "mealsField": d.get("mealsField", "child"),
+                    "mealsField": d.get("mealsField", did),
                     "page": d.get("page", "/child.html"),
+                    "accent": d.get("accent", "yellow"),
+                    "loginEnabled": bool(d.get("loginEnabled", False)),
+                    "allowedPages": sanitize_child_allowed_pages(d.get("allowedPages")),
+                    "hasPin": bool(str(pinfo.get("pin") or "").strip()),
                 }
             )
     ui = hh.get("ui") if isinstance(hh.get("ui"), dict) else {}
@@ -863,6 +1001,7 @@ def build_public_household(hh: dict, current_user: str | None = None) -> dict:
             "navOrder": [str(x) for x in user_nav_order if isinstance(x, str) and x.strip()],
             "navLabels": user_nav_labels,
             "aiConsentPages": get_ai_consent_pages(hh, current_user),
+            "childSelectablePages": list(CHILD_SELECTABLE_PAGES),
         },
     }
 
@@ -1011,6 +1150,15 @@ def load_auth_config(hh: dict | None = None) -> dict:
             "home": m.get("dashboard", "/personal.html"),
             "accent": m.get("accent", "accent"),
             "role": m.get("role", "adult"),
+            "pin": "",
+        }
+    for cid, dep in get_child_login_profiles(hh).items():
+        allowed_pages = sanitize_child_allowed_pages(dep.get("allowedPages"))
+        desired[cid] = {
+            "displayName": dep.get("displayName", cid.title()),
+            "home": allowed_pages[0],
+            "accent": dep.get("accent", "yellow"),
+            "role": "child",
             "pin": "",
         }
     wb = (hh.get("shared") or {}).get("wallboard") or {}
@@ -1470,12 +1618,40 @@ def summarize_shared_change(hh: dict, area: str, old_data: dict, new_data: dict)
                 new_notes = len(item.get("noteLog") or [])
                 if new_notes > old_notes:
                     details.append(f"Added note on contact: {lbl}")
+                elif old_c[cid].get("photo") != item.get("photo") and {
+                    k: v for k, v in _strip_meta(old_c[cid]).items() if k != "photo"
+                } == {
+                    k: v for k, v in _strip_meta(item).items() if k != "photo"
+                }:
+                    details.append(f"Updated photo on contact: {lbl}")
                 else:
                     details.append(f"Updated contact: {lbl}")
         for cid, item in old_c.items():
             if cid not in new_c:
                 details.append(f"Removed contact: {_trunc(item.get('name') or 'contact', 55)}")
         summary = details[0] if len(details) == 1 else f"Updated Contacts ({len(details) or 1} changes)"
+        return summary, details
+
+    if area == "family-tree":
+        old_p = {str(x.get("id")): x for x in (old_data.get("people") or []) if isinstance(x, dict) and x.get("id")}
+        new_p = {str(x.get("id")): x for x in (new_data.get("people") or []) if isinstance(x, dict) and x.get("id")}
+        for pid, item in new_p.items():
+            lbl = _trunc(item.get("name") or "person", 55)
+            if pid not in old_p:
+                details.append(f"Added to family tree: {lbl}")
+            elif _strip_meta(old_p[pid]) != _strip_meta(item):
+                if old_p[pid].get("photo") != item.get("photo") and {
+                    k: v for k, v in _strip_meta(old_p[pid]).items() if k != "photo"
+                } == {
+                    k: v for k, v in _strip_meta(item).items() if k != "photo"
+                }:
+                    details.append(f"Updated photo on family tree member: {lbl}")
+                else:
+                    details.append(f"Updated family tree member: {lbl}")
+        for pid, item in old_p.items():
+            if pid not in new_p:
+                details.append(f"Removed from family tree: {_trunc(item.get('name') or 'person', 55)}")
+        summary = details[0] if len(details) == 1 else f"Updated Family Tree ({len(details) or 1} changes)"
         return summary, details
 
     if area == "media":
@@ -2241,11 +2417,97 @@ def compute_maintenance_next_due(
     return cand.isoformat()
 
 
+def _is_public_host(hostname: str) -> bool:
+    if not hostname:
+        return False
+    low = hostname.strip().lower()
+    if low in ("localhost", "localhost.localdomain") or low.endswith(".local"):
+        return False
+    try:
+        infos = socket.getaddrinfo(hostname, None)
+    except Exception:
+        return False
+    if not infos:
+        return False
+    for info in infos:
+        ip_str = info[4][0]
+        try:
+            ip_obj = ipaddress.ip_address(ip_str)
+        except ValueError:
+            return False
+        if (
+            ip_obj.is_private
+            or ip_obj.is_loopback
+            or ip_obj.is_link_local
+            or ip_obj.is_multicast
+            or ip_obj.is_reserved
+            or ip_obj.is_unspecified
+        ):
+            return False
+    return True
+
+
+def fetch_external_contact_photo(raw_url: str, max_bytes: int = 5 * 1024 * 1024) -> tuple[str | None, str | None]:
+    url = str(raw_url or "").strip()
+    parsed = urlparse(url)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        return None, "Invalid image URL"
+    if not _is_public_host(parsed.hostname):
+        return None, "Blocked non-public image host"
+    req = urllib.request.Request(
+        url,
+        headers={
+            "User-Agent": "FamilyLifeOS/1.0",
+            "Accept": "image/*,*/*;q=0.8",
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            final_url = resp.geturl()
+            final_host = urlparse(final_url).hostname or ""
+            if final_host and not _is_public_host(final_host):
+                return None, "Redirected to non-public host"
+            ctype = (resp.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+            data = resp.read(max_bytes + 1)
+            if len(data) > max_bytes:
+                return None, "Image exceeds 5 MB limit"
+            if not data:
+                return None, "Empty image response"
+            if ctype == "image/jpg":
+                ctype = "image/jpeg"
+            if ctype not in ("image/jpeg", "image/png", "image/webp", "image/gif"):
+                # Sniff magic bytes if server sent generic content-type
+                if data.startswith(b"\xff\xd8\xff"):
+                    ctype = "image/jpeg"
+                elif data.startswith(b"\x89PNG\r\n\x1a\n"):
+                    ctype = "image/png"
+                elif data.startswith(b"RIFF") and data[8:12] == b"WEBP":
+                    ctype = "image/webp"
+                elif data.startswith((b"GIF87a", b"GIF89a")):
+                    ctype = "image/gif"
+                else:
+                    return None, f"Unsupported image type: {ctype or 'unknown'}"
+            b64 = base64.b64encode(data).decode("ascii")
+            return f"data:{ctype};base64,{b64}", None
+    except urllib.error.HTTPError as exc:
+        return None, f"HTTP {exc.code}"
+    except Exception as exc:
+        return None, str(exc)
+
+
 def default_contacts_data() -> dict:
     return {
         "version": 1,
         "updatedAt": None,
         "contacts": [],
+    }
+
+
+def default_family_tree_data() -> dict:
+    return {
+        "version": 1,
+        "updatedAt": None,
+        "people": [],
     }
 
 
@@ -2408,10 +2670,18 @@ def run_global_search(hh: dict, user: str, member: dict | None, query: str, limi
         return []
     hits: list[dict] = []
     restricted_pages = set(get_ai_consent_pages(hh, user)) if respect_ai_consent else set()
+    child_mode = is_child_profile(hh, user)
+    child_allowed = get_child_allowed_pages(hh, user) if child_mode else None
 
     def maybe_add(title: str, snippet: str, href: str, area: str, scope: str = "shared"):
         if respect_ai_consent and normalize_ai_consent_page_key(href) in restricted_pages:
             return
+        if child_mode:
+            if scope != "shared":
+                return
+            hp = "/" + str(href or "").split("#", 1)[0].split("?", 1)[0].lstrip("/")
+            if hp not in (child_allowed or set()):
+                return
         hay = f"{title} {snippet} {area}".lower()
         if q in hay:
             hits.append({"title": _trunc(title, 72), "snippet": _trunc(snippet, 110), "href": href, "area": area, "scope": scope})
@@ -2551,6 +2821,29 @@ def run_global_search(hh: dict, user: str, member: dict | None, query: str, limi
                 meta_bits,
                 "contacts.html",
                 "Contacts",
+            )
+
+    # Shared: Family Tree
+    ft_doc = load_json(FAMILY_TREE_FILE, {})
+    for fp in (ft_doc.get("people") or []):
+        if isinstance(fp, dict):
+            lifespan = "-".join(str(x).strip() for x in (fp.get("birthYear"), fp.get("deathYear")) if str(x or "").strip())
+            meta_bits = " · ".join(
+                str(x).strip()
+                for x in (
+                    fp.get("relationLabel"),
+                    fp.get("branch"),
+                    lifespan,
+                    fp.get("location"),
+                    fp.get("notes"),
+                )
+                if str(x or "").strip()
+            )
+            maybe_add(
+                fp.get("name") or "Family Member",
+                meta_bits,
+                "family-tree.html",
+                "Family Tree",
             )
 
     # Shared: Media & Books
@@ -2864,6 +3157,9 @@ def _merge_sync_json(rel_key: str, existing: dict, incoming: dict) -> dict:
         ],
         "contacts.json": [
             ("contacts", ("id", "name")),
+        ],
+        "family_tree.json": [
+            ("people", ("id", "name")),
         ],
         "media.json": [
             ("items", ("id", "title")),
@@ -4088,12 +4384,14 @@ class DashboardHandler(SimpleHTTPRequestHandler):
         self.end_headers()
 
     def _get_session_user(self, hh: dict | None = None) -> str | None:
+        hh = hh or load_household()
+        active_profiles = get_all_profile_ids(hh)
         auth_hdr = (self.headers.get("Authorization") or "").strip()
         if auth_hdr.lower().startswith("bearer "):
             bearer = auth_hdr[7:].strip()
             if bearer:
                 uid = verify_session(bearer, load_auth_config(hh))
-                if uid:
+                if uid and uid in active_profiles:
                     return uid
         raw_cookie = self.headers.get("Cookie")
         if not raw_cookie:
@@ -4106,7 +4404,8 @@ class DashboardHandler(SimpleHTTPRequestHandler):
         morsel = c.get(SESSION_COOKIE_NAME)
         if not morsel:
             return None
-        return verify_session(morsel.value, load_auth_config(hh))
+        uid = verify_session(morsel.value, load_auth_config(hh))
+        return uid if (uid and uid in active_profiles) else None
 
     def _client_ip(self) -> str:
         try:
@@ -4209,6 +4508,7 @@ class DashboardHandler(SimpleHTTPRequestHandler):
         path = parsed.path
         hh = load_household()
         all_profiles = get_all_profile_ids(hh)
+        adult_wallboard_profiles = get_adult_and_wallboard_profile_ids(hh)
         member_ids = set(get_members_map(hh).keys())
 
         if path == "/sw.js":
@@ -4302,6 +4602,9 @@ class DashboardHandler(SimpleHTTPRequestHandler):
         if path == "/api/auth/profiles":
             auth_cfg = load_auth_config(hh)
             ordered_ids = [str(m["id"]) for m in (hh.get("members") or []) if isinstance(m, dict) and m.get("id")]
+            for cid in get_child_login_profiles(hh).keys():
+                if cid not in ordered_ids:
+                    ordered_ids.append(cid)
             wb_id = get_wallboard_id(hh)
             if wb_id and wb_id not in ordered_ids:
                 ordered_ids.append(wb_id)
@@ -4317,6 +4620,7 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                             "accent": info.get("accent", "accent"),
                             "role": info.get("role", "adult"),
                             "hasPin": bool(str(info.get("pin") or "").strip()),
+                            "pages": sorted(get_child_allowed_pages(hh, pid)) if info.get("role") == "child" else None,
                         }
                     )
             self._send_json(200, {"householdName": hh.get("householdName", "Family Life OS"), "profiles": profiles})
@@ -4330,6 +4634,7 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 return
             info = auth_cfg.get("profiles", {}).get(user, {})
             member = get_member(hh, user)
+            is_child = is_child_profile(hh, user)
             self._send_json(
                 200,
                 {
@@ -4339,15 +4644,16 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                     "home": info.get("home", "/family.html"),
                     "accent": info.get("accent", "accent"),
                     "role": info.get("role", "adult"),
-                    "pages": sorted(get_member_pages(member)) if member else [],
-                    "nav": (member.get("nav") or []) if member else [],
+                    "pages": sorted(get_child_allowed_pages(hh, user)) if is_child else (sorted(get_member_pages(member)) if member else []),
+                    "nav": [] if is_child else ((member.get("nav") or []) if member else []),
+                    "childId": user if is_child else None,
                     "hasPin": bool(str(info.get("pin") or "").strip()),
                 },
             )
             return
 
         if path == "/api/admin/status":
-            user = self._require_access(hh, all_profiles, is_api=True)
+            user = self._require_access(hh, adult_wallboard_profiles, is_api=True)
             if not user:
                 return
             has_pin, unlocked = self._is_admin_unlocked(hh, user)
@@ -4366,6 +4672,9 @@ class DashboardHandler(SimpleHTTPRequestHandler):
         if path == "/api/activity":
             user = self._require_access(hh, all_profiles, is_api=True)
             if not user:
+                return
+            if is_child_profile(hh, user):
+                self._send_json(200, {"currentUser": user, "lastSeen": "", "unreadCount": 0, "unread": [], "recent": []})
                 return
             try:
                 act = load_activity(hh)
@@ -4394,7 +4703,7 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             return
 
         if path == "/api/history":
-            user = self._require_access(hh, all_profiles, is_api=True)
+            user = self._require_access(hh, adult_wallboard_profiles, is_api=True)
             if not user:
                 return
             try:
@@ -4562,18 +4871,22 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             return
 
         if path == "/api/shared/child":
-            if not self._require_access(hh, all_profiles, is_api=True):
+            user = self._require_access(hh, get_allowed_profiles_for_shared_page(hh, "/child.html"), is_api=True)
+            if not user:
                 return
             try:
-                dep = get_dependent(hh)
-                data = load_json(get_child_file(hh), {"version": 1, "childName": dep.get("displayName", "Child"), "profile": {}, "facts": [], "growthLog": [], "upcomingMilestones": [], "dailyRhythm": [], "monthlyExpectations": [], "games": [], "wordAndMilestoneLog": [], "caregiverNotes": []})
+                qs = parse_qs(parsed.query)
+                req_id = (qs.get("id") or [""])[0].strip() or None
+                dep_id = user if is_child_profile(hh, user) else req_id
+                dep = get_dependent(hh, dep_id)
+                data = load_json(get_child_file(hh, dep_id), default_child_data(dep.get("displayName", "Child")))
                 self._send_json(200, data)
             except Exception as exc:
                 self._send_json(500, {"error": str(exc)})
             return
 
         if path == "/api/shared/meals":
-            if not self._require_access(hh, all_profiles, is_api=True):
+            if not self._require_access(hh, get_allowed_profiles_for_shared_page(hh, "/meals.html"), is_api=True):
                 return
             try:
                 self._send_json(200, load_json(MEALS_FILE, {"version": 1, "days": [], "recipes": [], "groceryList": []}))
@@ -4582,7 +4895,7 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             return
 
         if path == "/api/shared/sync":
-            if not self._require_access(hh, all_profiles, is_api=True):
+            if not self._require_access(hh, get_allowed_profiles_for_shared_page(hh, "/sync.html"), is_api=True):
                 return
             try:
                 self._send_json(200, load_json(SYNC_FILE, {"version": 1, "cadence": "", "nextAgenda": [], "activeAgreements": []}))
@@ -4591,7 +4904,7 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             return
 
         if path == "/api/shared/priorities":
-            if not self._require_access(hh, all_profiles, is_api=True):
+            if not self._require_access(hh, get_allowed_profiles_for_shared_page(hh, "/priorities.html"), is_api=True):
                 return
             try:
                 self._send_json(
@@ -4612,7 +4925,7 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             return
 
         if path == "/api/shared/finances":
-            if not self._require_access(hh, all_profiles, is_api=True):
+            if not self._require_access(hh, get_allowed_profiles_for_shared_page(hh, "/finances.html"), is_api=True):
                 return
             try:
                 self._send_json(200, load_json(FINANCES_FILE, default_finances_data()))
@@ -4621,7 +4934,7 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             return
 
         if path == "/api/shared/house":
-            if not self._require_access(hh, all_profiles, is_api=True):
+            if not self._require_access(hh, get_allowed_profiles_for_shared_page(hh, "/house.html"), is_api=True):
                 return
             try:
                 self._send_json(200, load_json(HOUSE_FILE, default_house_data()))
@@ -4630,7 +4943,7 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             return
 
         if path == "/api/shared/maintenance":
-            if not self._require_access(hh, all_profiles, is_api=True):
+            if not self._require_access(hh, get_allowed_profiles_for_shared_page(hh, "/maintenance.html"), is_api=True):
                 return
             try:
                 self._send_json(200, load_json(MAINTENANCE_FILE, default_maintenance_data()))
@@ -4639,7 +4952,7 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             return
 
         if path == "/api/shared/shopping":
-            if not self._require_access(hh, all_profiles, is_api=True):
+            if not self._require_access(hh, get_allowed_profiles_for_shared_page(hh, "/shopping.html"), is_api=True):
                 return
             try:
                 self._send_json(200, load_json(SHOPPING_FILE, default_shopping_data()))
@@ -4648,7 +4961,7 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             return
 
         if path == "/api/shared/contacts":
-            if not self._require_access(hh, all_profiles, is_api=True):
+            if not self._require_access(hh, get_allowed_profiles_for_shared_page(hh, "/contacts.html"), is_api=True):
                 return
             try:
                 self._send_json(200, load_json(CONTACTS_FILE, default_contacts_data()))
@@ -4656,8 +4969,17 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 self._send_json(500, {"error": str(exc)})
             return
 
+        if path == "/api/shared/family-tree":
+            if not self._require_access(hh, get_allowed_profiles_for_shared_page(hh, "/family-tree.html"), is_api=True):
+                return
+            try:
+                self._send_json(200, load_json(FAMILY_TREE_FILE, default_family_tree_data()))
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
         if path == "/api/shared/media":
-            if not self._require_access(hh, all_profiles, is_api=True):
+            if not self._require_access(hh, get_allowed_profiles_for_shared_page(hh, "/media.html"), is_api=True):
                 return
             try:
                 self._send_json(200, load_json(MEDIA_FILE, default_media_data()))
@@ -4666,7 +4988,7 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             return
 
         if path == "/api/shared/diary":
-            if not self._require_access(hh, all_profiles, is_api=True):
+            if not self._require_access(hh, get_allowed_profiles_for_shared_page(hh, "/diary.html"), is_api=True):
                 return
             try:
                 self._send_json(200, load_json(DIARY_FILE, default_diary_data()))
@@ -4675,7 +4997,7 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             return
 
         if path == "/api/shared/sync-digest":
-            if not self._require_access(hh, all_profiles, is_api=True):
+            if not self._require_access(hh, adult_wallboard_profiles, is_api=True):
                 return
             try:
                 qs = parse_qs(parsed.query)
@@ -4700,7 +5022,7 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             return
 
         if path == "/api/shared/custom-page":
-            if not self._require_access(hh, all_profiles, is_api=True):
+            if not self._require_access(hh, adult_wallboard_profiles, is_api=True):
                 return
             try:
                 qs = parse_qs(parsed.query)
@@ -4715,7 +5037,7 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             return
 
         if path == "/api/sync/bundle":
-            user = self._require_access(hh, all_profiles, is_api=True)
+            user = self._require_access(hh, adult_wallboard_profiles, is_api=True)
             if not user:
                 return
             try:
@@ -4726,7 +5048,7 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             return
 
         if path == "/api/backup":
-            user = self._require_access(hh, all_profiles, is_api=True)
+            user = self._require_access(hh, adult_wallboard_profiles, is_api=True)
             if not user:
                 return
             try:
@@ -4745,7 +5067,7 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             return
 
         if path == "/api/shared/conflicts":
-            if not self._require_access(hh, all_profiles, is_api=True):
+            if not self._require_access(hh, get_allowed_profiles_for_shared_page(hh, "/conflicts.html"), is_api=True):
                 return
             try:
                 members = hh.get("members") or []
@@ -4767,6 +5089,22 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 self._send_json(500, {"error": str(exc)})
             return
 
+        if path == "/api/shared/contacts/fetch-photo":
+            user = self._require_access(hh, get_allowed_profiles_for_shared_page(hh, "/contacts.html"), is_api=True)
+            if not user:
+                return
+            try:
+                body = json.loads(self._read_body().decode("utf-8"))
+                url = str((body or {}).get("url") or "").strip()
+                data_url, err = fetch_external_contact_photo(url)
+                if err or not data_url:
+                    self._send_json(502, {"error": err or "Could not fetch image"})
+                    return
+                self._send_json(200, {"ok": True, "dataUrl": data_url})
+            except Exception as exc:
+                self._send_json(400, {"error": str(exc)})
+            return
+
         if path == "/api/health-sync":
             cfg = load_config(hh)
             qs = parse_qs(parsed.query)
@@ -4786,7 +5124,7 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             return
 
         if path == "/api/health":
-            user = self._require_access(hh, all_profiles, is_api=True)
+            user = self._require_access(hh, adult_wallboard_profiles, is_api=True)
             if not user:
                 return
             try:
@@ -4891,10 +5229,10 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             if not self._require_access(hh, private_allowed, is_api=False):
                 return
         elif path in SHARED_PAGES:
-            if not self._require_access(hh, all_profiles, is_api=False):
+            if not self._require_access(hh, get_allowed_profiles_for_shared_page(hh, path), is_api=False):
                 return
         elif path not in PUBLIC_STATIC and path.endswith(".html"):
-            if not self._require_access(hh, all_profiles, is_api=False):
+            if not self._require_access(hh, adult_wallboard_profiles, is_api=False):
                 return
 
         super().do_GET()
@@ -4905,6 +5243,7 @@ class DashboardHandler(SimpleHTTPRequestHandler):
         qs = parse_qs(parsed.query)
         hh = load_household()
         all_profiles = get_all_profile_ids(hh)
+        adult_wallboard_profiles = get_adult_and_wallboard_profile_ids(hh)
         member_ids = set(get_members_map(hh).keys())
 
         if path == "/api/auth/login":
@@ -4914,7 +5253,7 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 pin_input = str(body.get("pin") or "").strip()
                 auth_cfg = load_auth_config(hh)
                 info = auth_cfg.get("profiles", {}).get(profile_id)
-                if not info:
+                if not info or profile_id not in all_profiles:
                     self._send_json(400, {"error": "Unknown profile"})
                     return
                 expected_pin = str(info.get("pin") or "").strip()
@@ -4958,7 +5297,7 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             return
 
         if path == "/api/admin/unlock":
-            user = self._require_access(hh, all_profiles, is_api=True)
+            user = self._require_access(hh, adult_wallboard_profiles, is_api=True)
             if not user:
                 return
             try:
@@ -4990,7 +5329,7 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             return
 
         if path == "/api/admin/lock":
-            user = self._require_access(hh, all_profiles, is_api=True)
+            user = self._require_access(hh, adult_wallboard_profiles, is_api=True)
             if not user:
                 return
             admin_hdr = f"{ADMIN_COOKIE_NAME}=; Max-Age=0; Path=/; HttpOnly; SameSite=Lax"
@@ -4998,7 +5337,7 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             return
 
         if path == "/api/admin/pin":
-            user = self._require_access(hh, all_profiles, is_api=True)
+            user = self._require_access(hh, adult_wallboard_profiles, is_api=True)
             if not user:
                 return
             try:
@@ -5059,7 +5398,7 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             return
 
         if path == "/api/admin/household":
-            user = self._require_access(hh, all_profiles, is_api=True)
+            user = self._require_access(hh, adult_wallboard_profiles, is_api=True)
             if not user:
                 return
             if not self._require_admin(hh, user):
@@ -5133,6 +5472,7 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                                 target["accent"] = acc
 
                 if isinstance(body.get("dependents"), list):
+                    valid_accents = {"accent", "purple", "green", "yellow", "red"}
                     dep_map = {str(d.get("id")): d for d in (hh.get("dependents") or []) if isinstance(d, dict) and d.get("id")}
                     for d_in in body["dependents"]:
                         if not isinstance(d_in, dict):
@@ -5147,8 +5487,24 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                                 self._send_json(400, {"error": f"Dependent '{did}' display name must be 1–60 characters"})
                                 return
                             if dn != target.get("displayName"):
-                                changes.append(f"Dependent {did} name: {target.get('displayName', did)} → {dn}")
+                                changes.append(f"Child {did} name: {target.get('displayName', did)} → {dn}")
                                 target["displayName"] = dn
+                        if "accent" in d_in:
+                            acc = str(d_in.get("accent") or "").strip().lower()
+                            if acc in valid_accents and acc != target.get("accent", "yellow"):
+                                changes.append(f"Child {did} accent: {target.get('accent', 'yellow')} → {acc}")
+                                target["accent"] = acc
+                        if "loginEnabled" in d_in:
+                            le = bool(d_in["loginEnabled"])
+                            if le != bool(target.get("loginEnabled", False)):
+                                changes.append(f"Child {did} login view: {'enabled' if le else 'disabled'}")
+                                target["loginEnabled"] = le
+                        if "allowedPages" in d_in:
+                            ap = sanitize_child_allowed_pages(d_in.get("allowedPages"))
+                            old_ap = sanitize_child_allowed_pages(target.get("allowedPages"))
+                            if ap != old_ap:
+                                changes.append(f"Child {did} allowed pages updated ({len(ap)} pages)")
+                                target["allowedPages"] = ap
 
                 if isinstance(body.get("ui"), dict) and "maxNavCategories" in body["ui"]:
                     try:
@@ -5218,8 +5574,198 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 self._send_json(500, {"error": str(exc)})
             return
 
+        if path == "/api/admin/children":
+            user = self._require_access(hh, adult_wallboard_profiles, is_api=True)
+            if not user:
+                return
+            if not self._require_admin(hh, user):
+                return
+            try:
+                body = json.loads(self._read_body().decode("utf-8"))
+                action = str(body.get("action") or "").strip().lower()
+                valid_accents = {"accent", "purple", "green", "yellow", "red"}
+                deps = hh.setdefault("dependents", [])
+
+                if action == "add":
+                    dn = str(body.get("displayName") or "").strip()
+                    if not dn or len(dn) > 60:
+                        self._send_json(400, {"error": "Child display name must be 1–60 characters"})
+                        return
+                    acc = str(body.get("accent") or "yellow").strip().lower()
+                    if acc not in valid_accents:
+                        acc = "yellow"
+                    login_enabled = bool(body.get("loginEnabled", False))
+                    allowed_pages = sanitize_child_allowed_pages(body.get("allowedPages"))
+                    pin = str(body.get("pin") or "").strip()
+                    if pin and (len(pin) < 4 or len(pin) > 16):
+                        self._send_json(400, {"error": "Child PIN must be 4–16 characters (or blank)"})
+                        return
+
+                    existing_ids = set(get_members_map(hh).keys()) | {str(d.get("id") or "").lower() for d in deps if isinstance(d, dict)}
+                    wb_id = get_wallboard_id(hh)
+                    if wb_id:
+                        existing_ids.add(wb_id.lower())
+                    cid = slugify_child_id(dn, existing_ids)
+                    data_rel = "shared/child.json" if not deps else f"shared/child_{cid}.json"
+                    new_dep = {
+                        "id": cid,
+                        "displayName": dn,
+                        "dataFile": data_rel,
+                        "mealsField": cid,
+                        "page": "/child.html",
+                        "accent": acc,
+                        "loginEnabled": login_enabled,
+                        "allowedPages": allowed_pages,
+                    }
+                    deps.append(new_dep)
+                    target_file = get_child_file(hh, cid)
+                    if not target_file.exists():
+                        atomic_write_json(target_file, default_child_data(dn))
+                    atomic_write_json(HOUSEHOLD_FILE, hh)
+                    auth_cfg = load_auth_config(hh)
+                    if login_enabled and pin and cid in auth_cfg.get("profiles", {}):
+                        auth_cfg["profiles"][cid]["pin"] = hash_pin(pin)
+                        atomic_write_json(AUTH_CONFIG_FILE, auth_cfg)
+
+                    summary = f"Added child profile: {dn}"
+                    details = [f"ID: {cid}", f"Login view: {'enabled' if login_enabled else 'disabled'}", f"Allowed pages: {', '.join(allowed_pages)}"]
+                    append_activity(hh, user, "web", "family", "/admin.html", summary, details)
+                    append_history_entries(
+                        SHARED_HISTORY_FILE,
+                        [{
+                            "scope": "shared",
+                            "area": "family",
+                            "category": "Child Management",
+                            "subjectId": f"child-profile-{cid}",
+                            "subjectTitle": dn,
+                            "actor": user,
+                            "source": "web",
+                            "summary": summary,
+                            "details": details,
+                        }],
+                    )
+                    self._send_json(200, {"ok": True, "child": new_dep, "household": build_public_household(hh, user)})
+                    return
+
+                if action == "update":
+                    cid = str(body.get("id") or "").strip().lower()
+                    target = next((d for d in deps if isinstance(d, dict) and str(d.get("id") or "").strip().lower() == cid), None)
+                    if not target:
+                        self._send_json(404, {"error": "Child profile not found"})
+                        return
+                    changes: list[str] = []
+                    if "displayName" in body:
+                        dn = str(body.get("displayName") or "").strip()
+                        if not dn or len(dn) > 60:
+                            self._send_json(400, {"error": "Child display name must be 1–60 characters"})
+                            return
+                        if dn != target.get("displayName"):
+                            changes.append(f"Name: {target.get('displayName', cid)} → {dn}")
+                            target["displayName"] = dn
+                    if "accent" in body:
+                        acc = str(body.get("accent") or "").strip().lower()
+                        if acc in valid_accents and acc != target.get("accent", "yellow"):
+                            changes.append(f"Accent: {target.get('accent', 'yellow')} → {acc}")
+                            target["accent"] = acc
+                    if "loginEnabled" in body:
+                        le = bool(body["loginEnabled"])
+                        if le != bool(target.get("loginEnabled", False)):
+                            changes.append(f"Login view: {'enabled' if le else 'disabled'}")
+                            target["loginEnabled"] = le
+                    if "allowedPages" in body:
+                        ap = sanitize_child_allowed_pages(body.get("allowedPages"))
+                        old_ap = sanitize_child_allowed_pages(target.get("allowedPages"))
+                        if ap != old_ap:
+                            changes.append(f"Allowed pages: {', '.join(ap)}")
+                            target["allowedPages"] = ap
+                    atomic_write_json(HOUSEHOLD_FILE, hh)
+                    load_auth_config(hh)
+                    if changes:
+                        summary = f"Updated child profile: {target.get('displayName', cid)}"
+                        append_activity(hh, user, "web", "family", "/admin.html", summary, changes)
+                        append_history_entries(
+                            SHARED_HISTORY_FILE,
+                            [{
+                                "scope": "shared",
+                                "area": "family",
+                                "category": "Child Management",
+                                "subjectId": f"child-profile-{cid}",
+                                "subjectTitle": str(target.get("displayName") or cid),
+                                "actor": user,
+                                "source": "web",
+                                "summary": summary,
+                                "details": changes,
+                            }],
+                        )
+                    self._send_json(200, {"ok": True, "changes": changes, "household": build_public_household(hh, user)})
+                    return
+
+                if action == "set-pin":
+                    cid = str(body.get("id") or "").strip().lower()
+                    target = next((d for d in deps if isinstance(d, dict) and str(d.get("id") or "").strip().lower() == cid), None)
+                    if not target:
+                        self._send_json(404, {"error": "Child profile not found"})
+                        return
+                    new_pin = str(body.get("pin") or "").strip()
+                    if new_pin and (len(new_pin) < 4 or len(new_pin) > 16):
+                        self._send_json(400, {"error": "Child PIN must be 4–16 characters (or blank to clear)"})
+                        return
+                    auth_cfg = load_auth_config(hh)
+                    pinfo = auth_cfg.setdefault("profiles", {}).setdefault(
+                        cid,
+                        {
+                            "displayName": target.get("displayName", cid.title()),
+                            "home": sanitize_child_allowed_pages(target.get("allowedPages"))[0],
+                            "accent": target.get("accent", "yellow"),
+                            "role": "child",
+                            "pin": "",
+                        },
+                    )
+                    pinfo["pin"] = hash_pin(new_pin) if new_pin else ""
+                    atomic_write_json(AUTH_CONFIG_FILE, auth_cfg)
+                    summary = f"{'Updated' if new_pin else 'Cleared'} login PIN for {target.get('displayName', cid)}"
+                    append_activity(hh, user, "web", "family", "/admin.html", summary, ["Child login security updated"])
+                    self._send_json(200, {"ok": True, "hasPin": bool(new_pin), "household": build_public_household(hh, user)})
+                    return
+
+                if action == "remove":
+                    cid = str(body.get("id") or "").strip().lower()
+                    idx = next((i for i, d in enumerate(deps) if isinstance(d, dict) and str(d.get("id") or "").strip().lower() == cid), None)
+                    if idx is None:
+                        self._send_json(404, {"error": "Child profile not found"})
+                        return
+                    removed = deps.pop(idx)
+                    atomic_write_json(HOUSEHOLD_FILE, hh)
+                    auth_cfg = load_auth_config(hh)
+                    if cid in (auth_cfg.get("profiles") or {}):
+                        auth_cfg["profiles"].pop(cid, None)
+                        atomic_write_json(AUTH_CONFIG_FILE, auth_cfg)
+                    summary = f"Removed child profile from household: {removed.get('displayName', cid)}"
+                    append_activity(hh, user, "web", "family", "/admin.html", summary, ["Data file retained on disk"])
+                    append_history_entries(
+                        SHARED_HISTORY_FILE,
+                        [{
+                            "scope": "shared",
+                            "area": "family",
+                            "category": "Child Management",
+                            "subjectId": f"child-profile-{cid}",
+                            "subjectTitle": str(removed.get("displayName") or cid),
+                            "actor": user,
+                            "source": "web",
+                            "summary": summary,
+                            "details": ["Data file retained on disk"],
+                        }],
+                    )
+                    self._send_json(200, {"ok": True, "removedId": cid, "household": build_public_household(hh, user)})
+                    return
+
+                self._send_json(400, {"error": "Unknown action (expected 'add', 'update', 'set-pin', or 'remove')"})
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
         if path == "/api/admin/reset":
-            user = self._require_access(hh, all_profiles, is_api=True)
+            user = self._require_access(hh, adult_wallboard_profiles, is_api=True)
             if not user:
                 return
             if not self._require_admin(hh, user):
@@ -5308,7 +5854,7 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             return
 
         if path == "/api/auth/pin":
-            user = self._require_access(hh, all_profiles, is_api=True)
+            user = self._require_access(hh, adult_wallboard_profiles, is_api=True)
             if not user:
                 return
             try:
@@ -5360,7 +5906,7 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             return
 
         if path == "/api/activity/log":
-            user = self._require_access(hh, all_profiles, is_api=True)
+            user = self._require_access(hh, adult_wallboard_profiles, is_api=True)
             if not user:
                 return
             try:
@@ -5460,7 +6006,7 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             return
 
         if path == "/api/history/snapshot":
-            user = self._require_access(hh, all_profiles, is_api=True)
+            user = self._require_access(hh, adult_wallboard_profiles, is_api=True)
             if not user:
                 return
             try:
@@ -5552,7 +6098,7 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             return
 
         if path == "/api/history/note":
-            user = self._require_access(hh, all_profiles, is_api=True)
+            user = self._require_access(hh, adult_wallboard_profiles, is_api=True)
             if not user:
                 return
             try:
@@ -5681,7 +6227,7 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             return
 
         if path == "/api/household/ui":
-            user = self._require_access(hh, get_all_profile_ids(hh), is_api=True)
+            user = self._require_access(hh, adult_wallboard_profiles, is_api=True)
             if not user:
                 return
             try:
@@ -5937,7 +6483,7 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             return
 
         if path == "/api/shared/custom-page":
-            user = self._require_access(hh, all_profiles, is_api=True)
+            user = self._require_access(hh, adult_wallboard_profiles, is_api=True)
             if not user:
                 return
             try:
@@ -5988,14 +6534,18 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             "/api/shared/house",
             "/api/shared/maintenance",
             "/api/shared/contacts",
+            "/api/shared/family-tree",
             "/api/shared/media",
             "/api/shared/diary",
         ):
-            user = self._require_access(hh, all_profiles, is_api=True)
+            required_page = SHARED_API_PAGE_MAP[path]
+            user = self._require_access(hh, get_allowed_profiles_for_shared_page(hh, required_page), is_api=True)
             if not user:
                 return
+            req_child_id = (qs.get("id") or [""])[0].strip() or None
+            eff_child_id = user if is_child_profile(hh, user) else req_child_id
             target_map = {
-                "/api/shared/child": (get_child_file(hh), "child", "/child.html"),
+                "/api/shared/child": (get_child_file(hh, eff_child_id), "child", "/child.html"),
                 "/api/shared/meals": (MEALS_FILE, "meals", "/meals.html"),
                 "/api/shared/shopping": (SHOPPING_FILE, "shopping", "/shopping.html"),
                 "/api/shared/sync": (SYNC_FILE, "sync", "/sync.html"),
@@ -6005,6 +6555,7 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 "/api/shared/house": (HOUSE_FILE, "house", "/house.html"),
                 "/api/shared/maintenance": (MAINTENANCE_FILE, "maintenance", "/maintenance.html"),
                 "/api/shared/contacts": (CONTACTS_FILE, "contacts", "/contacts.html"),
+                "/api/shared/family-tree": (FAMILY_TREE_FILE, "family-tree", "/family-tree.html"),
                 "/api/shared/media": (MEDIA_FILE, "media", "/media.html"),
                 "/api/shared/diary": (DIARY_FILE, "diary", "/diary.html"),
             }
@@ -6046,6 +6597,22 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 self._send_json(200, {"ok": True, "updatedAt": data["updatedAt"]})
             except Exception as exc:
                 self._send_json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/shared/contacts/fetch-photo":
+            user = self._require_access(hh, get_allowed_profiles_for_shared_page(hh, "/contacts.html"), is_api=True)
+            if not user:
+                return
+            try:
+                body = json.loads(self._read_body().decode("utf-8"))
+                url = str((body or {}).get("url") or "").strip()
+                data_url, err = fetch_external_contact_photo(url)
+                if err or not data_url:
+                    self._send_json(502, {"error": err or "Could not fetch image"})
+                    return
+                self._send_json(200, {"ok": True, "dataUrl": data_url})
+            except Exception as exc:
+                self._send_json(400, {"error": str(exc)})
             return
 
         if path == "/api/health-sync":
@@ -6158,7 +6725,7 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             return
 
         if path == "/api/sync/bundle":
-            user = self._require_access(hh, all_profiles, is_api=True)
+            user = self._require_access(hh, adult_wallboard_profiles, is_api=True)
             if not user:
                 return
             try:

@@ -31,6 +31,7 @@
     "/house.html",
     "/maintenance.html",
     "/contacts.html",
+    "/family-tree.html",
     "/media.html",
     "/diary.html",
     "/sync.html",
@@ -296,6 +297,7 @@
       { id: "shopping", label: "Shopping List", href: "/shopping.html", enabled: true, status: "active" },
       { id: "house", label: "House", href: "/house.html", enabled: true, status: "active" },
       { id: "contacts", label: "Contacts", href: "/contacts.html", enabled: true, status: "active" },
+      { id: "family-tree", label: "Family Tree", href: "/family-tree.html", enabled: true, status: "active" },
       { id: "media", label: "Media & Books", href: "/media.html", enabled: true, status: "active" },
       { id: "diary", label: "Diary", href: "/diary.html", enabled: true, status: "active" },
       { id: "sync", label: "Weekly Sync", href: "/sync.html", enabled: true, status: "active" },
@@ -725,6 +727,15 @@
         const bits = [ct.category, ct.relationship, ct.company, ct.role, ct.phone, ct.email, ct.address, (ct.tags || []).join(", "), ct.notes, logText]
           .filter(Boolean).join(" · ");
         maybeAdd(ct.name || ct.company || "Contact", bits, "contacts.html", "Contacts");
+      }
+    });
+
+    const ftDoc = await dbGet("shared/family_tree.json", {});
+    (ftDoc.people || []).forEach(fp => {
+      if (fp) {
+        const lifespan = [fp.birthYear, fp.deathYear].filter(Boolean).join("-");
+        const bits = [fp.relationLabel, fp.branch, lifespan, fp.location, fp.notes].filter(Boolean).join(" · ");
+        maybeAdd(fp.name || "Family Member", bits, "family-tree.html", "Family Tree");
       }
     });
 
@@ -1590,6 +1601,12 @@
         page: "/contacts.html",
         def: () => ({ version: 1, updatedAt: null, contacts: [] })
       },
+      "/api/shared/family-tree": {
+        key: "shared/family_tree.json",
+        area: "family-tree",
+        page: "/family-tree.html",
+        def: () => ({ version: 1, updatedAt: null, people: [] })
+      },
       "/api/shared/media": {
         key: "shared/media.json",
         area: "media",
@@ -2128,6 +2145,7 @@
     "/api/shared/house",
     "/api/shared/maintenance",
     "/api/shared/contacts",
+    "/api/shared/family-tree",
     "/api/shared/media",
     "/api/shared/diary",
     "/api/shared/priorities",
@@ -2427,6 +2445,7 @@
       "/api/shared/house",
       "/api/shared/maintenance",
       "/api/shared/contacts",
+    "/api/shared/family-tree",
       "/api/shared/media",
       "/api/shared/diary",
       "/api/shared/priorities",

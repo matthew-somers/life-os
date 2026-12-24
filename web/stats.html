@@ -394,6 +394,99 @@
     .steam-name { font-weight: 650; font-size: 14px; }
     .steam-meta { display: flex; justify-content: space-between; font-size: 12px; color: var(--text-muted); font-family: var(--mono); }
 
+    /* About Me & Personal Stats */
+    .about-layout {
+      display: grid;
+      grid-template-columns: 1.15fr 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+    @media (max-width: 860px) { .about-layout { grid-template-columns: 1fr; } }
+    .about-bio {
+      font-size: 13.5px;
+      color: var(--text);
+      line-height: 1.5;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+    .about-bio.empty { color: var(--text-muted); font-style: italic; }
+    .about-facts-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(135px, 1fr));
+      gap: 8px;
+    }
+    .about-fact {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+    }
+    .about-fact .af-k {
+      font-size: 10.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+    .about-fact .af-v {
+      font-family: var(--mono);
+      font-size: 14px;
+      font-weight: 650;
+      margin-top: 2px;
+      word-break: break-word;
+    }
+    .about-fact .af-s {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+    .tag-row { display: flex; flex-wrap: wrap; gap: 6px; }
+    .tag-pill {
+      font-size: 11.5px;
+      padding: 3px 9px;
+      border-radius: 99px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .about-editor {
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+    }
+    .about-editor.open { display: flex; }
+    .profile-form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+      gap: 10px;
+    }
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    .field label {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .field input, .field textarea { width: 100%; }
+    .field.wide { grid-column: 1 / -1; }
+    .custom-stat-row {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .ach-card.unlocked.cat-health { border-color: var(--green); }
+    .ach-card.unlocked.cat-health .ach-icon { background: var(--green-soft); color: var(--green); border-color: var(--green); }
+    .ach-card.unlocked.cat-conflicts { border-color: var(--purple); }
+    .ach-card.unlocked.cat-conflicts .ach-icon { background: var(--purple-soft); color: var(--purple); border-color: var(--purple); }
+    .ach-card.unlocked.cat-household { border-color: var(--accent); }
+    .ach-card.unlocked.cat-household .ach-icon { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+
     .toast {
       position: fixed;
       bottom: 18px;
@@ -469,6 +562,81 @@
       </div>
     </section>
 
+    <!-- About Me & Personal Stats -->
+    <section class="panel" style="margin-bottom: 18px; border-top: 3px solid var(--accent);">
+      <h2>
+        <span>About Me &amp; My Stats</span>
+        <div style="display:flex; gap:8px; align-items:center;">
+          <span class="badge" id="aboutUpdatedBadge">Auto + Profile</span>
+          <button class="small" id="btnToggleAboutEdit">Edit About Me</button>
+        </div>
+      </h2>
+
+      <div class="about-layout">
+        <div style="display:flex; flex-direction:column; gap:10px;">
+          <div id="aboutBioDisplay" class="about-bio empty">Add a short bio, sizes, PRs, or personal facts via Edit About Me.</div>
+          <div class="about-facts-grid" id="aboutProfileFacts"></div>
+          <div class="tag-row" id="aboutHobbiesRow"></div>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:8px;">
+          <div style="font-size:11px; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.05em; font-weight:600;">Live Telemetry Stats</div>
+          <div class="about-facts-grid" id="aboutLiveStats"></div>
+        </div>
+      </div>
+
+      <div class="about-editor" id="aboutEditor">
+        <div class="profile-form-grid">
+          <div class="field wide">
+            <label for="profBio">About Me / Bio</label>
+            <textarea id="profBio" rows="2" placeholder="Short bio, current focus, or personal motto..."></textarea>
+          </div>
+          <div class="field">
+            <label for="profBirthDate">Birthdate</label>
+            <input type="date" id="profBirthDate" />
+          </div>
+          <div class="field">
+            <label for="profHeight">Height</label>
+            <input type="text" id="profHeight" placeholder="e.g., 5'10&quot; or 178 cm" />
+          </div>
+          <div class="field">
+            <label for="profBloodType">Blood Type</label>
+            <input type="text" id="profBloodType" placeholder="e.g., O+" />
+          </div>
+          <div class="field">
+            <label for="profShirtSize">Shirt Size</label>
+            <input type="text" id="profShirtSize" placeholder="e.g., M / L" />
+          </div>
+          <div class="field">
+            <label for="profPantsSize">Pants / Waist</label>
+            <input type="text" id="profPantsSize" placeholder="e.g., 32x30" />
+          </div>
+          <div class="field">
+            <label for="profShoeSize">Shoe Size</label>
+            <input type="text" id="profShoeSize" placeholder="e.g., 10.5 US" />
+          </div>
+          <div class="field wide">
+            <label for="profHobbies">Interests &amp; Hobbies (comma-separated)</label>
+            <input type="text" id="profHobbies" placeholder="e.g., Trail Running, Local-First Software, Strategy Games, Cooking" />
+          </div>
+        </div>
+
+        <div style="display:flex; flex-direction:column; gap:6px;">
+          <div style="font-size:11px; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.04em; font-weight:600;">Custom Stats &amp; Personal Bests</div>
+          <div id="customStatsEditorList" style="display:flex; flex-direction:column; gap:6px;"></div>
+          <div class="custom-stat-row">
+            <input type="text" id="newStatLabel" placeholder="Stat label (e.g., 5K PR, Coffee Order)" style="flex:1; min-width:150px;" />
+            <input type="text" id="newStatValue" placeholder="Value (e.g., 23:45, Black / Oat)" style="flex:1; min-width:150px;" />
+            <button class="small" id="btnAddCustomStat" type="button">+ Add Stat</button>
+          </div>
+        </div>
+
+        <div style="display:flex; gap:8px; justify-content:flex-end;">
+          <button class="small" id="btnCancelAboutEdit" type="button">Cancel</button>
+          <button class="primary small" id="btnSaveAbout" type="button">Save About Me</button>
+        </div>
+      </div>
+    </section>
+
     <!-- Analytics Panels -->
     <section class="analytics-grid">
       <!-- Completion Activity Timeline -->
@@ -514,6 +682,9 @@
       <div class="ach-header">
         <h2>Achievements &amp; Milestones <span class="badge gold" id="achSummaryBadge">0 unlocked</span></h2>
         <div class="ach-controls">
+          <select id="achCatFilter" aria-label="Filter achievements by category" style="font-size:12px; padding:4px 8px;">
+            <option value="all">All Categories</option>
+          </select>
           <button class="seg-btn active" data-afilter="all">All</button>
           <button class="seg-btn" data-afilter="unlocked">Unlocked</button>
           <button class="seg-btn" data-afilter="locked">Locked</button>
@@ -539,7 +710,20 @@
 
     let state = null;
     let achFilter = "all";
+    let achCategoryFilter = "all";
     let diskSyncAvailable = false;
+    let extraMetrics = {
+      health: null,
+      conflicts: null,
+      sync: null,
+      maintenance: null,
+      child: null,
+      meals: null,
+      activity: null,
+      steamGamesCount: 0,
+      playniteGamesCount: 0
+    };
+    let editingCustomStats = [];
 
     function localDateISO(d = new Date()) {
       const y = d.getFullYear();
@@ -571,6 +755,7 @@
           if (res.ok) {
             state = await res.json();
             if (!Array.isArray(state.customAchievements)) state.customAchievements = [];
+            if (!state.profile || typeof state.profile !== "object") state.profile = {};
             localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
             setSyncStatus(true, `Live from state.json (${state.updatedAt || "now"})`);
             renderAll();
@@ -584,6 +769,7 @@
       if (raw) {
         state = JSON.parse(raw);
         if (!Array.isArray(state.customAchievements)) state.customAchievements = [];
+        if (!state.profile || typeof state.profile !== "object") state.profile = {};
         setSyncStatus(false, "Loaded from browser localStorage");
         renderAll();
       } else {
@@ -624,6 +810,181 @@
       return g ? g.status : "";
     }
 
+    async function fetchJsonSafe(url) {
+      try {
+        const res = await fetch(url, { cache: "no-store" });
+        if (!res.ok) return null;
+        return await res.json();
+      } catch {
+        return null;
+      }
+    }
+
+    async function loadExtraMetrics() {
+      if (!window.location.protocol.startsWith("http")) return;
+      const [health, conflicts, sync, maintenance, child, meals, activity] = await Promise.all([
+        fetchJsonSafe("/api/health"),
+        fetchJsonSafe("/api/shared/conflicts"),
+        fetchJsonSafe("/api/shared/sync"),
+        fetchJsonSafe("/api/shared/maintenance"),
+        fetchJsonSafe("/api/shared/child"),
+        fetchJsonSafe("/api/shared/meals"),
+        fetchJsonSafe("/api/activity")
+      ]);
+      extraMetrics.health = health;
+      extraMetrics.conflicts = conflicts;
+      extraMetrics.sync = sync;
+      extraMetrics.maintenance = maintenance;
+      extraMetrics.child = child;
+      extraMetrics.meals = meals;
+      extraMetrics.activity = activity;
+      if (state) renderAll();
+    }
+
+    function computeHealthSummary() {
+      const h = extraMetrics.health;
+      if (!h || !h.currentUser || !h.users || !h.users[h.currentUser]) return null;
+      const u = h.users[h.currentUser];
+      const daily = u.daily || {};
+      const workouts = Array.isArray(u.workouts) ? u.workouts : [];
+      const dates = Object.keys(daily).sort();
+
+      let stepsDays = 0;
+      let days10k = 0;
+      let days20k = 0;
+      let totalSteps = 0;
+      let maxSteps = 0;
+      let maxStepsDate = "";
+      let weightDays = 0;
+      let latestWeight = null;
+      let latestWeightDate = "";
+      let latestBodyFat = null;
+
+      let best10kStreak = 0;
+      let curStreak = 0;
+      let prev10kDateMs = null;
+
+      const now = new Date();
+      const cutoff30 = localDateISO(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 29));
+      const cutoff7 = localDateISO(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6));
+      let steps30Sum = 0;
+      let steps30Count = 0;
+
+      for (const d of dates) {
+        const rec = daily[d] || {};
+        const st = Number(rec.steps || 0);
+        if (st > 0) {
+          stepsDays += 1;
+          totalSteps += st;
+          if (st > maxSteps) {
+            maxSteps = st;
+            maxStepsDate = d;
+          }
+          if (d >= cutoff30) {
+            steps30Sum += st;
+            steps30Count += 1;
+          }
+        }
+        if (st >= 10000) {
+          days10k += 1;
+          const ms = Date.parse(d + "T00:00:00Z");
+          if (prev10kDateMs !== null && Math.round((ms - prev10kDateMs) / 86400000) === 1) {
+            curStreak += 1;
+          } else {
+            curStreak = 1;
+          }
+          if (curStreak > best10kStreak) best10kStreak = curStreak;
+          prev10kDateMs = ms;
+        }
+        if (st >= 20000) days20k += 1;
+        if (rec.weightLbs !== null && rec.weightLbs !== undefined && Number(rec.weightLbs) > 0) {
+          weightDays += 1;
+          latestWeight = Number(rec.weightLbs);
+          latestWeightDate = d;
+        }
+        if (rec.bodyFatPct !== null && rec.bodyFatPct !== undefined && Number(rec.bodyFatPct) > 0) {
+          latestBodyFat = Number(rec.bodyFatPct);
+        }
+      }
+
+      let totalWorkoutMiles = 0;
+      let workouts7d = 0;
+      let runsCount = 0;
+      for (const w of workouts) {
+        totalWorkoutMiles += Number(w.distanceMiles || 0);
+        if ((w.date || "") >= cutoff7) workouts7d += 1;
+        if (String(w.type || "").toUpperCase().includes("RUN")) runsCount += 1;
+      }
+
+      return {
+        dailyCount: dates.length,
+        stepsDays,
+        days10k,
+        days20k,
+        totalSteps,
+        maxSteps,
+        maxStepsDate,
+        best10kStreak,
+        avgSteps30d: steps30Count ? Math.round(steps30Sum / steps30Count) : 0,
+        weightDays,
+        latestWeight,
+        latestWeightDate,
+        latestBodyFat,
+        workoutsCount: workouts.length,
+        workouts7d,
+        totalWorkoutMiles: Math.round(totalWorkoutMiles * 10) / 10,
+        runsCount
+      };
+    }
+
+    function computeConflictSummary() {
+      const cf = extraMetrics.conflicts;
+      const act = extraMetrics.activity;
+      const list = cf && Array.isArray(cf.conflicts) ? cf.conflicts : [];
+      const activityCheckins = act && Array.isArray(act.entries)
+        ? act.entries.filter(e => e && (e.page === "/conflicts.html" || e.area === "conflicts")).length
+        : 0;
+      if (!cf && !activityCheckins) return null;
+      let withGroundAndPlan = 0;
+      let updatedAfterCreate = 0;
+      let experimenting = 0;
+      let resolved = 0;
+      for (const c of list) {
+        if ((c.sharedGround || "").trim() && (c.currentPlan || "").trim()) withGroundAndPlan += 1;
+        if (c.updatedAt && c.createdAt && String(c.updatedAt).slice(0, 10) > String(c.createdAt).slice(0, 10)) {
+          updatedAfterCreate += 1;
+        }
+        if (c.status === "Experimenting") experimenting += 1;
+        if (c.status === "Resolved") resolved += 1;
+      }
+      return {
+        total: list.length,
+        withGroundAndPlan,
+        updatedAfterCreate,
+        activityCheckins,
+        checkins: Math.max(updatedAfterCreate, activityCheckins),
+        experimenting,
+        resolved
+      };
+    }
+
+    function formatCompactNumber(n) {
+      if (n >= 1000000) return `${(n / 1000000).toFixed(1)}M`;
+      if (n >= 10000) return `${(n / 1000).toFixed(1)}k`;
+      return Number(n || 0).toLocaleString();
+    }
+
+    function calcAgeYears(birthDate) {
+      if (!birthDate) return null;
+      const m = String(birthDate).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (!m) return null;
+      const by = Number(m[1]), bm = Number(m[2]) - 1, bd = Number(m[3]);
+      const today = new Date();
+      let age = today.getFullYear() - by;
+      if (today.getMonth() < bm || (today.getMonth() === bm && today.getDate() < bd)) age -= 1;
+      return age >= 0 && age < 130 ? age : null;
+    }
+
     function computeAchievements() {
       const upcomingDone = (state.upcomingTasks || []).filter(t => t.done).length;
       const weeklyDone = (state.weeklyHabits || []).filter(h => h.done).length;
@@ -631,12 +992,32 @@
       const m = state.metrics || {};
 
       const goalsDone = (state.goals || []).filter(g => g.status === "Done").length;
-      const goalsTotal = (state.goals || []).length;
       const tasksDone = (state.goals || []).reduce((acc, g) => acc + (g.tasks || []).filter(t => t.done).length, 0);
       const wStart = Number(m.weightStart ?? 0);
       const wCur = Number(m.weightCurrent ?? 0);
       const wGoal = Number(m.weightGoal ?? 0);
       const hasWeightGoal = wStart > 0 && wGoal > 0 && wStart > wGoal;
+
+      const hs = computeHealthSummary();
+      const cs = computeConflictSummary();
+
+      const syncAgreements = extraMetrics.sync && Array.isArray(extraMetrics.sync.activeAgreements)
+        ? extraMetrics.sync.activeAgreements.length : 0;
+      const maintTasks = extraMetrics.maintenance && Array.isArray(extraMetrics.maintenance.tasks)
+        ? extraMetrics.maintenance.tasks : [];
+      const maintCompletions = maintTasks.reduce((acc, t) => {
+        const hist = Array.isArray(t.history) ? t.history.length : 0;
+        return acc + (hist > 0 ? hist : (t.lastCompleted ? 1 : 0));
+      }, 0);
+      const mealRot = extraMetrics.meals && Array.isArray(extraMetrics.meals.mondayBatchRotation)
+        ? extraMetrics.meals.mondayBatchRotation.length : 0;
+      const childMilestones = extraMetrics.child && Array.isArray(extraMetrics.child.wordAndMilestoneLog)
+        ? extraMetrics.child.wordAndMilestoneLog.length : 0;
+      const actEntries = extraMetrics.activity && Array.isArray(extraMetrics.activity.entries)
+        ? extraMetrics.activity.entries : [];
+      const uniquePages = new Set(actEntries.map(e => e && (e.page || e.area)).filter(Boolean)).size;
+      const gamingSynced = (extraMetrics.steamGamesCount || 0) + (extraMetrics.playniteGamesCount || 0);
+      const customCount = (state.customAchievements || []).length;
 
       const autoList = [
         {
@@ -700,6 +1081,16 @@
           progress: `${Math.min(tasksDone, 10)}/10`
         },
         {
+          id: "a-t25",
+          code: "25T",
+          title: "Sub-Task Grinder",
+          desc: "Check off 25 goal subtasks across your active goals.",
+          category: "Goals",
+          xp: 175,
+          unlocked: tasksDone >= 25,
+          progress: `${Math.min(tasksDone, 25)}/25`
+        },
+        {
           id: "a-g1",
           code: "G1",
           title: "Goal Completed",
@@ -750,7 +1141,326 @@
             unlocked: wCur > 0 && wCur <= wGoal,
             progress: `${wCur.toFixed(1)} → ${wGoal}`
           }
-        ] : [])
+        ] : []),
+        // Health Sync & Fitness Achievements
+        ...(hs ? [
+          {
+            id: "a-health-sync",
+            code: "SYN",
+            title: "Health Telemetry Online",
+            desc: "Sync your first day of health data to Life OS.",
+            category: "Health",
+            xp: 50,
+            unlocked: hs.dailyCount >= 1,
+            progress: `${hs.dailyCount.toLocaleString()} days`
+          },
+          {
+            id: "a-health-30d",
+            code: "30D",
+            title: "Data Historian",
+            desc: "Accumulate 30+ days of synced health telemetry.",
+            category: "Health",
+            xp: 100,
+            unlocked: hs.dailyCount >= 30,
+            progress: `${Math.min(hs.dailyCount, 30)}/30 days`
+          },
+          {
+            id: "a-health-365d",
+            code: "1YR",
+            title: "Year of Telemetry",
+            desc: "Maintain 365+ days of synced health history.",
+            category: "Health",
+            xp: 200,
+            unlocked: hs.dailyCount >= 365,
+            progress: `${Math.min(hs.dailyCount, 365)}/365 days`
+          },
+          {
+            id: "a-steps-10k-1",
+            code: "10K",
+            title: "10K Step Club",
+            desc: "Log your first 10,000+ step day.",
+            category: "Health",
+            xp: 50,
+            unlocked: hs.days10k >= 1,
+            progress: `${hs.days10k.toLocaleString()} days`
+          },
+          {
+            id: "a-steps-10k-100",
+            code: "100",
+            title: "Step Centurion",
+            desc: "Hit 10,000+ steps on 100 different days.",
+            category: "Health",
+            xp: 175,
+            unlocked: hs.days10k >= 100,
+            progress: `${Math.min(hs.days10k, 100)}/100 days`
+          },
+          {
+            id: "a-steps-streak-7",
+            code: "7×",
+            title: "7-Day 10K Streak",
+            desc: "Log 10,000+ steps for 7 consecutive days.",
+            category: "Health",
+            xp: 150,
+            unlocked: hs.best10kStreak >= 7,
+            progress: `Best: ${hs.best10kStreak}d`
+          },
+          {
+            id: "a-steps-20k",
+            code: "20K",
+            title: "Ultra Walker",
+            desc: "Crush a 20,000+ step single day.",
+            category: "Health",
+            xp: 125,
+            unlocked: hs.maxSteps >= 20000,
+            progress: hs.maxSteps ? `PR: ${hs.maxSteps.toLocaleString()}` : "0 / 20,000"
+          },
+          {
+            id: "a-steps-1m",
+            code: "1M",
+            title: "Million-Step March",
+            desc: "Accumulate 1,000,000+ lifetime synced steps.",
+            category: "Health",
+            xp: 150,
+            unlocked: hs.totalSteps >= 1000000,
+            progress: `${formatCompactNumber(hs.totalSteps)} / 1M`
+          },
+          {
+            id: "a-steps-10m",
+            code: "10M",
+            title: "Ten-Million-Step Legend",
+            desc: "Accumulate 10,000,000+ lifetime synced steps.",
+            category: "Health",
+            xp: 300,
+            unlocked: hs.totalSteps >= 10000000,
+            progress: `${formatCompactNumber(hs.totalSteps)} / 10M`
+          },
+          {
+            id: "a-weighins-10",
+            code: "SCL",
+            title: "Scale Check-In",
+            desc: "Sync 10+ weigh-ins to track weight trends objectively.",
+            category: "Health",
+            xp: 75,
+            unlocked: hs.weightDays >= 10,
+            progress: `${Math.min(hs.weightDays, 10)}/10`
+          },
+          {
+            id: "a-wo-10",
+            code: "W10",
+            title: "Workout Starter",
+            desc: "Sync 10+ logged workouts.",
+            category: "Health",
+            xp: 75,
+            unlocked: hs.workoutsCount >= 10,
+            progress: `${Math.min(hs.workoutsCount, 10)}/10`
+          },
+          {
+            id: "a-wo-100",
+            code: "W1C",
+            title: "Century Athlete",
+            desc: "Sync 100+ logged workouts.",
+            category: "Health",
+            xp: 175,
+            unlocked: hs.workoutsCount >= 100,
+            progress: `${Math.min(hs.workoutsCount, 100)}/100`
+          },
+          {
+            id: "a-wo-500",
+            code: "500",
+            title: "Iron Consistency",
+            desc: "Sync 500+ logged workouts.",
+            category: "Health",
+            xp: 250,
+            unlocked: hs.workoutsCount >= 500,
+            progress: `${Math.min(hs.workoutsCount, 500)}/500`
+          },
+          {
+            id: "a-dist-100",
+            code: "100m",
+            title: "100-Mile Club",
+            desc: "Log 100+ total workout miles.",
+            category: "Health",
+            xp: 125,
+            unlocked: hs.totalWorkoutMiles >= 100,
+            progress: `${formatCompactNumber(Math.round(hs.totalWorkoutMiles))} / 100 mi`
+          },
+          {
+            id: "a-dist-1000",
+            code: "1Km",
+            title: "1,000-Mile Trailblazer",
+            desc: "Log 1,000+ total workout miles.",
+            category: "Health",
+            xp: 250,
+            unlocked: hs.totalWorkoutMiles >= 1000,
+            progress: `${formatCompactNumber(Math.round(hs.totalWorkoutMiles))} / 1,000 mi`
+          },
+          {
+            id: "a-wo-week3",
+            code: "3/W",
+            title: "Active Week",
+            desc: "Log 3+ workouts within the last 7 days.",
+            category: "Health",
+            xp: 100,
+            unlocked: hs.workouts7d >= 3,
+            progress: `${hs.workouts7d}/3 (7d)`
+          }
+        ] : []),
+        // Conflict Progression & Check-In Achievements
+        ...(cs ? [
+          {
+            id: "a-cf-logged",
+            code: "CF1",
+            title: "Cards on the Table",
+            desc: "Log your first shared topic in Conflicts & Alignment.",
+            category: "Conflicts",
+            xp: 50,
+            unlocked: cs.total >= 1,
+            progress: `${cs.total} logged`
+          },
+          {
+            id: "a-cf-ground",
+            code: "GND",
+            title: "Shared Ground Builder",
+            desc: "Write both shared ground and an action plan on 3+ conflicts.",
+            category: "Conflicts",
+            xp: 100,
+            unlocked: cs.withGroundAndPlan >= 3,
+            progress: `${Math.min(cs.withGroundAndPlan, 3)}/3`
+          },
+          {
+            id: "a-cf-checkin-1",
+            code: "CHK",
+            title: "Conflict Progression Check-In",
+            desc: "Revisit and update an active conflict topic after logging it.",
+            category: "Conflicts",
+            xp: 75,
+            unlocked: cs.checkins >= 1,
+            progress: `${cs.checkins} check-ins`
+          },
+          {
+            id: "a-cf-checkin-5",
+            code: "5×C",
+            title: "Steady Alignment",
+            desc: "Complete 5+ conflict progression check-ins.",
+            category: "Conflicts",
+            xp: 150,
+            unlocked: cs.checkins >= 5,
+            progress: `${Math.min(cs.checkins, 5)}/5`
+          },
+          {
+            id: "a-cf-exp",
+            code: "LAB",
+            title: "Lab Partner",
+            desc: "Advance a conflict topic into Experimenting or Resolved.",
+            category: "Conflicts",
+            xp: 100,
+            unlocked: (cs.experimenting + cs.resolved) >= 1,
+            progress: `${cs.experimenting} exp · ${cs.resolved} res`
+          },
+          {
+            id: "a-cf-resolved-1",
+            code: "RES",
+            title: "Peacemaker",
+            desc: "Bring your first conflict topic cleanly to Resolved.",
+            category: "Conflicts",
+            xp: 175,
+            unlocked: cs.resolved >= 1,
+            progress: `${Math.min(cs.resolved, 1)}/1`
+          },
+          {
+            id: "a-cf-resolved-5",
+            code: "5×R",
+            title: "Master Negotiator",
+            desc: "Bring 5 conflict topics all the way to Resolved.",
+            category: "Conflicts",
+            xp: 300,
+            unlocked: cs.resolved >= 5,
+            progress: `${Math.min(cs.resolved, 5)}/5`
+          }
+        ] : []),
+        // Household & Fun Cross-Module Achievements
+        ...(extraMetrics.sync ? [{
+          id: "a-sync-agree",
+          code: "SYN",
+          title: "Sunday Sync Regular",
+          desc: "Maintain 3+ active household agreements in Weekly Sync.",
+          category: "Household",
+          xp: 75,
+          unlocked: syncAgreements >= 3,
+          progress: `${Math.min(syncAgreements, 3)}/3`
+        }] : []),
+        ...(extraMetrics.maintenance ? [
+          {
+            id: "a-maint-1",
+            code: "HM1",
+            title: "Home Steward",
+            desc: "Complete your first scheduled Home Maintenance task.",
+            category: "Household",
+            xp: 75,
+            unlocked: maintCompletions >= 1,
+            progress: `${maintCompletions} done`
+          },
+          {
+            id: "a-maint-10",
+            code: "HM+",
+            title: "Housekeeper Pro",
+            desc: "Log 10+ completed Home Maintenance cycles.",
+            category: "Household",
+            xp: 150,
+            unlocked: maintCompletions >= 10,
+            progress: `${Math.min(maintCompletions, 10)}/10`
+          }
+        ] : []),
+        ...(extraMetrics.meals ? [{
+          id: "a-meals-rot",
+          code: "MLP",
+          title: "Batch Cook Architect",
+          desc: "Build a 3+ meal batch-cook rotation in Meals.",
+          category: "Household",
+          xp: 75,
+          unlocked: mealRot >= 3,
+          progress: `${Math.min(mealRot, 3)}/3`
+        }] : []),
+        ...(extraMetrics.child ? [{
+          id: "a-child-log",
+          code: "MEM",
+          title: "Milestone Chronicler",
+          desc: "Log 5+ child development words or milestones.",
+          category: "Household",
+          xp: 100,
+          unlocked: childMilestones >= 5,
+          progress: `${Math.min(childMilestones, 5)}/5`
+        }] : []),
+        ...(extraMetrics.activity ? [{
+          id: "a-activity-multi",
+          code: "HUB",
+          title: "Cross-App Operator",
+          desc: "Use and update 3+ different Life OS modules.",
+          category: "Systems",
+          xp: 100,
+          unlocked: uniquePages >= 3,
+          progress: `${Math.min(uniquePages, 3)}/3 modules`
+        }] : []),
+        {
+          id: "a-gaming-sync",
+          code: "GG",
+          title: "Gamer Telemetry",
+          desc: "Sync Steam or Playnite playtime to your Stats page.",
+          category: "Gaming",
+          xp: 75,
+          unlocked: gamingSynced >= 1,
+          progress: `${gamingSynced} games`
+        },
+        {
+          id: "a-custom-1",
+          code: "WIN",
+          title: "Trophy Collector",
+          desc: "Log your first custom personal win on the Stats page.",
+          category: "Custom",
+          xp: 50,
+          unlocked: customCount >= 1,
+          progress: `${Math.min(customCount, 1)}/1`
+        }
       ];
 
       const custom = (state.customAchievements || []).map(c => ({
@@ -775,7 +1485,11 @@
         { lvl: 3, min: 450, name: "Systems Operator" },
         { lvl: 4, min: 750, name: "Momentum Engine" },
         { lvl: 5, min: 1100, name: "Portfolio Architect" },
-        { lvl: 6, min: 1500, name: "Executive Master" }
+        { lvl: 6, min: 1500, name: "Executive Master" },
+        { lvl: 7, min: 2100, name: "Telemetry Veteran" },
+        { lvl: 8, min: 2800, name: "Life OS Strategist" },
+        { lvl: 9, min: 3600, name: "Apex Optimizer" },
+        { lvl: 10, min: 4500, name: "Grandmaster" }
       ];
       let cur = levels[0];
       let next = levels[1];
@@ -824,10 +1538,136 @@
       document.getElementById("taskPct").textContent = `${allPct}%`;
       document.getElementById("taskBar").style.width = `${allPct}%`;
 
+      renderAboutMe(rank, totalXP);
       renderTimeline(up);
       renderTierBars();
       renderTelemetry();
       renderAchievements(achs);
+    }
+
+    function renderAboutMe(rank, totalXP) {
+      const p = (state && state.profile && typeof state.profile === "object") ? state.profile : {};
+      const m = state.metrics || {};
+      const hs = computeHealthSummary();
+      const cs = computeConflictSummary();
+
+      const bioEl = document.getElementById("aboutBioDisplay");
+      if (p.bio && String(p.bio).trim()) {
+        bioEl.className = "about-bio";
+        bioEl.textContent = p.bio.trim();
+      } else {
+        bioEl.className = "about-bio empty";
+        bioEl.textContent = "Add a short bio, sizes, PRs, or personal facts via Edit About Me.";
+      }
+
+      const age = calcAgeYears(p.birthDate);
+      const profileFacts = [];
+      if (age !== null) profileFacts.push({ k: "Age", v: `${age} yrs`, s: p.birthDate });
+      else if (p.birthDate) profileFacts.push({ k: "Birthdate", v: p.birthDate });
+      if (p.height) profileFacts.push({ k: "Height", v: p.height });
+      if (p.bloodType) profileFacts.push({ k: "Blood Type", v: p.bloodType });
+      if (p.shirtSize) profileFacts.push({ k: "Shirt Size", v: p.shirtSize });
+      if (p.pantsSize) profileFacts.push({ k: "Pants", v: p.pantsSize });
+      if (p.shoeSize) profileFacts.push({ k: "Shoe Size", v: p.shoeSize });
+      if (Array.isArray(p.customStats)) {
+        p.customStats.forEach(s => {
+          if (s && s.label && s.value) profileFacts.push({ k: s.label, v: s.value });
+        });
+      }
+
+      const factsWrap = document.getElementById("aboutProfileFacts");
+      if (profileFacts.length) {
+        factsWrap.innerHTML = profileFacts.map(f => `
+          <div class="about-fact">
+            <div class="af-k">${escapeHtml(f.k)}</div>
+            <div class="af-v">${escapeHtml(f.v)}</div>
+            ${f.s ? `<div class="af-s">${escapeHtml(f.s)}</div>` : ""}
+          </div>
+        `).join("");
+      } else {
+        factsWrap.innerHTML = `<div style="grid-column:1/-1; font-size:12px; color:var(--text-muted);">No profile stats entered yet. Click <strong>Edit About Me</strong> to add height, sizes, PRs, or custom stats.</div>`;
+      }
+
+      const hobbiesWrap = document.getElementById("aboutHobbiesRow");
+      const hobbies = String(p.hobbies || "").split(",").map(s => s.trim()).filter(Boolean);
+      hobbiesWrap.innerHTML = hobbies.map(h => `<span class="tag-pill">${escapeHtml(h)}</span>`).join("");
+
+      const curWeight = (hs && hs.latestWeight) || (Number(m.weightCurrent) > 0 ? Number(m.weightCurrent) : null);
+      const goalWeight = Number(m.weightGoal) > 0 ? Number(m.weightGoal) : null;
+      const liveStats = [
+        { k: "Operator Rank", v: `Lvl ${rank.cur.lvl}`, s: `${rank.cur.name} · ${totalXP} XP` },
+        {
+          k: "Weight",
+          v: curWeight ? `${curWeight.toFixed(1)} lbs` : "—",
+          s: goalWeight ? `Goal: ${goalWeight} lbs` : (hs && hs.latestWeightDate ? `Synced ${hs.latestWeightDate}` : "Not tracked")
+        }
+      ];
+      if (hs && hs.latestBodyFat) {
+        liveStats.push({ k: "Body Fat", v: `${hs.latestBodyFat.toFixed(1)}%`, s: "Latest scale sync" });
+      }
+      if (hs) {
+        liveStats.push(
+          { k: "30d Avg Steps", v: hs.avgSteps30d ? hs.avgSteps30d.toLocaleString() : "—", s: `${hs.days10k.toLocaleString()} days ≥ 10k` },
+          { k: "Lifetime Steps", v: formatCompactNumber(hs.totalSteps), s: hs.maxSteps ? `PR: ${hs.maxSteps.toLocaleString()} (${hs.maxStepsDate})` : `${hs.dailyCount} days synced` },
+          { k: "Workouts", v: hs.workoutsCount.toLocaleString(), s: `${hs.totalWorkoutMiles.toLocaleString()} mi · ${hs.runsCount} runs` }
+        );
+      }
+      if (cs) {
+        liveStats.push({ k: "Conflicts", v: `${cs.resolved} / ${cs.total}`, s: `${cs.checkins} check-ins · ${cs.experimenting} exp` });
+      }
+      const liveWrap = document.getElementById("aboutLiveStats");
+      liveWrap.innerHTML = liveStats.map(s => `
+        <div class="about-fact">
+          <div class="af-k">${escapeHtml(s.k)}</div>
+          <div class="af-v">${escapeHtml(s.v)}</div>
+          ${s.s ? `<div class="af-s">${escapeHtml(s.s)}</div>` : ""}
+        </div>
+      `).join("");
+    }
+
+    function renderCustomStatsEditor() {
+      const list = document.getElementById("customStatsEditorList");
+      list.innerHTML = "";
+      editingCustomStats.forEach((st, idx) => {
+        const row = document.createElement("div");
+        row.className = "custom-stat-row";
+        row.innerHTML = `
+          <input type="text" value="${escapeHtml(st.label || "")}" data-cs-idx="${idx}" data-cs-field="label" style="flex:1; min-width:140px;" />
+          <input type="text" value="${escapeHtml(st.value || "")}" data-cs-idx="${idx}" data-cs-field="value" style="flex:1; min-width:140px;" />
+          <button class="small danger" type="button" data-cs-del="${idx}">Remove</button>
+        `;
+        row.querySelectorAll("input").forEach(inp => {
+          inp.oninput = () => {
+            editingCustomStats[idx][inp.dataset.csField] = inp.value;
+          };
+        });
+        row.querySelector("[data-cs-del]").onclick = () => {
+          editingCustomStats.splice(idx, 1);
+          renderCustomStatsEditor();
+        };
+        list.appendChild(row);
+      });
+    }
+
+    function openAboutEditor() {
+      const p = (state && state.profile && typeof state.profile === "object") ? state.profile : {};
+      document.getElementById("profBio").value = p.bio || "";
+      document.getElementById("profBirthDate").value = p.birthDate || "";
+      document.getElementById("profHeight").value = p.height || "";
+      document.getElementById("profBloodType").value = p.bloodType || "";
+      document.getElementById("profShirtSize").value = p.shirtSize || "";
+      document.getElementById("profPantsSize").value = p.pantsSize || "";
+      document.getElementById("profShoeSize").value = p.shoeSize || "";
+      document.getElementById("profHobbies").value = p.hobbies || "";
+      editingCustomStats = Array.isArray(p.customStats) ? p.customStats.map(s => ({ label: s.label || "", value: s.value || "" })) : [];
+      renderCustomStatsEditor();
+      document.getElementById("aboutEditor").classList.add("open");
+      document.getElementById("btnToggleAboutEdit").textContent = "Close Editor";
+    }
+
+    function closeAboutEditor() {
+      document.getElementById("aboutEditor").classList.remove("open");
+      document.getElementById("btnToggleAboutEdit").textContent = "Edit About Me";
     }
 
     function renderTimeline(upcoming) {
@@ -946,18 +1786,36 @@
       const unlockedCount = achs.filter(a => a.unlocked).length;
       document.getElementById("achSummaryBadge").textContent = `${unlockedCount} / ${achs.length} unlocked`;
 
+      // Populate category filter options while preserving selection
+      const catSel = document.getElementById("achCatFilter");
+      const cats = Array.from(new Set(achs.map(a => a.category || "Other"))).sort();
+      const prevVal = achCategoryFilter;
+      catSel.innerHTML = `<option value="all">All Categories (${achs.length})</option>` +
+        cats.map(c => {
+          const cnt = achs.filter(a => (a.category || "Other") === c).length;
+          return `<option value="${escapeHtml(c)}">${escapeHtml(c)} (${cnt})</option>`;
+        }).join("");
+      catSel.value = cats.includes(prevVal) ? prevVal : "all";
+      achCategoryFilter = catSel.value;
+
       const filtered = achs.filter(a => {
-        if (achFilter === "unlocked") return a.unlocked;
-        if (achFilter === "locked") return !a.unlocked;
+        if (achFilter === "unlocked" && !a.unlocked) return false;
+        if (achFilter === "locked" && a.unlocked) return false;
+        if (achCategoryFilter !== "all" && (a.category || "Other") !== achCategoryFilter) return false;
         return true;
       });
 
       const grid = document.getElementById("achGrid");
       grid.innerHTML = "";
+      if (!filtered.length) {
+        grid.innerHTML = `<div style="grid-column:1/-1; color:var(--text-muted); font-size:13px;">No achievements match the current filter.</div>`;
+        return;
+      }
 
       filtered.forEach(a => {
+        const catSlug = String(a.category || "").toLowerCase().replace(/[^a-z0-9]+/g, "-");
         const card = document.createElement("div");
-        card.className = "ach-card " + (a.unlocked ? "unlocked" : "locked");
+        card.className = "ach-card " + (a.unlocked ? `unlocked cat-${catSlug}` : "locked");
         card.innerHTML = `
           <div class="ach-icon">${escapeHtml(a.code)}</div>
           <div class="ach-body">
@@ -1001,6 +1859,57 @@
       };
     });
 
+    document.getElementById("achCatFilter").onchange = (e) => {
+      achCategoryFilter = e.target.value;
+      renderAll();
+    };
+
+    document.getElementById("btnToggleAboutEdit").onclick = () => {
+      if (!state) return;
+      const ed = document.getElementById("aboutEditor");
+      if (ed.classList.contains("open")) closeAboutEditor();
+      else openAboutEditor();
+    };
+
+    document.getElementById("btnCancelAboutEdit").onclick = closeAboutEditor;
+
+    document.getElementById("btnAddCustomStat").onclick = () => {
+      const lEl = document.getElementById("newStatLabel");
+      const vEl = document.getElementById("newStatValue");
+      const label = lEl.value.trim();
+      const value = vEl.value.trim();
+      if (!label || !value) return;
+      editingCustomStats.push({ label, value });
+      lEl.value = "";
+      vEl.value = "";
+      renderCustomStatsEditor();
+    };
+
+    document.getElementById("btnSaveAbout").onclick = async () => {
+      if (!state) return;
+      const pendingLabel = document.getElementById("newStatLabel").value.trim();
+      const pendingValue = document.getElementById("newStatValue").value.trim();
+      if (pendingLabel && pendingValue) {
+        editingCustomStats.push({ label: pendingLabel, value: pendingValue });
+        document.getElementById("newStatLabel").value = "";
+        document.getElementById("newStatValue").value = "";
+      }
+      state.profile = {
+        bio: document.getElementById("profBio").value.trim(),
+        birthDate: document.getElementById("profBirthDate").value.trim(),
+        height: document.getElementById("profHeight").value.trim(),
+        bloodType: document.getElementById("profBloodType").value.trim(),
+        shirtSize: document.getElementById("profShirtSize").value.trim(),
+        pantsSize: document.getElementById("profPantsSize").value.trim(),
+        shoeSize: document.getElementById("profShoeSize").value.trim(),
+        hobbies: document.getElementById("profHobbies").value.trim(),
+        customStats: editingCustomStats.filter(s => (s.label || "").trim() && (s.value || "").trim())
+      };
+      await saveState("About Me saved");
+      closeAboutEditor();
+      renderAll();
+    };
+
     document.getElementById("btnAddCustomAch").onclick = () => {
       const titleEl = document.getElementById("customAchTitle");
       const descEl = document.getElementById("customAchDesc");
@@ -1022,7 +1931,7 @@
     };
 
     document.getElementById("btnReload").onclick = async () => {
-      await loadState();
+      await Promise.all([loadState(), loadExtraMetrics()]);
       showToast("Reloaded from disk");
     };
 
@@ -1056,6 +1965,8 @@
         }
         badge.className = "badge green";
         badge.textContent = `${data.totalHours2Weeks} hrs (14d)`;
+        extraMetrics.steamGamesCount = Array.isArray(data.games) ? data.games.length : 0;
+        if (state) renderAll();
         if (!data.games || !data.games.length) {
           wrap.textContent = "No Steam playtime recorded in the last 2 weeks (or Steam Game Details are set to Private).";
           return;
@@ -1097,6 +2008,8 @@
         const res = await fetch("/api/member/playnite", { cache: "no-store" });
         const data = await res.json();
         const games = data.games || [];
+        extraMetrics.playniteGamesCount = games.length;
+        if (state) renderAll();
         badge.textContent = `${games.length} tracked`;
         if (!games.length) {
           wrap.textContent = "No Playnite sessions synced yet. Add the Playnite Exit Script to POST to /api/playnite-sync.";
@@ -1138,6 +2051,7 @@
     document.getElementById("btnRefreshSteam").onclick = () => { loadSteam(true); loadPlaynite(); };
 
     loadState();
+    loadExtraMetrics();
     loadSteam(false);
     loadPlaynite();
   </script>

@@ -791,10 +791,26 @@ def cmd_read(args: argparse.Namespace) -> int:
     elif mod == "contacts":
         cd = srv.load_json(srv.CONTACTS_FILE, srv.default_contacts_data())
         contacts = [c for c in (cd.get("contacts") or []) if isinstance(c, dict)]
-        contacts.sort(key=lambda c: (not bool(c.get("favorite")), str(c.get("name") or "").lower()))
+        contacts.sort(key=lambda c: (
+            str(c.get("category") or "").strip().lower() == "archive",
+            not bool(c.get("favorite")),
+            str(c.get("name") or "").lower(),
+        ))
         if not show_all:
             contacts = contacts[:limit]
-        result = {"updatedAt": cd.get("updatedAt"), "count": len(cd.get("contacts") or []), "contacts": contacts}
+        safe_contacts = []
+        for c in contacts:
+            item = {k: v for k, v in c.items() if k != "photo"}
+            if c.get("photo"):
+                item["hasPhoto"] = True
+            safe_contacts.append(item)
+        result = {"updatedAt": cd.get("updatedAt"), "count": len(cd.get("contacts") or []), "contacts": safe_contacts}
+
+    elif mod == "family-tree":
+        ft = srv.load_json(srv.FAMILY_TREE_FILE, srv.default_family_tree_data())
+        people = [p for p in (ft.get("people") or []) if isinstance(p, dict)]
+        people.sort(key=lambda p: (int(p.get("generation") or 0), str(p.get("name") or "").lower()))
+        result = {"updatedAt": ft.get("updatedAt"), "count": len(people), "people": people}
 
     elif mod == "media":
         md = srv.load_json(srv.MEDIA_FILE, srv.default_media_data())
@@ -1056,6 +1072,41 @@ def _render_module_md(mod: str, data: dict, show_all: bool = False) -> str:
             for n in (c.get("noteLog") or [])[:3]:
                 if isinstance(n, dict) and str(n.get("text") or "").strip():
                     lines.append(f"  - [{n.get('date') or ''}] {str(n.get('text')).strip()}")
+        return "\n".join(lines) + "\n"
+
+    if mod == "family-tree":
+        people = data.get("people") or []
+        total = data.get("count", len(people))
+        lines.append(f"# Family Tree ({total})")
+        if not people:
+            lines.append("\nNo family tree members recorded yet.")
+            return "\n".join(lines) + "\n"
+        by_id = {str(p.get("id")): p.get("name") or "Unnamed" for p in people if isinstance(p, dict) and p.get("id")}
+        for p in people:
+            if not isinstance(p, dict):
+                continue
+            gen = p.get("generation", 0)
+            bits = []
+            if str(p.get("relationLabel") or "").strip():
+                bits.append(str(p.get("relationLabel")).strip())
+            if str(p.get("branch") or "").strip():
+                bits.append(str(p.get("branch")).strip())
+            lifespan = "-".join(str(x).strip() for x in (p.get("birthYear"), p.get("deathYear")) if str(x or "").strip())
+            if lifespan:
+                bits.append(lifespan)
+            if str(p.get("location") or "").strip():
+                bits.append(str(p.get("location")).strip())
+            parents = [by_id[pid] for pid in (p.get("parentIds") or []) if pid in by_id]
+            partners = [by_id[pid] for pid in (p.get("partnerIds") or []) if pid in by_id]
+            if parents:
+                bits.append("parents: " + ", ".join(parents))
+            if partners:
+                bits.append("partner: " + ", ".join(partners))
+            if str(p.get("contactId") or "").strip():
+                bits.append(f"contact: {p.get('contactId')}")
+            lines.append(f"- [Gen {gen}] **{p.get('name') or 'Unnamed'}**" + (f" — {' · '.join(bits)}" if bits else ""))
+            if str(p.get("notes") or "").strip():
+                lines.append(f"  - Notes: {str(p.get('notes')).strip()}")
         return "\n".join(lines) + "\n"
 
     if mod == "media":
@@ -2202,6 +2253,48 @@ def cmd_contact_add(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_family_tree_add(args: argparse.Namespace) -> int:
+    hh = _require_enrolled()
+    profile, _ = _resolve_profile(hh, args.profile)
+    data = srv.load_json(srv.FAMILY_TREE_FILE, srv.default_family_tree_data())
+    old_data = json.loads(json.dumps(data))
+    people = data.setdefault("people", [])
+    now = srv.now_iso()
+    parent_ids = [x.strip() for x in (args.parent_ids or "").split(",") if x.strip()]
+    partner_ids = [x.strip() for x in (args.partner_ids or "").split(",") if x.strip()]
+    item = {
+        "id": f"ft_{int(time.time() * 1000)}_{len(people) + 1}",
+        "name": args.name.strip(),
+        "relationLabel": (args.relation or "").strip(),
+        "generation": int(args.generation),
+        "branch": (args.branch or "").strip(),
+        "birthYear": (args.birth_year or "").strip(),
+        "deathYear": (args.death_year or "").strip(),
+        "location": (args.location or "").strip(),
+        "contactId": (args.contact_id or "").strip(),
+        "parentIds": parent_ids,
+        "partnerIds": partner_ids,
+        "notes": (args.notes or "").strip(),
+        "createdAt": now,
+        "updatedAt": now,
+    }
+    people.append(item)
+    # Keep partner links symmetric
+    for pid in partner_ids:
+        for other in people:
+            if isinstance(other, dict) and other.get("id") == pid:
+                op = other.setdefault("partnerIds", [])
+                if item["id"] not in op:
+                    op.append(item["id"])
+    data["updatedAt"] = now
+    srv.atomic_write_json(srv.FAMILY_TREE_FILE, data)
+    summary, details = srv.summarize_shared_change(hh, "family-tree", old_data, data)
+    if summary:
+        srv.append_activity(hh, profile, args.source, "family-tree", "/family-tree.html", summary, details)
+    print(f"Added family tree member: {item['name']} ({item['id']})")
+    return 0
+
+
 def cmd_contact_note(args: argparse.Namespace) -> int:
     hh = _require_enrolled()
     profile, _ = _resolve_profile(hh, args.profile)
@@ -2306,6 +2399,7 @@ def build_parser() -> argparse.ArgumentParser:
             "house",
             "maintenance",
             "contacts",
+            "family-tree",
             "media",
             "diary",
             "sync",
@@ -2527,6 +2621,22 @@ def build_parser() -> argparse.ArgumentParser:
     sctn.add_argument("--date", default="")
     sctn.add_argument("--source", default="chat")
     sctn.set_defaults(func=cmd_contact_note)
+
+    sft = sub.add_parser("family-tree-add", help="Add a person to the shared Family Tree.")
+    sft.add_argument("--profile", required=True)
+    sft.add_argument("--name", required=True)
+    sft.add_argument("--relation", default="", help="Relationship label (e.g. Grandmother, Uncle, Child).")
+    sft.add_argument("--generation", type=int, default=0, help="Generation offset (e.g. -2, -1, 0, 1, 2).")
+    sft.add_argument("--branch", default="", help="Optional family branch/side label.")
+    sft.add_argument("--birth-year", default="")
+    sft.add_argument("--death-year", default="")
+    sft.add_argument("--location", default="")
+    sft.add_argument("--contact-id", default="", help="Optional linked contact ID from Contacts.")
+    sft.add_argument("--parent-ids", default="", help="Comma-separated parent person IDs.")
+    sft.add_argument("--partner-ids", default="", help="Comma-separated partner/spouse person IDs.")
+    sft.add_argument("--notes", default="")
+    sft.add_argument("--source", default="chat")
+    sft.set_defaults(func=cmd_family_tree_add)
 
     smed = sub.add_parser("media-add", help="Add a movie, show, book, music album, or game to Media & Books.")
     smed.add_argument("--profile", required=True)

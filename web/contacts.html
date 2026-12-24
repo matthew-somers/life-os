@@ -167,7 +167,31 @@
     .contact-card.fav { border-left: 3px solid var(--yellow); }
 
     .card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
-    .card-title-wrap { display: flex; align-items: center; gap: 6px; min-width: 0; }
+    .card-title-wrap { display: flex; align-items: center; gap: 9px; min-width: 0; }
+    .contact-avatar {
+      width: 40px; height: 40px; border-radius: 50%; object-fit: cover; flex-shrink: 0;
+      border: 1px solid var(--border); background: var(--surface-2); cursor: pointer;
+    }
+    .contact-avatar.initials {
+      display: inline-flex; align-items: center; justify-content: center;
+      font-size: 13px; font-weight: 700; color: var(--text-muted); letter-spacing: 0.02em;
+      user-select: none;
+    }
+    .contact-avatar.initials.accent { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+    .contact-avatar.initials.green { background: var(--green-soft); color: var(--green); border-color: transparent; }
+    .contact-avatar.initials.red { background: var(--red-soft); color: var(--red); border-color: transparent; }
+    .contact-avatar.initials.purple { background: var(--purple-soft); color: var(--purple); border-color: transparent; }
+    .contact-avatar.initials.yellow { background: var(--yellow-soft); color: var(--yellow); border-color: transparent; }
+    .contact-avatar.lg { width: 56px; height: 56px; font-size: 18px; }
+    .contact-avatar.xl { width: 68px; height: 68px; font-size: 20px; }
+    .photo-picker {
+      display: flex; align-items: center; gap: 14px; padding: 10px 12px;
+      background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+    }
+    .photo-picker-controls { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+    .photo-picker-btns { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .photo-picker-hint { font-size: 11.5px; color: var(--text-muted); }
+    .detail-title-wrap { display: flex; align-items: center; gap: 12px; min-width: 0; }
     .star-btn {
       background: transparent; border: none; padding: 0 2px; font-size: 16px; line-height: 1;
       color: var(--text-muted); cursor: pointer;
@@ -204,6 +228,24 @@
       color: var(--text-muted); font-size: 13px; padding: 28px 16px; text-align: center;
       border: 1px dashed var(--border); border-radius: 8px;
     }
+
+    .archive-section {
+      margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--border);
+    }
+    .archive-section > summary {
+      list-style: none; cursor: pointer; user-select: none;
+      display: flex; align-items: center; gap: 8px; padding: 6px 8px;
+      border-radius: 7px; color: var(--text-muted); font-weight: 600; font-size: 13px;
+    }
+    .archive-section > summary::-webkit-details-marker { display: none; }
+    .archive-section > summary::before {
+      content: "▸"; display: inline-block; transition: transform 0.15s; font-size: 12px;
+    }
+    .archive-section[open] > summary::before { transform: rotate(90deg); }
+    .archive-section > summary:hover { background: var(--surface-2); color: var(--text); }
+    .archive-section .card-grid { margin-top: 10px; }
+    .archive-section .contact-card { opacity: 0.85; }
+    .archive-section .contact-card:hover { opacity: 1; }
 
     .modal-backdrop {
       position: fixed; inset: 0; background: rgba(0, 0, 0, 0.65);
@@ -314,6 +356,14 @@
       <div class="stats-bar" id="statsBar"></div>
 
       <div class="card-grid" id="contactsGrid"></div>
+
+      <details class="archive-section" id="archiveSection" style="display:none;">
+        <summary>
+          <span>Archive</span>
+          <span class="badge" id="archiveCountBadge">0</span>
+        </summary>
+        <div class="card-grid" id="archiveGrid"></div>
+      </details>
     </section>
   </div>
 
@@ -322,6 +372,17 @@
     <div class="modal wide">
       <h3 id="editModalTitle">Add Contact</h3>
       <input type="hidden" id="fId" />
+      <div class="photo-picker">
+        <div id="fPhotoPreviewWrap" title="Click to choose a photo"></div>
+        <div class="photo-picker-controls">
+          <div class="photo-picker-btns">
+            <input type="file" id="fPhotoInput" accept="image/*" style="display:none;" />
+            <button type="button" class="small" id="btnChoosePhoto">Choose Photo</button>
+            <button type="button" class="small danger ghost" id="btnRemovePhoto" style="display:none;">Remove Photo</button>
+          </div>
+          <div class="photo-picker-hint">Square-cropped &amp; compressed (256×256) automatically for fast offline sync.</div>
+        </div>
+      </div>
       <div class="field-row">
         <div class="field">
           <label for="fName">Full Name *</label>
@@ -338,6 +399,7 @@
             <option value="Services">Services</option>
             <option value="Emergency">Emergency</option>
             <option value="General">General</option>
+            <option value="Archive">Archive</option>
           </select>
         </div>
       </div>
@@ -406,7 +468,10 @@
   <div class="modal-backdrop" id="detailModal">
     <div class="modal wide">
       <h3>
-        <span id="detailTitle">Contact</span>
+        <span class="detail-title-wrap">
+          <span id="detailAvatarWrap"></span>
+          <span id="detailTitle">Contact</span>
+        </span>
         <span class="badge accent" id="detailCatBadge">General</span>
       </h3>
       <div class="detail-grid" id="detailGrid"></div>
@@ -432,6 +497,7 @@
 
       <div class="modal-actions">
         <button class="small" id="btnDetailEdit">Edit Fields</button>
+        <button class="small" id="btnDetailArchive">Archive</button>
         <button class="small" id="btnDetailVcf">Download .vcf</button>
         <div class="modal-actions-right">
           <button class="primary" id="btnCloseDetail">Close</button>
@@ -490,12 +556,14 @@
 
   <script>
     const $ = id => document.getElementById(id);
-    const DEFAULT_CATEGORIES = ["Family", "Friends", "Medical", "School & Care", "Work", "Services", "Emergency", "General"];
+    const DEFAULT_CATEGORIES = ["Family", "Friends", "Medical", "School & Care", "Work", "Services", "Emergency", "General", "Archive"];
 
     let state = { version: 1, updatedAt: null, contacts: [] };
     let currentUser = "family";
     let activeCategory = "All";
     let activeDetailId = null;
+    let editPhotoDataUrl = "";
+    let archiveExpanded = false;
     let parsedImportList = [];
 
     function esc(s) {
@@ -537,6 +605,87 @@
       localStorage.setItem("lifeos_theme", document.body.classList.contains("light") ? "light" : "dark");
     };
 
+    function sanitizePhotoUrl(val) {
+      const s = String(val || "").trim();
+      if (/^data:image\/(jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=\s]+$/i.test(s)) {
+        return s.replace(/\s+/g, "");
+      }
+      return "";
+    }
+
+    function sanitizeExternalPhotoUrl(val) {
+      const s = String(val || "").trim().replace(/\\:/g, ":");
+      if (/^https?:\/\/\S+$/i.test(s)) return s;
+      return "";
+    }
+
+    function compressPhotoDataUrl(dataUrl) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onerror = () => reject(new Error("Unsupported image format."));
+        img.onload = () => {
+          const target = 256;
+          const side = Math.min(img.naturalWidth || img.width, img.naturalHeight || img.height);
+          const sx = Math.max(0, Math.floor(((img.naturalWidth || img.width) - side) / 2));
+          const sy = Math.max(0, Math.floor(((img.naturalHeight || img.height) - side) / 2));
+          const outSize = Math.min(target, side || target);
+          const canvas = document.createElement("canvas");
+          canvas.width = outSize;
+          canvas.height = outSize;
+          const ctx = canvas.getContext("2d");
+          ctx.fillStyle = "#161b22";
+          ctx.fillRect(0, 0, outSize, outSize);
+          ctx.drawImage(img, sx, sy, side, side, 0, 0, outSize, outSize);
+          resolve(canvas.toDataURL("image/jpeg", 0.82));
+        };
+        img.src = dataUrl;
+      });
+    }
+
+    function getInitials(name) {
+      const parts = String(name || "").trim().split(/\s+/).filter(Boolean);
+      if (!parts.length) return "?";
+      if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+      return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+    }
+
+    function renderAvatarHtml(contact, sizeClass = "", extraAttrs = "") {
+      const photo = sanitizePhotoUrl(contact && contact.photo);
+      const label = (contact && (contact.name || contact.company)) || "Contact";
+      const cls = `contact-avatar${sizeClass ? " " + sizeClass : ""}`;
+      if (photo) {
+        return `<img class="${cls}" src="${photo}" alt="${esc(label)}" loading="lazy" ${extraAttrs} />`;
+      }
+      const catCls = catBadgeClass(contact && contact.category);
+      return `<div class="${cls} initials ${catCls}" aria-hidden="true" ${extraAttrs}>${esc(getInitials(label))}</div>`;
+    }
+
+    function processContactPhotoFile(file) {
+      return new Promise((resolve, reject) => {
+        if (!file || !String(file.type || "").startsWith("image/")) {
+          reject(new Error("Please choose an image file."));
+          return;
+        }
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error("Could not read image file."));
+        reader.onload = () => {
+          compressPhotoDataUrl(reader.result).then(resolve, reject);
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function renderEditPhotoPreview() {
+      const previewContact = {
+        name: $("fName").value.trim() || $("fCompany").value.trim() || "Contact",
+        category: $("fCategory").value || "General",
+        photo: editPhotoDataUrl
+      };
+      $("fPhotoPreviewWrap").innerHTML = renderAvatarHtml(previewContact, "xl");
+      $("btnRemovePhoto").style.display = editPhotoDataUrl ? "inline-block" : "none";
+      $("btnChoosePhoto").textContent = editPhotoDataUrl ? "Change Photo" : "Choose Photo";
+    }
+
     function normalizeContact(raw) {
       const tags = Array.isArray(raw.tags)
         ? raw.tags.map(t => String(t || "").trim()).filter(Boolean)
@@ -549,7 +698,7 @@
             author: String(n.author || "")
           }))
         : [];
-      return {
+      const out = {
         id: String(raw.id || makeId("ct")),
         name: String(raw.name || "").trim(),
         category: String(raw.category || "General").trim() || "General",
@@ -561,6 +710,7 @@
         address: String(raw.address || "").trim(),
         birthday: String(raw.birthday || "").trim(),
         website: String(raw.website || "").trim(),
+        photo: sanitizePhotoUrl(raw.photo),
         tags: [...new Set(tags)],
         favorite: Boolean(raw.favorite),
         notes: String(raw.notes || "").trim(),
@@ -568,6 +718,10 @@
         createdAt: raw.createdAt || new Date().toISOString(),
         updatedAt: raw.updatedAt || new Date().toISOString()
       };
+      if (raw.previousCategory && String(raw.previousCategory).trim()) {
+        out.previousCategory = String(raw.previousCategory).trim();
+      }
+      return out;
     }
 
     async function saveContacts(toastMsg) {
@@ -600,19 +754,17 @@
       return "";
     }
 
-    function getFilteredContacts() {
+    function isArchivedContact(c) {
+      return String(c && c.category || "").trim().toLowerCase() === "archive";
+    }
+
+    function filterAndSortContacts(list) {
       const q = $("searchInput").value.trim().toLowerCase();
       const sort = $("sortSelect").value;
-      let list = state.contacts.slice();
-
-      if (activeCategory === "Favorites") {
-        list = list.filter(c => c.favorite);
-      } else if (activeCategory !== "All") {
-        list = list.filter(c => (c.category || "General") === activeCategory);
-      }
+      let out = list.slice();
 
       if (q) {
-        list = list.filter(c => {
+        out = out.filter(c => {
           const hay = [
             c.name, c.category, c.relationship, c.company, c.role,
             c.phone, c.email, c.address, c.birthday, c.website,
@@ -623,7 +775,7 @@
         });
       }
 
-      list.sort((a, b) => {
+      out.sort((a, b) => {
         if (sort === "fav-name") {
           if (Boolean(a.favorite) !== Boolean(b.favorite)) return a.favorite ? -1 : 1;
           return (a.name || "").localeCompare(b.name || "");
@@ -636,18 +788,37 @@
         }
         return 0;
       });
-      return list;
+      return out;
+    }
+
+    function getFilteredContacts() {
+      let list = state.contacts.slice();
+      if (activeCategory === "All") {
+        list = list.filter(c => !isArchivedContact(c));
+      } else if (activeCategory === "Favorites") {
+        list = list.filter(c => c.favorite && !isArchivedContact(c));
+      } else if (activeCategory === "Archive") {
+        list = list.filter(c => isArchivedContact(c));
+      } else {
+        list = list.filter(c => (c.category || "General") === activeCategory);
+      }
+      return filterAndSortContacts(list);
     }
 
     function renderCategoryPills() {
-      const counts = { All: state.contacts.length, Favorites: state.contacts.filter(c => c.favorite).length };
+      const activeContacts = state.contacts.filter(c => !isArchivedContact(c));
+      const counts = {
+        All: activeContacts.length,
+        Favorites: activeContacts.filter(c => c.favorite).length
+      };
       const extras = new Set();
       state.contacts.forEach(c => {
-        const cat = c.category || "General";
+        const cat = isArchivedContact(c) ? "Archive" : (c.category || "General");
         counts[cat] = (counts[cat] || 0) + 1;
         if (!DEFAULT_CATEGORIES.includes(cat)) extras.add(cat);
       });
-      const pills = ["All", "Favorites", ...DEFAULT_CATEGORIES, ...Array.from(extras).sort()];
+      const nonArchiveDefaults = DEFAULT_CATEGORIES.filter(c => c !== "Archive");
+      const pills = ["All", "Favorites", ...nonArchiveDefaults, ...Array.from(extras).sort(), "Archive"];
       $("categoryPills").innerHTML = pills
         .filter(p => p === "All" || p === "Favorites" || (counts[p] || 0) > 0)
         .map(p => {
@@ -660,27 +831,8 @@
       });
     }
 
-    function renderAll() {
-      renderCategoryPills();
-      const list = getFilteredContacts();
-      const totalNotes = state.contacts.reduce((sum, c) => sum + (c.notes ? 1 : 0) + (c.noteLog || []).length, 0);
-      $("statsBar").innerHTML = `
-        <span>Showing <strong>${list.length}</strong> of <strong>${state.contacts.length}</strong> contacts</span>
-        <span>·</span>
-        <span>${state.contacts.filter(c => c.favorite).length} favorites</span>
-        <span>·</span>
-        <span>${totalNotes} notes stored</span>
-      `;
-
-      const grid = $("contactsGrid");
-      if (!list.length) {
-        grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;">
-          ${state.contacts.length ? "No contacts match the current filter or search." : "No contacts yet. Click <strong>+ Add Contact</strong> or <strong>Import</strong> a CSV, vCard (.vcf), or JSON file."}
-        </div>`;
-        return;
-      }
-
-      grid.innerHTML = list.map(c => {
+    function renderContactCards(container, list) {
+      container.innerHTML = list.map(c => {
         const subBits = [c.relationship, c.role, c.company].filter(Boolean);
         const noteCount = (c.noteLog || []).length;
         const lines = [];
@@ -699,6 +851,7 @@
         return `<article class="contact-card ${c.favorite ? "fav" : ""}">
           <div class="card-head">
             <div class="card-title-wrap">
+              ${renderAvatarHtml(c, "", `data-open="${esc(c.id)}"`)}
               <button type="button" class="star-btn ${c.favorite ? "active" : ""}" data-star="${esc(c.id)}" title="Toggle favorite">${c.favorite ? "★" : "☆"}</button>
               <div>
                 <div class="card-name" data-open="${esc(c.id)}">${esc(c.name || c.company || "Unnamed")}</div>
@@ -720,7 +873,7 @@
         </article>`;
       }).join("");
 
-      grid.querySelectorAll("[data-star]").forEach(el => {
+      container.querySelectorAll("[data-star]").forEach(el => {
         el.onclick = () => {
           const c = state.contacts.find(x => x.id === el.dataset.star);
           if (!c) return;
@@ -729,21 +882,82 @@
           saveContacts(c.favorite ? `Pinned ${c.name}` : `Unpinned ${c.name}`);
         };
       });
-      grid.querySelectorAll("[data-open]").forEach(el => {
+      container.querySelectorAll("[data-open]").forEach(el => {
         el.onclick = () => openDetailModal(el.dataset.open);
       });
-      grid.querySelectorAll("[data-edit]").forEach(el => {
+      container.querySelectorAll("[data-edit]").forEach(el => {
         el.onclick = () => openEditModal(el.dataset.edit);
       });
-      grid.querySelectorAll("[data-vcf]").forEach(el => {
+      container.querySelectorAll("[data-vcf]").forEach(el => {
         el.onclick = () => {
           const c = state.contacts.find(x => x.id === el.dataset.vcf);
           if (c) downloadFile(`${slugify(c.name || "contact")}.vcf`, contactsToVcf([c]), "text/vcard;charset=utf-8");
         };
       });
-      grid.querySelectorAll("[data-del]").forEach(el => {
+      container.querySelectorAll("[data-del]").forEach(el => {
         el.onclick = () => deleteContactById(el.dataset.del);
       });
+    }
+
+    function renderAll() {
+      renderCategoryPills();
+      const list = getFilteredContacts();
+      const totalArchived = state.contacts.filter(c => isArchivedContact(c)).length;
+      const totalActive = state.contacts.length - totalArchived;
+      const archivedFiltered = activeCategory === "All"
+        ? filterAndSortContacts(state.contacts.filter(c => isArchivedContact(c)))
+        : [];
+      const totalNotes = state.contacts.reduce((sum, c) => sum + (c.notes ? 1 : 0) + (c.noteLog || []).length, 0);
+      $("statsBar").innerHTML = `
+        <span>Showing <strong>${list.length}</strong> of <strong>${activeCategory === "Archive" ? totalArchived : totalActive}</strong> ${activeCategory === "Archive" ? "archived" : "active"} contacts</span>
+        ${totalArchived ? `<span>·</span><span>${totalArchived} archived</span>` : ""}
+        <span>·</span>
+        <span>${state.contacts.filter(c => c.favorite && !isArchivedContact(c)).length} favorites</span>
+        <span>·</span>
+        <span>${totalNotes} notes stored</span>
+      `;
+
+      const grid = $("contactsGrid");
+      if (!list.length) {
+        const params = new URLSearchParams(window.location.search);
+        const addName = (params.get("addName") || "").trim();
+        const addRel = (params.get("addRel") || "").trim();
+        const quickCreateBtn = addName
+          ? `<div style="margin-top:10px;"><button type="button" class="primary small" id="btnQuickCreateFromUrl">+ Add "${esc(addName)}" to Contacts</button></div>`
+          : "";
+        let emptyMsg = "No contacts yet. Click <strong>+ Add Contact</strong> or <strong>Import</strong> a CSV, vCard (.vcf), or JSON file.";
+        if (state.contacts.length) {
+          emptyMsg = archivedFiltered.length
+            ? `No active contacts match. ${archivedFiltered.length} match${archivedFiltered.length === 1 ? "" : "es"} in Archive below.`
+            : "No contacts match the current filter or search.";
+        }
+        grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;">
+          ${emptyMsg}
+          ${quickCreateBtn}
+        </div>`;
+        const qBtn = $("btnQuickCreateFromUrl");
+        if (qBtn) {
+          qBtn.onclick = () => {
+            openEditModal(null);
+            $("fName").value = addName;
+            $("fCategory").value = "Family";
+            if (addRel) $("fRelationship").value = addRel;
+          };
+        }
+      } else {
+        renderContactCards(grid, list);
+      }
+
+      const archiveSection = $("archiveSection");
+      if (activeCategory === "All" && archivedFiltered.length > 0) {
+        archiveSection.style.display = "block";
+        archiveSection.open = archiveExpanded;
+        $("archiveCountBadge").textContent = String(archivedFiltered.length);
+        renderContactCards($("archiveGrid"), archivedFiltered);
+      } else {
+        archiveSection.style.display = "none";
+        $("archiveGrid").innerHTML = "";
+      }
     }
 
     function openEditModal(id) {
@@ -770,6 +984,9 @@
       $("fTags").value = c ? (c.tags || []).join(", ") : "";
       $("fNotes").value = c ? c.notes : "";
       $("fFavorite").checked = c ? Boolean(c.favorite) : false;
+      editPhotoDataUrl = c ? sanitizePhotoUrl(c.photo) : "";
+      $("fPhotoInput").value = "";
+      renderEditPhotoPreview();
       $("btnDeleteContact").style.display = c ? "inline-block" : "none";
       $("editModal").classList.add("open");
       setTimeout(() => $("fName").focus(), 40);
@@ -790,6 +1007,26 @@
     $("btnAddContact").onclick = () => openEditModal(null);
     $("btnCancelEdit").onclick = closeEditModal;
     $("btnDeleteContact").onclick = () => deleteContactById($("fId").value);
+    $("btnChoosePhoto").onclick = () => $("fPhotoInput").click();
+    $("fPhotoPreviewWrap").onclick = () => $("fPhotoInput").click();
+    $("btnRemovePhoto").onclick = () => {
+      editPhotoDataUrl = "";
+      $("fPhotoInput").value = "";
+      renderEditPhotoPreview();
+    };
+    $("fPhotoInput").onchange = async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      try {
+        editPhotoDataUrl = await processContactPhotoFile(file);
+        renderEditPhotoPreview();
+      } catch (err) {
+        showToast(err.message || "Could not process photo");
+      }
+      e.target.value = "";
+    };
+    $("fName").addEventListener("input", () => { if (!editPhotoDataUrl) renderEditPhotoPreview(); });
+    $("fCategory").addEventListener("change", () => { if (!editPhotoDataUrl) renderEditPhotoPreview(); });
     $("btnSaveContact").onclick = () => {
       const name = $("fName").value.trim();
       const company = $("fCompany").value.trim();
@@ -809,6 +1046,7 @@
         address: $("fAddress").value,
         birthday: $("fBirthday").value,
         website: $("fWebsite").value,
+        photo: editPhotoDataUrl,
         tags: $("fTags").value,
         favorite: $("fFavorite").checked,
         notes: $("fNotes").value,
@@ -830,10 +1068,12 @@
       const c = state.contacts.find(x => x.id === id);
       if (!c) return;
       activeDetailId = c.id;
+      $("detailAvatarWrap").innerHTML = renderAvatarHtml(c, "lg");
       $("detailTitle").textContent = (c.favorite ? "★ " : "") + (c.name || c.company || "Unnamed");
       const badge = $("detailCatBadge");
       badge.textContent = c.category || "General";
       badge.className = "badge " + catBadgeClass(c.category);
+      $("btnDetailArchive").textContent = isArchivedContact(c) ? "Unarchive" : "Archive";
 
       const fields = [
         ["Relationship", c.relationship],
@@ -889,6 +1129,23 @@
 
     $("btnCloseDetail").onclick = closeDetailModal;
     $("btnDetailEdit").onclick = () => { const id = activeDetailId; closeDetailModal(); openEditModal(id); };
+    $("btnDetailArchive").onclick = () => {
+      const c = state.contacts.find(x => x.id === activeDetailId);
+      if (!c) return;
+      if (isArchivedContact(c)) {
+        c.category = c.previousCategory && c.previousCategory !== "Archive" ? c.previousCategory : "General";
+        delete c.previousCategory;
+        c.updatedAt = new Date().toISOString();
+        closeDetailModal();
+        saveContacts(`Restored ${c.name || "contact"} from Archive`);
+      } else {
+        c.previousCategory = c.category || "General";
+        c.category = "Archive";
+        c.updatedAt = new Date().toISOString();
+        closeDetailModal();
+        saveContacts(`Archived ${c.name || "contact"}`);
+      }
+    };
     $("btnDetailVcf").onclick = () => {
       const c = state.contacts.find(x => x.id === activeDetailId);
       if (c) downloadFile(`${slugify(c.name || "contact")}.vcf`, contactsToVcf([c]), "text/vcard;charset=utf-8");
@@ -977,6 +1234,13 @@
         if (c.address) lines.push(`ADR;TYPE=HOME:;;${vcfEscape(c.address)};;;;`);
         if (c.birthday) lines.push(`BDAY:${c.birthday.replace(/[\r\n]/g, "")}`);
         if (c.website) lines.push(`URL:${c.website.replace(/[\r\n]/g, "")}`);
+        if (c.photo) {
+          const pm = c.photo.match(/^data:image\/([a-z0-9+.-]+);base64,(.+)$/i);
+          if (pm) {
+            const imgType = pm[1].toUpperCase().replace("JPG", "JPEG");
+            lines.push(`PHOTO;ENCODING=b;TYPE=${imgType}:${pm[2]}`);
+          }
+        }
         const cats = [c.category, ...(c.tags || [])].filter(Boolean);
         if (cats.length) lines.push(`CATEGORIES:${cats.map(vcfEscape).join(",")}`);
         const noteChunks = [];
@@ -1058,6 +1322,7 @@
       const iAddr = idx("address", "address 1 - formatted", "home address", "street");
       const iBday = idx("birthday", "bday");
       const iWeb = idx("website", "website 1 - value", "url");
+      const iPhoto = idx("photo", "photo url", "picture", "avatar");
       const iTags = idx("tags", "labels");
       const iFav = idx("favorite", "starred");
       const iNotes = idx("notes", "note");
@@ -1078,7 +1343,8 @@
         }).filter(n => n.text) : [];
         let cat = get(r, iCat);
         if (cat.includes(":::")) cat = cat.split(":::")[0].replace(/^\*\s*/, "").trim();
-        out.push(normalizeContact({
+        const rawPhoto = get(r, iPhoto);
+        const item = normalizeContact({
           name: name || company || get(r, iEmail) || get(r, iPhone),
           category: cat || "General",
           relationship: get(r, iRel),
@@ -1089,11 +1355,17 @@
           address: get(r, iAddr),
           birthday: get(r, iBday),
           website: get(r, iWeb),
+          photo: rawPhoto,
           tags: get(r, iTags),
           favorite: /^(yes|true|1|★)$/i.test(get(r, iFav)),
           notes: get(r, iNotes),
           noteLog
-        }));
+        });
+        if (!item.photo) {
+          const extUrl = sanitizeExternalPhotoUrl(rawPhoto);
+          if (extUrl) item._photoUrl = extUrl;
+        }
+        out.push(item);
       }
       return out;
     }
@@ -1103,6 +1375,7 @@
         .replace(/\\n/gi, "\n")
         .replace(/\\,/g, ",")
         .replace(/\\;/g, ";")
+        .replace(/\\:/g, ":")
         .replace(/\\\\/g, "\\");
     }
 
@@ -1114,13 +1387,26 @@
       for (const blk of blocks) {
         const body = blk.split(/END:VCARD/i)[0] || "";
         const lines = body.split("\n").map(l => l.trim()).filter(Boolean);
-        const rec = { name: "", company: "", role: "", phone: "", email: "", address: "", birthday: "", website: "", category: "General", tags: [], notes: "" };
+        const rec = { name: "", company: "", role: "", phone: "", email: "", address: "", birthday: "", website: "", photo: "", _photoUrl: "", category: "General", tags: [], notes: "" };
         for (const line of lines) {
           const colon = line.indexOf(":");
           if (colon === -1) continue;
           const keyPart = line.slice(0, colon).toUpperCase();
           const key = keyPart.split(";")[0].replace(/^ITEM\d+\./, "");
           let val = line.slice(colon + 1).trim();
+          if (key === "PHOTO" && !rec.photo && !rec._photoUrl) {
+            const unescUrl = sanitizeExternalPhotoUrl(val);
+            if (/^data:image\//i.test(val)) {
+              rec.photo = sanitizePhotoUrl(val);
+            } else if (unescUrl) {
+              rec._photoUrl = unescUrl;
+            } else if (keyPart.includes("ENCODING=B") || keyPart.includes("ENCODING=BASE64")) {
+              const tm = keyPart.match(/TYPE=([A-Z0-9]+)/);
+              const subtype = (tm ? tm[1].toLowerCase() : "jpeg").replace("jpg", "jpeg");
+              rec.photo = sanitizePhotoUrl(`data:image/${subtype};base64,${val}`);
+            }
+            continue;
+          }
           if (keyPart.includes("ENCODING=QUOTED-PRINTABLE")) {
             val = val.replace(/=([0-9A-F]{2})/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
           }
@@ -1152,7 +1438,9 @@
         }
         if (rec.name || rec.company || rec.phone || rec.email) {
           if (!rec.name) rec.name = rec.company || rec.email || rec.phone;
-          out.push(normalizeContact(rec));
+          const item = normalizeContact(rec);
+          if (!item.photo && rec._photoUrl) item._photoUrl = rec._photoUrl;
+          out.push(item);
         }
       }
       return out;
@@ -1209,7 +1497,11 @@
           <td><span class="badge ${m ? "yellow" : "green"}">${status}</span></td>
         </tr>`;
       }).join("");
-      $("importSummary").textContent = `Parsed ${parsedImportList.length} contact${parsedImportList.length === 1 ? "" : "s"}${mode === "merge" ? ` (${parsedImportList.length - matchCount} new, ${matchCount} matching existing)` : ""}.`;
+      const extPhotoCount = parsedImportList.filter(c => !c.photo && c._photoUrl).length;
+      const photoNote = extPhotoCount
+        ? ` · ${extPhotoCount} external photo link${extPhotoCount === 1 ? "" : "s"} will be downloaded & saved locally`
+        : "";
+      $("importSummary").textContent = `Parsed ${parsedImportList.length} contact${parsedImportList.length === 1 ? "" : "s"}${mode === "merge" ? ` (${parsedImportList.length - matchCount} new, ${matchCount} matching existing)` : ""}${photoNote}.`;
       $("importPreviewBody").innerHTML = rowsHtml;
       wrap.style.display = "block";
       btn.disabled = false;
@@ -1246,48 +1538,121 @@
       runImportParse(text);
     };
 
-    $("btnConfirmImport").onclick = () => {
+    async function fetchAndCompressExternalPhoto(url) {
+      const res = await fetch("/api/shared/contacts/fetch-photo", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url })
+      });
+      if (!res.ok) return "";
+      const data = await res.json();
+      if (!data || !data.dataUrl) return "";
+      try {
+        return await compressPhotoDataUrl(data.dataUrl);
+      } catch {
+        return sanitizePhotoUrl(data.dataUrl);
+      }
+    }
+
+    $("btnConfirmImport").onclick = async () => {
       if (!parsedImportList.length) return;
       const mode = $("importMode").value;
       if (mode === "replace") {
         if (!confirm(`Replace all ${state.contacts.length} existing contacts with ${parsedImportList.length} imported contacts?`)) return;
-        state.contacts = parsedImportList.map(c => ({ ...c, id: makeId("ct") }));
+      }
+
+      const toDownload = parsedImportList.filter(inc => {
+        if (inc.photo || !inc._photoUrl) return false;
+        if (mode === "merge") {
+          const ex = findExistingMatch(inc);
+          if (ex && ex.photo) return false;
+        }
+        return true;
+      });
+
+      let photosSaved = 0;
+      let photosFailed = 0;
+      const btn = $("btnConfirmImport");
+      if (toDownload.length) {
+        btn.disabled = true;
+        let done = 0;
+        const queue = toDownload.slice();
+        const workerCount = Math.min(4, queue.length);
+        const workers = Array.from({ length: workerCount }, async () => {
+          while (queue.length) {
+            const inc = queue.shift();
+            try {
+              const localDataUrl = await fetchAndCompressExternalPhoto(inc._photoUrl);
+              if (localDataUrl) {
+                inc.photo = localDataUrl;
+                photosSaved++;
+              } else {
+                photosFailed++;
+              }
+            } catch {
+              photosFailed++;
+            }
+            done++;
+            btn.textContent = `Downloading photos (${done}/${toDownload.length})...`;
+          }
+        });
+        await Promise.all(workers);
+        btn.textContent = "Import Contacts";
+        btn.disabled = false;
+      }
+
+      const stripTemp = (c) => {
+        const copy = { ...c };
+        delete copy._photoUrl;
+        return copy;
+      };
+
+      if (mode === "replace") {
+        state.contacts = parsedImportList.map(c => ({ ...stripTemp(c), id: makeId("ct") }));
       } else if (mode === "append") {
-        parsedImportList.forEach(c => state.contacts.push({ ...c, id: makeId("ct") }));
+        parsedImportList.forEach(c => state.contacts.push({ ...stripTemp(c), id: makeId("ct") }));
       } else {
         parsedImportList.forEach(inc => {
-          const ex = findExistingMatch(inc);
+          const clean = stripTemp(inc);
+          const ex = findExistingMatch(clean);
           if (!ex) {
-            state.contacts.push({ ...inc, id: makeId("ct") });
+            state.contacts.push({ ...clean, id: makeId("ct") });
           } else {
-            ["relationship", "company", "role", "phone", "email", "address", "birthday", "website"].forEach(k => {
-              if (!ex[k] && inc[k]) ex[k] = inc[k];
+            ["relationship", "company", "role", "phone", "email", "address", "birthday", "website", "photo"].forEach(k => {
+              if (!ex[k] && clean[k]) ex[k] = clean[k];
             });
-            if ((!ex.category || ex.category === "General") && inc.category && inc.category !== "General") {
-              ex.category = inc.category;
+            if ((!ex.category || ex.category === "General") && clean.category && clean.category !== "General") {
+              ex.category = clean.category;
             }
-            ex.tags = [...new Set([...(ex.tags || []), ...(inc.tags || [])])];
-            if (inc.notes && !String(ex.notes || "").includes(inc.notes)) {
-              ex.notes = ex.notes ? `${ex.notes}\n\n${inc.notes}` : inc.notes;
+            ex.tags = [...new Set([...(ex.tags || []), ...(clean.tags || [])])];
+            if (clean.notes && !String(ex.notes || "").includes(clean.notes)) {
+              ex.notes = ex.notes ? `${ex.notes}\n\n${clean.notes}` : clean.notes;
             }
-            if ((inc.noteLog || []).length) {
+            if ((clean.noteLog || []).length) {
               const seen = new Set((ex.noteLog || []).map(n => `${n.date}|${n.text}`));
-              inc.noteLog.forEach(n => {
+              clean.noteLog.forEach(n => {
                 if (!seen.has(`${n.date}|${n.text}`)) ex.noteLog.push(n);
               });
             }
-            ex.favorite = ex.favorite || inc.favorite;
+            ex.favorite = ex.favorite || clean.favorite;
             ex.updatedAt = new Date().toISOString();
           }
         });
       }
       $("importModal").classList.remove("open");
-      saveContacts(`Imported ${parsedImportList.length} contact${parsedImportList.length === 1 ? "" : "s"}`);
+      let msg = `Imported ${parsedImportList.length} contact${parsedImportList.length === 1 ? "" : "s"}`;
+      if (photosSaved || photosFailed) {
+        msg += ` (${photosSaved} photo${photosSaved === 1 ? "" : "s"} saved${photosFailed ? `, ${photosFailed} unavailable` : ""})`;
+      }
+      saveContacts(msg);
     };
 
     /* ---------------- Load & Init ---------------- */
     $("searchInput").oninput = renderAll;
     $("sortSelect").onchange = renderAll;
+    $("archiveSection").addEventListener("toggle", () => {
+      archiveExpanded = $("archiveSection").open;
+    });
     ["editModal", "detailModal", "importModal"].forEach(mid => {
       $(mid).addEventListener("click", e => { if (e.target === $(mid)) $(mid).classList.remove("open"); });
     });
@@ -1318,9 +1683,30 @@
           $("updatedAtText").textContent = `Updated ${new Date(state.updatedAt).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}`;
         }
         renderAll();
+        applyUrlSelection();
       } catch {
         setSyncPill(false, "Offline");
         renderAll();
+        applyUrlSelection();
+      }
+    }
+
+    let urlSelectionApplied = false;
+    function applyUrlSelection() {
+      if (urlSelectionApplied) return;
+      urlSelectionApplied = true;
+      const params = new URLSearchParams(window.location.search);
+      const contactId = (params.get("contact") || "").trim();
+      const searchQ = (params.get("search") || "").trim();
+      if (searchQ) {
+        $("searchInput").value = searchQ;
+        renderAll();
+      }
+      if (contactId) {
+        const match = state.contacts.find(c => c.id === contactId);
+        if (match) {
+          openDetailModal(match.id);
+        }
       }
     }
 

@@ -1,0 +1,1781 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Family Life OS — Family Tree</title>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#0d1117" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Life OS" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <link rel="icon" type="image/png" href="reminder.png" />
+  <style>
+    :root {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface-2: #1f2630;
+      --border: #2d3540;
+      --border-hover: #445060;
+      --text: #e6edf3;
+      --text-muted: #8b949e;
+      --accent: #58a6ff;
+      --accent-soft: rgba(88, 166, 255, 0.14);
+      --green: #3fb950;
+      --green-soft: rgba(63, 185, 80, 0.14);
+      --yellow: #d29922;
+      --yellow-soft: rgba(210, 153, 34, 0.15);
+      --red: #f85149;
+      --red-soft: rgba(248, 81, 73, 0.14);
+      --purple: #a371f7;
+      --purple-soft: rgba(163, 113, 247, 0.15);
+      --gray-soft: rgba(139, 148, 158, 0.16);
+      --line-color: #465365;
+      --partner-line: #a371f7;
+      --radius: 10px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body.light {
+      --bg: #f6f8fa;
+      --surface: #ffffff;
+      --surface-2: #f0f3f6;
+      --border: #d0d7de;
+      --border-hover: #afb8c1;
+      --text: #1f2328;
+      --text-muted: #57606a;
+      --accent: #0969da;
+      --accent-soft: rgba(9, 105, 218, 0.1);
+      --green: #1a7f37;
+      --green-soft: rgba(26, 127, 55, 0.1);
+      --yellow: #9a6700;
+      --yellow-soft: rgba(154, 103, 0, 0.12);
+      --red: #cf222e;
+      --red-soft: rgba(207, 34, 46, 0.1);
+      --purple: #8250df;
+      --purple-soft: rgba(130, 80, 223, 0.12);
+      --gray-soft: rgba(87, 96, 106, 0.12);
+      --line-color: #aeb9c6;
+      --partner-line: #8250df;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg); color: var(--text); font-family: var(--sans);
+      font-size: 14px; line-height: 1.45; min-height: 100vh; padding: 20px;
+    }
+    .container { max-width: 1440px; margin: 0 auto; }
+
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--border); margin-bottom: 16px;
+    }
+    .title-group h1 { font-size: 20px; font-weight: 650; letter-spacing: -0.02em; }
+    .subtitle-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 3px; font-size: 12px; color: var(--text-muted); }
+    .sync-pill {
+      display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px;
+      border-radius: 99px; font-size: 11px; font-weight: 600; font-family: var(--mono);
+    }
+    .sync-pill.synced { background: var(--green-soft); color: var(--green); }
+    .sync-pill.local { background: var(--yellow-soft); color: var(--yellow); }
+
+    .header-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .reminder-thumb {
+      width: 52px; height: 52px; border-radius: 10px; object-fit: cover; object-position: center 35%;
+      border: 2px solid var(--accent); flex-shrink: 0;
+    }
+
+    button, select, input, textarea {
+      font-family: inherit; font-size: 13px; color: var(--text);
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 6px; padding: 6px 10px; outline: none;
+    }
+    button { cursor: pointer; font-weight: 500; }
+    button:hover, select:hover, input:focus, textarea:focus { border-color: var(--border-hover); }
+    button.primary { background: var(--accent); color: #fff; border-color: transparent; }
+    button.primary:hover { filter: brightness(1.08); }
+    button.small { padding: 4px 9px; font-size: 12px; }
+    button.danger { color: var(--red); }
+    button.ghost { background: transparent; border-color: transparent; }
+    button.ghost:hover { background: var(--surface-2); border-color: var(--border); }
+
+    .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+    .tab-btn {
+      background: transparent; border: 1px solid transparent; color: var(--text-muted);
+      padding: 7px 14px; border-radius: 7px; font-weight: 600; text-decoration: none;
+      display: inline-flex; align-items: center; gap: 5px; font-size: 13px;
+    }
+    .tab-btn:hover { color: var(--text); border-color: var(--border); }
+    .tab-btn.active { background: var(--surface); border-color: var(--border); color: var(--text); }
+
+    .panel {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 16px; margin-bottom: 16px;
+      display: flex; flex-direction: column; gap: 12px;
+    }
+
+    .toolbar {
+      display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
+    }
+    .toolbar-left { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; flex: 1; min-width: 240px; }
+    .toolbar-right { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .search-input { flex: 1; min-width: 190px; max-width: 340px; }
+
+    .seg-group {
+      display: inline-flex; border: 1px solid var(--border); border-radius: 7px; overflow: hidden;
+      background: var(--surface-2);
+    }
+    .seg-group button {
+      border: none; border-radius: 0; background: transparent; color: var(--text-muted);
+      padding: 5px 10px; font-size: 12px; font-weight: 600;
+    }
+    .seg-group button.active { background: var(--accent-soft); color: var(--accent); }
+
+    .filter-pills { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .pill-btn {
+      background: var(--surface-2); border: 1px solid var(--border); color: var(--text-muted);
+      padding: 4px 10px; border-radius: 99px; font-size: 12px; font-weight: 600;
+    }
+    .pill-btn:hover { color: var(--text); border-color: var(--border-hover); }
+    .pill-btn.active { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+
+    .stats-bar {
+      display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
+      font-size: 12px; color: var(--text-muted);
+    }
+    .stats-left { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .zoom-controls { display: inline-flex; gap: 4px; align-items: center; }
+    .zoom-controls span { font-family: var(--mono); min-width: 42px; text-align: center; }
+
+    .badge {
+      font-size: 11px; padding: 2px 7px; border-radius: 99px; font-weight: 600;
+      background: var(--gray-soft); color: var(--text-muted); white-space: nowrap;
+      display: inline-flex; align-items: center; gap: 4px;
+    }
+    .badge.green { background: var(--green-soft); color: var(--green); }
+    .badge.accent { background: var(--accent-soft); color: var(--accent); }
+    .badge.yellow { background: var(--yellow-soft); color: var(--yellow); }
+    .badge.purple { background: var(--purple-soft); color: var(--purple); }
+    .badge.red { background: var(--red-soft); color: var(--red); }
+
+    /* Avatars & Photo Picker */
+    .ft-avatar {
+      width: 42px; height: 42px; border-radius: 50%; object-fit: cover; flex-shrink: 0;
+      border: 1.5px solid var(--border); background: var(--surface-2);
+    }
+    .ft-avatar.initials {
+      display: inline-flex; align-items: center; justify-content: center;
+      font-size: 13px; font-weight: 700; color: var(--text-muted); letter-spacing: 0.02em;
+      user-select: none;
+    }
+    .ft-avatar.initials.accent { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+    .ft-avatar.initials.green { background: var(--green-soft); color: var(--green); border-color: transparent; }
+    .ft-avatar.initials.red { background: var(--red-soft); color: var(--red); border-color: transparent; }
+    .ft-avatar.initials.purple { background: var(--purple-soft); color: var(--purple); border-color: transparent; }
+    .ft-avatar.initials.yellow { background: var(--yellow-soft); color: var(--yellow); border-color: transparent; }
+    .ft-avatar.xl { width: 64px; height: 64px; font-size: 19px; cursor: pointer; }
+
+    .photo-picker {
+      display: flex; align-items: center; gap: 14px; padding: 10px 12px;
+      background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+    }
+    .photo-picker-controls { display: flex; flex-direction: column; gap: 6px; min-width: 0; flex: 1; }
+    .photo-picker-btns { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .photo-picker-hint { font-size: 11.5px; color: var(--text-muted); }
+
+    /* Visual Tree Canvas */
+    .tree-viewport {
+      overflow: auto;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 22px 20px 32px;
+      min-height: 320px;
+    }
+    .tree-stage {
+      position: relative;
+      display: inline-flex;
+      flex-direction: column;
+      gap: 62px;
+      min-width: 100%;
+      transform-origin: top left;
+    }
+    .tree-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 1;
+      overflow: visible;
+    }
+    .tree-svg .edge-group {
+      transition: opacity 0.15s ease;
+    }
+    .tree-svg.dimmed .edge-group {
+      opacity: 0.22;
+    }
+    .tree-svg.dimmed .edge-group.active {
+      opacity: 1;
+    }
+    .tree-svg .edge-group.active path {
+      stroke: var(--accent);
+      stroke-width: 2.6;
+    }
+    .tree-svg .edge-group.active circle {
+      fill: var(--accent);
+    }
+
+    .gen-row {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      align-items: center;
+    }
+    .gen-label {
+      align-self: flex-start;
+      font-size: 10.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 99px;
+      padding: 2px 10px;
+      position: relative;
+      z-index: 3;
+    }
+    .gen-units {
+      display: flex;
+      flex-wrap: nowrap;
+      justify-content: center;
+      align-items: stretch;
+      gap: 32px;
+      padding: 0 16px;
+    }
+    .couple-unit {
+      display: inline-flex;
+      align-items: stretch;
+      gap: 24px;
+      position: relative;
+    }
+    .couple-connector {
+      align-self: center;
+      width: 24px;
+      height: 2.5px;
+      background: var(--partner-line);
+      margin: 0 -24px;
+      position: relative;
+      z-index: 1;
+      flex-shrink: 0;
+    }
+
+    .person-node {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      width: 226px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 11px 12px;
+      text-decoration: none;
+      color: var(--text);
+      position: relative;
+      z-index: 2;
+      transition: border-color 0.15s, transform 0.15s, box-shadow 0.15s;
+      cursor: pointer;
+    }
+    .person-node:hover {
+      border-color: var(--accent);
+      transform: translateY(-2px);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
+    }
+    .person-node.linked { border-top: 3px solid var(--green); }
+    .person-node.unlinked { border-top: 3px solid var(--border-hover); }
+
+    .node-head {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .node-identity {
+      min-width: 0;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .node-name {
+      font-weight: 650;
+      font-size: 14px;
+      line-height: 1.25;
+      word-break: break-word;
+    }
+    .person-node:hover .node-name { color: var(--accent); }
+    .node-rel {
+      font-size: 12px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .node-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      align-items: center;
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+    .node-contact-hint {
+      font-size: 11px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .node-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      margin-top: auto;
+      padding-top: 7px;
+      border-top: 1px solid var(--border);
+      font-size: 11px;
+    }
+    .contact-link-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      font-weight: 600;
+      color: var(--green);
+    }
+    .contact-link-pill.unlinked { color: var(--accent); }
+    .node-btns { display: inline-flex; gap: 4px; }
+    .node-mini-btn {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      border-radius: 5px;
+      padding: 2px 6px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .node-mini-btn:hover { color: var(--text); border-color: var(--border-hover); }
+
+    /* List View */
+    .list-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+      gap: 12px;
+    }
+    .list-card { width: auto; }
+
+    .empty-state {
+      color: var(--text-muted); font-size: 13px; padding: 32px 16px; text-align: center;
+      border: 1px dashed var(--border); border-radius: 8px;
+    }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.65);
+      display: none; align-items: center; justify-content: center; padding: 16px; z-index: 100;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 18px; width: 100%; max-width: 600px; max-height: 92vh; overflow-y: auto;
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .modal h3 { font-size: 16px; font-weight: 650; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    .field label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); font-weight: 600; }
+    .field input, .field select, .field textarea { width: 100%; }
+    .field-row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    @media (max-width: 560px) { .field-row { grid-template-columns: 1fr; } }
+    .field-help { font-size: 11.5px; color: var(--text-muted); }
+
+    .check-list {
+      display: flex; flex-direction: column; gap: 6px; max-height: 150px; overflow-y: auto;
+      background: var(--bg); border: 1px solid var(--border); border-radius: 7px; padding: 8px 10px;
+    }
+    .check-item {
+      display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer;
+    }
+    .check-item input { width: auto; }
+
+    .modal-actions {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      padding-top: 10px; border-top: 1px solid var(--border); flex-wrap: wrap;
+    }
+    .modal-actions-right { display: flex; gap: 8px; margin-left: auto; }
+
+    .toast {
+      position: fixed; bottom: 18px; right: 18px; background: var(--surface-2); border: 1px solid var(--accent);
+      color: var(--text); padding: 8px 14px; border-radius: 8px; font-size: 12px; font-weight: 600;
+      opacity: 0; pointer-events: none; transition: opacity 0.2s; z-index: 200;
+    }
+    .toast.show { opacity: 1; }
+  </style>
+  <script src="lifeos-local.js"></script>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="title-group">
+        <h1>Family Tree</h1>
+        <div class="subtitle-row">
+          <span class="sync-pill local" id="syncPill">○ Connecting...</span>
+          <span id="updatedAtText">Shared file: family_tree.json · Click any person to open Contacts</span>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="btnReload">Reload Disk</button>
+        <button id="btnTheme">Light / Dark</button>
+        <a href="reminder.png" target="_blank"><img src="reminder.png" alt="Reminder" class="reminder-thumb" /></a>
+      </div>
+    </header>
+
+    <nav class="tabs" data-lifeos-nav="shared"></nav>
+
+    <section class="panel">
+      <div class="toolbar">
+        <div class="toolbar-left">
+          <input type="search" id="searchInput" class="search-input" placeholder="Search name, relation, branch, location..." />
+          <div class="seg-group" role="group" aria-label="View mode">
+            <button type="button" id="btnViewTree" class="active">Tree View</button>
+            <button type="button" id="btnViewList">List View</button>
+          </div>
+        </div>
+        <div class="toolbar-right">
+          <button id="btnImportContacts">Import from Contacts</button>
+          <button class="primary" id="btnAddPerson">+ Add Person</button>
+        </div>
+      </div>
+
+      <div class="filter-pills" id="branchPills"></div>
+
+      <div class="stats-bar">
+        <div class="stats-left" id="statsBar"></div>
+        <div class="zoom-controls" id="zoomControls">
+          <button type="button" class="small" id="btnZoomOut" title="Zoom out">−</button>
+          <span id="zoomLabel">100%</span>
+          <button type="button" class="small" id="btnZoomIn" title="Zoom in">+</button>
+          <button type="button" class="small ghost" id="btnZoomReset" title="Reset zoom">Reset</button>
+        </div>
+      </div>
+
+      <div id="treeContainer"></div>
+    </section>
+  </div>
+
+  <!-- Add / Edit Person Modal -->
+  <div class="modal-backdrop" id="personModal">
+    <div class="modal">
+      <h3 id="personModalTitle">Add Family Member</h3>
+      <input type="hidden" id="pId" />
+
+      <div id="quickRelWrap" class="field" style="display:none;">
+        <label for="pQuickRelType">Add relative for <span id="quickRelAnchorName"></span></label>
+        <select id="pQuickRelType">
+          <option value="child">Child of this person</option>
+          <option value="partner">Partner / Spouse of this person</option>
+          <option value="parent">Parent of this person</option>
+          <option value="sibling">Sibling of this person</option>
+        </select>
+      </div>
+
+      <div class="photo-picker">
+        <div id="pPhotoPreviewWrap" title="Click to choose a profile photo"></div>
+        <div class="photo-picker-controls">
+          <div class="photo-picker-btns">
+            <input type="file" id="pPhotoInput" accept="image/*" style="display:none;" />
+            <button type="button" class="small" id="btnChoosePhoto">Choose Photo</button>
+            <button type="button" class="small danger ghost" id="btnRemovePhoto" style="display:none;">Remove Custom Photo</button>
+          </div>
+          <div class="photo-picker-hint" id="pPhotoHint">Uses linked Contact's photo automatically, or choose a custom square photo (256×256).</div>
+          <label class="check-item" id="syncPhotoWrap" style="display:none; font-size:12px;">
+            <input type="checkbox" id="pSyncPhotoToContact" checked />
+            <span>Also save this photo to the linked Contact</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="pContactId">Linked Contact (clicking person opens this contact)</label>
+        <select id="pContactId"></select>
+        <div class="field-help">Pick an existing contact to link directly (and inherit their photo), or leave blank to match by name.</div>
+      </div>
+
+      <div class="field-row">
+        <div class="field">
+          <label for="pName">Full Name *</label>
+          <input type="text" id="pName" placeholder="e.g. Pat Rivera" />
+        </div>
+        <div class="field">
+          <label for="pRelation">Relationship Label</label>
+          <input type="text" id="pRelation" placeholder="e.g. Grandmother, Uncle, Sibling, Child" />
+        </div>
+      </div>
+
+      <div class="field-row">
+        <div class="field">
+          <label for="pGeneration">Generation</label>
+          <select id="pGeneration">
+            <option value="-3">Great-Grandparents (-3)</option>
+            <option value="-2">Grandparents (-2)</option>
+            <option value="-1">Parents / Aunts &amp; Uncles (-1)</option>
+            <option value="0" selected>Current / Household &amp; Siblings (0)</option>
+            <option value="1">Children / Nieces &amp; Nephews (+1)</option>
+            <option value="2">Grandchildren (+2)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="pBranch">Branch / Side</label>
+          <input type="text" id="pBranch" list="branchSuggestions" placeholder="e.g. Core, Maternal, Paternal" />
+          <datalist id="branchSuggestions"></datalist>
+        </div>
+      </div>
+
+      <div class="field-row">
+        <div class="field">
+          <label for="pBirthYear">Birth Year</label>
+          <input type="text" id="pBirthYear" placeholder="e.g. 1958" />
+        </div>
+        <div class="field">
+          <label for="pDeathYear">Death Year (optional)</label>
+          <input type="text" id="pDeathYear" placeholder="Leave blank if living" />
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="pLocation">Location / Hometown</label>
+        <input type="text" id="pLocation" placeholder="e.g. Seattle, WA" />
+      </div>
+
+      <div class="field-row">
+        <div class="field">
+          <label>Parents</label>
+          <div class="check-list" id="pParentsList"></div>
+        </div>
+        <div class="field">
+          <label>Partner / Spouse</label>
+          <div class="check-list" id="pPartnersList"></div>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="pNotes">Tree Notes</label>
+        <textarea id="pNotes" rows="2" placeholder="Maiden name, family milestones, etc."></textarea>
+      </div>
+
+      <div class="modal-actions">
+        <button class="danger small" id="btnDeletePerson" style="display:none;">Remove from Tree</button>
+        <div class="modal-actions-right">
+          <button id="btnCancelPerson">Cancel</button>
+          <button class="primary" id="btnSavePerson">Save Person</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Import from Contacts Modal -->
+  <div class="modal-backdrop" id="importContactsModal">
+    <div class="modal">
+      <h3>Import People from Contacts</h3>
+      <div class="field-help">Select contacts to add as linked nodes in the Family Tree. Contacts already linked are hidden.</div>
+      <div class="field-row">
+        <div class="field">
+          <label for="impFilterCat">Filter Category</label>
+          <select id="impFilterCat">
+            <option value="Family">Family contacts only</option>
+            <option value="All">All contacts</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="impDefaultGen">Default Generation</label>
+          <select id="impDefaultGen">
+            <option value="-2">Grandparents (-2)</option>
+            <option value="-1">Parents / Aunts &amp; Uncles (-1)</option>
+            <option value="0" selected>Current / Household (0)</option>
+            <option value="1">Children (+1)</option>
+          </select>
+        </div>
+      </div>
+      <div class="check-list" id="impContactsList" style="max-height:260px;"></div>
+      <div class="modal-actions">
+        <button type="button" class="small ghost" id="btnImpSelectAll">Select All</button>
+        <div class="modal-actions-right">
+          <button id="btnCancelImportContacts">Cancel</button>
+          <button class="primary" id="btnConfirmImportContacts">Add Selected</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const $ = id => document.getElementById(id);
+    const GEN_LABELS = {
+      "-3": "Great-Grandparents",
+      "-2": "Grandparents",
+      "-1": "Parents / Aunts & Uncles",
+      "0": "Household & Siblings",
+      "1": "Children / Nieces & Nephews",
+      "2": "Grandchildren"
+    };
+
+    let state = { version: 1, updatedAt: null, people: [] };
+    let contactsDoc = { version: 1, updatedAt: null, contacts: [] };
+    let contactsList = [];
+    let householdData = null;
+    let activeBranch = "All";
+    let viewMode = "tree";
+    let zoomLevel = 1;
+    let quickRelAnchor = null;
+    let editPhotoDataUrl = "";
+    let stageResizeObserver = null;
+
+    function esc(s) {
+      return String(s ?? "").replace(/[&<>"']/g, c => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[c]));
+    }
+
+    function makeId(prefix) {
+      return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    }
+
+    function showToast(msg) {
+      const t = $("toast");
+      t.textContent = msg;
+      t.classList.add("show");
+      clearTimeout(t._timer);
+      t._timer = setTimeout(() => t.classList.remove("show"), 2400);
+    }
+
+    function setSyncPill(ok, text) {
+      const p = $("syncPill");
+      p.className = "sync-pill " + (ok ? "synced" : "local");
+      p.textContent = (ok ? "● " : "○ ") + text;
+    }
+
+    function applyThemeFromStorage() {
+      if (localStorage.getItem("lifeos_theme") === "light") document.body.classList.add("light");
+    }
+
+    $("btnTheme").onclick = () => {
+      document.body.classList.toggle("light");
+      localStorage.setItem("lifeos_theme", document.body.classList.contains("light") ? "light" : "dark");
+      requestAnimationFrame(drawConnections);
+    };
+
+    /* ---------------- Photo & Avatar Helpers ---------------- */
+    function sanitizePhotoUrl(val) {
+      const s = String(val || "").trim();
+      if (/^data:image\/(jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=\s]+$/i.test(s)) {
+        return s.replace(/\s+/g, "");
+      }
+      return "";
+    }
+
+    function compressPhotoDataUrl(dataUrl) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onerror = () => reject(new Error("Unsupported image format."));
+        img.onload = () => {
+          const target = 256;
+          const side = Math.min(img.naturalWidth || img.width, img.naturalHeight || img.height);
+          const sx = Math.max(0, Math.floor(((img.naturalWidth || img.width) - side) / 2));
+          const sy = Math.max(0, Math.floor(((img.naturalHeight || img.height) - side) / 2));
+          const outSize = Math.min(target, side || target);
+          const canvas = document.createElement("canvas");
+          canvas.width = outSize;
+          canvas.height = outSize;
+          const ctx = canvas.getContext("2d");
+          ctx.fillStyle = "#161b22";
+          ctx.fillRect(0, 0, outSize, outSize);
+          ctx.drawImage(img, sx, sy, side, side, 0, 0, outSize, outSize);
+          resolve(canvas.toDataURL("image/jpeg", 0.82));
+        };
+        img.src = dataUrl;
+      });
+    }
+
+    function processPhotoFile(file) {
+      return new Promise((resolve, reject) => {
+        if (!file || !String(file.type || "").startsWith("image/")) {
+          reject(new Error("Please choose an image file."));
+          return;
+        }
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error("Could not read image file."));
+        reader.onload = () => compressPhotoDataUrl(reader.result).then(resolve, reject);
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function getInitials(name) {
+      const parts = String(name || "").trim().split(/\s+/).filter(Boolean);
+      if (!parts.length) return "?";
+      if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+      return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+    }
+
+    function resolveContactForPerson(p) {
+      if (!p) return null;
+      if (p.contactId) {
+        const direct = contactsList.find(c => c.id === p.contactId);
+        if (direct) return direct;
+      }
+      const normName = (p.name || "").trim().toLowerCase();
+      if (normName) {
+        return contactsList.find(c => (c.name || "").trim().toLowerCase() === normName) || null;
+      }
+      return null;
+    }
+
+    function resolveEffectivePhoto(p) {
+      const own = sanitizePhotoUrl(p && p.photo);
+      if (own) return own;
+      const c = resolveContactForPerson(p);
+      return sanitizePhotoUrl(c && c.photo);
+    }
+
+    function renderAvatarHtml(person, sizeClass = "", overridePhoto = null) {
+      const photo = overridePhoto !== null ? sanitizePhotoUrl(overridePhoto) : resolveEffectivePhoto(person);
+      const label = (person && person.name) || "Family Member";
+      const cls = `ft-avatar${sizeClass ? " " + sizeClass : ""}`;
+      if (photo) {
+        return `<img class="${cls}" src="${photo}" alt="${esc(label)}" loading="lazy" />`;
+      }
+      const bCls = branchBadgeClass(person && person.branch) || "accent";
+      return `<div class="${cls} initials ${bCls}" aria-hidden="true">${esc(getInitials(label))}</div>`;
+    }
+
+    function normalizePerson(raw) {
+      return {
+        id: String(raw.id || makeId("ft")),
+        name: String(raw.name || "").trim(),
+        relationLabel: String(raw.relationLabel || "").trim(),
+        generation: Number.isFinite(Number(raw.generation)) ? parseInt(raw.generation, 10) : 0,
+        branch: String(raw.branch || "").trim(),
+        birthYear: String(raw.birthYear || "").trim(),
+        deathYear: String(raw.deathYear || "").trim(),
+        location: String(raw.location || "").trim(),
+        contactId: String(raw.contactId || "").trim(),
+        photo: sanitizePhotoUrl(raw.photo),
+        parentIds: Array.isArray(raw.parentIds) ? [...new Set(raw.parentIds.map(String).filter(Boolean))] : [],
+        partnerIds: Array.isArray(raw.partnerIds) ? [...new Set(raw.partnerIds.map(String).filter(Boolean))] : [],
+        notes: String(raw.notes || "").trim(),
+        createdAt: raw.createdAt || new Date().toISOString(),
+        updatedAt: raw.updatedAt || new Date().toISOString()
+      };
+    }
+
+    function buildContactHref(p) {
+      const matched = resolveContactForPerson(p);
+      if (matched) {
+        return `contacts.html?contact=${encodeURIComponent(matched.id)}`;
+      }
+      const params = new URLSearchParams();
+      if (p.name) {
+        params.set("search", p.name);
+        params.set("addName", p.name);
+      }
+      if (p.relationLabel) params.set("addRel", p.relationLabel);
+      return `contacts.html?${params.toString()}`;
+    }
+
+    function branchBadgeClass(branch) {
+      if (!branch) return "";
+      const b = branch.toLowerCase();
+      if (b === "core" || b === "household") return "accent";
+      let hash = 0;
+      for (let i = 0; i < b.length; i++) hash = ((hash << 5) - hash) + b.charCodeAt(i);
+      const classes = ["purple", "yellow", "green", "accent"];
+      return classes[Math.abs(hash) % classes.length];
+    }
+
+    async function saveTree(toastMsg) {
+      state.updatedAt = new Date().toISOString();
+      setSyncPill(false, "Saving...");
+      try {
+        const res = await fetch("/api/shared/family-tree", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(state)
+        });
+        if (!res.ok) throw new Error("Save failed");
+        setSyncPill(true, "Synced");
+        $("updatedAtText").textContent = `Updated ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · Click any person to open Contacts`;
+        if (toastMsg) showToast(toastMsg);
+      } catch {
+        setSyncPill(false, "Offline / Save queued");
+        if (toastMsg) showToast(toastMsg + " (offline)");
+      }
+      renderAll();
+    }
+
+    async function syncPhotoToContact(contactId, photoDataUrl) {
+      const target = contactsList.find(c => c.id === contactId);
+      if (!target || !photoDataUrl) return;
+      target.photo = photoDataUrl;
+      target.updatedAt = new Date().toISOString();
+      contactsDoc.contacts = contactsList;
+      contactsDoc.updatedAt = target.updatedAt;
+      try {
+        await fetch("/api/shared/contacts", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(contactsDoc)
+        });
+      } catch {}
+    }
+
+    function getFilteredPeople() {
+      const q = $("searchInput").value.trim().toLowerCase();
+      return state.people.filter(p => {
+        if (activeBranch !== "All" && (p.branch || "Unassigned") !== activeBranch) return false;
+        if (!q) return true;
+        const c = resolveContactForPerson(p);
+        const hay = [
+          p.name, p.relationLabel, p.branch, p.birthYear, p.deathYear, p.location, p.notes,
+          c ? c.phone : "", c ? c.email : "", c ? c.address : ""
+        ].join(" ").toLowerCase();
+        return hay.includes(q);
+      });
+    }
+
+    function renderBranchPills() {
+      const counts = { All: state.people.length };
+      state.people.forEach(p => {
+        const b = p.branch || "Unassigned";
+        counts[b] = (counts[b] || 0) + 1;
+      });
+      const branches = Object.keys(counts).filter(k => k !== "All").sort();
+      if (activeBranch !== "All" && !counts[activeBranch]) activeBranch = "All";
+      const pills = ["All", ...branches];
+      $("branchPills").innerHTML = pills.map(b =>
+        `<button type="button" class="pill-btn ${activeBranch === b ? "active" : ""}" data-branch="${esc(b)}">${esc(b)} (${counts[b] || 0})</button>`
+      ).join("");
+      $("branchPills").querySelectorAll("button").forEach(btn => {
+        btn.onclick = () => { activeBranch = btn.dataset.branch; renderAll(); };
+      });
+    }
+
+    function renderPersonCardHtml(p, extraClass = "") {
+      const c = resolveContactForPerson(p);
+      const href = buildContactHref(p);
+      const lifespan = [p.birthYear, p.deathYear].filter(Boolean).join("–");
+      const contactSnippet = c
+        ? [c.phone, c.birthday ? `B-Day: ${c.birthday}` : "", c.email].filter(Boolean).slice(0, 2).join(" · ")
+        : "";
+      const metaBits = [];
+      if (p.branch) metaBits.push(`<span class="badge ${branchBadgeClass(p.branch)}">${esc(p.branch)}</span>`);
+      if (lifespan) metaBits.push(`<span>${esc(lifespan)}</span>`);
+      if (p.location) metaBits.push(`<span>${esc(p.location)}</span>`);
+
+      return `<a class="person-node ${c ? "linked" : "unlinked"} ${extraClass}" href="${esc(href)}" data-person-id="${esc(p.id)}" title="Open ${esc(p.name)} in Contacts">
+        <div class="node-head">
+          ${renderAvatarHtml(p)}
+          <div class="node-identity">
+            <div class="node-name">${esc(p.name || "Unnamed")}</div>
+            ${p.relationLabel ? `<div class="node-rel">${esc(p.relationLabel)}</div>` : ""}
+          </div>
+        </div>
+        ${metaBits.length ? `<div class="node-meta">${metaBits.join(" ")}</div>` : ""}
+        ${contactSnippet ? `<div class="node-contact-hint">${esc(contactSnippet)}</div>` : ""}
+        ${p.notes ? `<div class="node-contact-hint">${esc(p.notes)}</div>` : ""}
+        <div class="node-footer">
+          <span class="contact-link-pill ${c ? "" : "unlinked"}">${c ? "Contact ↗" : "Contacts ↗"}</span>
+          <span class="node-btns">
+            <button type="button" class="node-mini-btn" data-add-rel="${esc(p.id)}" title="Add parent, partner, child, or sibling">+ Rel</button>
+            <button type="button" class="node-mini-btn" data-edit-person="${esc(p.id)}" title="Edit person">Edit</button>
+          </span>
+        </div>
+      </a>`;
+    }
+
+    function bindCardActions(container) {
+      container.querySelectorAll("[data-edit-person]").forEach(btn => {
+        btn.addEventListener("click", e => {
+          e.preventDefault();
+          e.stopPropagation();
+          openPersonModal(btn.dataset.editPerson);
+        });
+      });
+      container.querySelectorAll("[data-add-rel]").forEach(btn => {
+        btn.addEventListener("click", e => {
+          e.preventDefault();
+          e.stopPropagation();
+          openQuickRelativeModal(btn.dataset.addRel);
+        });
+      });
+      container.querySelectorAll(".person-node[data-person-id]").forEach(card => {
+        card.addEventListener("mouseenter", () => highlightEdgesFor(card.dataset.personId));
+        card.addEventListener("mouseleave", () => highlightEdgesFor(null));
+      });
+    }
+
+    function highlightEdgesFor(personId) {
+      const svg = $("treeSvg");
+      if (!svg) return;
+      const groups = svg.querySelectorAll(".edge-group");
+      if (!personId) {
+        svg.classList.remove("dimmed");
+        groups.forEach(g => g.classList.remove("active"));
+        return;
+      }
+      let anyMatch = false;
+      groups.forEach(g => {
+        const ids = (g.dataset.members || "").split(",");
+        const match = ids.includes(personId);
+        g.classList.toggle("active", match);
+        if (match) anyMatch = true;
+      });
+      svg.classList.toggle("dimmed", anyMatch);
+    }
+
+    /* ---------------- Lineage-Aware Multi-Generation Layout ---------------- */
+    function buildGenerationUnits(peopleInGen, visibleIds) {
+      const byId = new Map(peopleInGen.map(p => [p.id, p]));
+      const sorted = peopleInGen.slice().sort((a, b) => {
+        const br = (a.branch || "").localeCompare(b.branch || "");
+        if (br !== 0) return br;
+        return (a.name || "").localeCompare(b.name || "");
+      });
+      const used = new Set();
+      const units = [];
+
+      for (const p of sorted) {
+        if (used.has(p.id)) continue;
+        used.add(p.id);
+        const unit = [p];
+        for (const pid of (p.partnerIds || [])) {
+          if (byId.has(pid) && !used.has(pid) && visibleIds.has(pid)) {
+            used.add(pid);
+            unit.push(byId.get(pid));
+          }
+        }
+        units.push(unit);
+      }
+      return units;
+    }
+
+    function orderGenerationsByLineage(sortedGens, genUnitsMap, visibleList) {
+      const childrenByParent = new Map();
+      visibleList.forEach(p => {
+        (p.parentIds || []).forEach(pid => {
+          if (!childrenByParent.has(pid)) childrenByParent.set(pid, []);
+          childrenByParent.get(pid).push(p.id);
+        });
+      });
+
+      function buildPosMap() {
+        const pos = new Map();
+        sortedGens.forEach(g => {
+          const units = genUnitsMap.get(g) || [];
+          let slot = 0;
+          units.forEach(u => {
+            u.forEach(p => {
+              pos.set(p.id, slot++);
+            });
+            slot += 0.5;
+          });
+        });
+        return pos;
+      }
+
+      function avgParentPos(person, posMap) {
+        const vals = (person.parentIds || []).map(pid => posMap.get(pid)).filter(v => v !== undefined);
+        if (!vals.length) return null;
+        return vals.reduce((a, b) => a + b, 0) / vals.length;
+      }
+
+      function avgChildPos(person, posMap) {
+        const cids = childrenByParent.get(person.id) || [];
+        const vals = cids.map(cid => posMap.get(cid)).filter(v => v !== undefined);
+        if (!vals.length) return null;
+        return vals.reduce((a, b) => a + b, 0) / vals.length;
+      }
+
+      function avgUnitParentPos(unit, posMap) {
+        const vals = unit.map(p => avgParentPos(p, posMap)).filter(v => v !== null);
+        if (!vals.length) return null;
+        return vals.reduce((a, b) => a + b, 0) / vals.length;
+      }
+
+      function avgUnitChildPos(unit, posMap) {
+        const vals = unit.map(p => avgChildPos(p, posMap)).filter(v => v !== null);
+        if (!vals.length) return null;
+        return vals.reduce((a, b) => a + b, 0) / vals.length;
+      }
+
+      // 3 alternating top-down and bottom-up barycenter passes
+      for (let pass = 0; pass < 3; pass++) {
+        // Top-down: align each generation under its parents, and orient partners toward their own parents
+        for (let i = 1; i < sortedGens.length; i++) {
+          const g = sortedGens[i];
+          const posMap = buildPosMap();
+          const units = genUnitsMap.get(g);
+          units.forEach(u => {
+            if (u.length === 2) {
+              const p0 = avgParentPos(u[0], posMap);
+              const p1 = avgParentPos(u[1], posMap);
+              if (p0 !== null && p1 !== null && p0 > p1) {
+                [u[0], u[1]] = [u[1], u[0]];
+              }
+            }
+          });
+          const indexed = units.map((u, idx) => ({
+            u,
+            idx,
+            score: avgUnitParentPos(u, posMap)
+          }));
+          indexed.sort((a, b) => {
+            const sa = a.score !== null ? a.score : a.idx + 0.001;
+            const sb = b.score !== null ? b.score : b.idx + 0.001;
+            if (Math.abs(sa - sb) > 0.0001) return sa - sb;
+            return a.idx - b.idx;
+          });
+          genUnitsMap.set(g, indexed.map(x => x.u));
+        }
+
+        // Bottom-up: align parent units above their children
+        for (let i = sortedGens.length - 2; i >= 0; i--) {
+          const g = sortedGens[i];
+          const posMap = buildPosMap();
+          const units = genUnitsMap.get(g);
+          const indexed = units.map((u, idx) => ({
+            u,
+            idx,
+            score: avgUnitChildPos(u, posMap)
+          }));
+          indexed.sort((a, b) => {
+            const sa = a.score !== null ? a.score : a.idx + 0.001;
+            const sb = b.score !== null ? b.score : b.idx + 0.001;
+            if (Math.abs(sa - sb) > 0.0001) return sa - sb;
+            return a.idx - b.idx;
+          });
+          genUnitsMap.set(g, indexed.map(x => x.u));
+        }
+      }
+    }
+
+    function renderTreeView(list) {
+      const container = $("treeContainer");
+      $("zoomControls").style.display = "inline-flex";
+
+      if (stageResizeObserver) {
+        stageResizeObserver.disconnect();
+        stageResizeObserver = null;
+      }
+
+      if (!list.length) {
+        container.innerHTML = `<div class="empty-state">
+          ${state.people.length
+            ? "No family members match the current search or branch filter."
+            : "Your Family Tree is empty. Click <strong>+ Add Person</strong> or <strong>Import from Contacts</strong> to build your family tree."}
+        </div>`;
+        return;
+      }
+
+      const visibleIds = new Set(list.map(p => p.id));
+      const gens = new Map();
+      list.forEach(p => {
+        const g = Number.isFinite(Number(p.generation)) ? parseInt(p.generation, 10) : 0;
+        if (!gens.has(g)) gens.set(g, []);
+        gens.get(g).push(p);
+      });
+      const sortedGens = Array.from(gens.keys()).sort((a, b) => a - b);
+
+      const genUnitsMap = new Map();
+      sortedGens.forEach(g => {
+        genUnitsMap.set(g, buildGenerationUnits(gens.get(g), visibleIds));
+      });
+      orderGenerationsByLineage(sortedGens, genUnitsMap, list);
+
+      const rowsHtml = sortedGens.map(g => {
+        const units = genUnitsMap.get(g);
+        const label = GEN_LABELS[String(g)] || `Generation ${g}`;
+        const unitsHtml = units.map(unit => {
+          if (unit.length === 1) {
+            return `<div class="couple-unit" data-couple="${esc(unit[0].id)}">${renderPersonCardHtml(unit[0])}</div>`;
+          }
+          return `<div class="couple-unit" data-couple="${esc(unit.map(u => u.id).join(","))}">
+            ${unit.map((u, idx) => (idx > 0 ? `<span class="couple-connector" aria-hidden="true"></span>` : "") + renderPersonCardHtml(u)).join("")}
+          </div>`;
+        }).join("");
+        return `<div class="gen-row" data-gen="${g}">
+          <div class="gen-label">${esc(label)}</div>
+          <div class="gen-units">${unitsHtml}</div>
+        </div>`;
+      }).join("");
+
+      container.innerHTML = `<div class="tree-viewport">
+        <div class="tree-stage" id="treeStage" style="transform: scale(${zoomLevel});">
+          <svg class="tree-svg" id="treeSvg"></svg>
+          ${rowsHtml}
+        </div>
+      </div>`;
+
+      bindCardActions(container);
+      const stage = $("treeStage");
+      if (stage && typeof ResizeObserver !== "undefined") {
+        stageResizeObserver = new ResizeObserver(() => requestAnimationFrame(drawConnections));
+        stageResizeObserver.observe(stage);
+      }
+      requestAnimationFrame(drawConnections);
+    }
+
+    function roundedOrthogonalPath(x1, y1, midY, x2, y2) {
+      const r = 7;
+      const dx = x2 - x1;
+      if (Math.abs(dx) < 2) {
+        return `M ${x1} ${y1} L ${x2} ${y2}`;
+      }
+      const dir = dx > 0 ? 1 : -1;
+      const rad = Math.min(r, Math.abs(dx) / 2, Math.abs(midY - y1) / 2, Math.abs(y2 - midY) / 2);
+      if (rad < 2) {
+        return `M ${x1} ${y1} L ${x1} ${midY} L ${x2} ${midY} L ${x2} ${y2}`;
+      }
+      const s1 = y1 < midY ? 1 : -1;
+      const s2 = midY < y2 ? 1 : -1;
+      return [
+        `M ${x1} ${y1}`,
+        `L ${x1} ${midY - s1 * rad}`,
+        `Q ${x1} ${midY} ${x1 + dir * rad} ${midY}`,
+        `L ${x2 - dir * rad} ${midY}`,
+        `Q ${x2} ${midY} ${x2} ${midY + s2 * rad}`,
+        `L ${x2} ${y2}`
+      ].join(" ");
+    }
+
+    function drawConnections() {
+      const stage = $("treeStage");
+      const svg = $("treeSvg");
+      if (!stage || !svg) return;
+
+      const stageRect = stage.getBoundingClientRect();
+      const scale = zoomLevel || 1;
+      const w = Math.max(stage.scrollWidth, stageRect.width / scale);
+      const h = Math.max(stage.scrollHeight, stageRect.height / scale);
+      svg.setAttribute("width", String(Math.ceil(w)));
+      svg.setAttribute("height", String(Math.ceil(h)));
+      svg.setAttribute("viewBox", `0 0 ${Math.ceil(w)} ${Math.ceil(h)}`);
+
+      const nodeEls = new Map();
+      const nodeGen = new Map();
+      const nodeCoupleEl = new Map();
+      stage.querySelectorAll(".gen-row").forEach((row, rowIdx) => {
+        row.querySelectorAll("[data-person-id]").forEach(el => {
+          const pid = el.dataset.personId;
+          nodeEls.set(pid, el);
+          nodeGen.set(pid, rowIdx);
+          nodeCoupleEl.set(pid, el.closest(".couple-unit"));
+        });
+      });
+
+      function boxOf(el) {
+        const r = el.getBoundingClientRect();
+        return {
+          left: (r.left - stageRect.left) / scale,
+          right: (r.right - stageRect.left) / scale,
+          top: (r.top - stageRect.top) / scale,
+          bottom: (r.bottom - stageRect.top) / scale,
+          cx: ((r.left + r.right) / 2 - stageRect.left) / scale,
+          cy: ((r.top + r.bottom) / 2 - stageRect.top) / scale
+        };
+      }
+
+      // Group children by exact visible parent set
+      const familyGroups = new Map();
+      state.people.forEach(child => {
+        if (!nodeEls.has(child.id)) return;
+        const visParents = (child.parentIds || []).filter(pid => nodeEls.has(pid));
+        if (!visParents.length) return;
+        const key = visParents.slice().sort().join("|");
+        if (!familyGroups.has(key)) familyGroups.set(key, { parents: visParents, children: [] });
+        familyGroups.get(key).children.push(child.id);
+      });
+
+      // Compute anchor geometry for every family group & bucket by vertical gap for anti-collision lane assignment
+      const gapBuckets = new Map();
+      const groupSpecs = [];
+
+      familyGroups.forEach(({ parents, children }) => {
+        const pBoxes = parents.map(pid => ({ id: pid, box: boxOf(nodeEls.get(pid)), row: nodeGen.get(pid) }));
+        const cBoxes = children.map(cid => ({ id: cid, box: boxOf(nodeEls.get(cid)), row: nodeGen.get(cid) }));
+
+        // Check if 2 parents are side-by-side in the same couple-unit
+        let adjacentCouple = false;
+        if (pBoxes.length === 2) {
+          const cu0 = nodeCoupleEl.get(pBoxes[0].id);
+          const cu1 = nodeCoupleEl.get(pBoxes[1].id);
+          if (cu0 && cu0 === cu1) adjacentCouple = true;
+        }
+
+        let trunkX, trunkY;
+        if (adjacentCouple) {
+          const leftP = pBoxes[0].box.cx <= pBoxes[1].box.cx ? pBoxes[0].box : pBoxes[1].box;
+          const rightP = pBoxes[0].box.cx <= pBoxes[1].box.cx ? pBoxes[1].box : pBoxes[0].box;
+          trunkX = (leftP.right + rightP.left) / 2;
+          trunkY = (leftP.cy + rightP.cy) / 2;
+        } else {
+          trunkX = pBoxes.reduce((s, p) => s + p.box.cx, 0) / pBoxes.length;
+          trunkY = Math.max(...pBoxes.map(p => p.box.bottom));
+        }
+
+        const maxParentBottom = Math.max(...pBoxes.map(p => p.box.bottom));
+        const minChildTop = Math.min(...cBoxes.map(c => c.box.top));
+        const xs = [trunkX, ...cBoxes.map(c => c.box.cx)];
+        const minX = Math.min(...xs);
+        const maxX = Math.max(...xs);
+
+        const maxParentRow = Math.max(...pBoxes.map(p => p.row));
+        const minChildRow = Math.min(...cBoxes.map(c => c.row));
+        const gapKey = `${maxParentRow}->${minChildRow}`;
+
+        const spec = {
+          parents,
+          children,
+          pBoxes,
+          cBoxes,
+          adjacentCouple,
+          trunkX,
+          trunkY,
+          maxParentBottom,
+          minChildTop,
+          minX,
+          maxX,
+          gapKey,
+          lane: 0,
+          totalLanes: 1
+        };
+        groupSpecs.push(spec);
+        if (!gapBuckets.has(gapKey)) gapBuckets.set(gapKey, []);
+        gapBuckets.get(gapKey).push(spec);
+      });
+
+      // Interval scheduling per gap: overlapping horizontal spans get separate vertical lanes
+      gapBuckets.forEach(specs => {
+        specs.sort((a, b) => (a.minX - b.minX) || ((a.maxX - a.minX) - (b.maxX - b.minX)));
+        const laneEnds = [];
+        const pad = 16;
+        specs.forEach(spec => {
+          let assigned = -1;
+          for (let l = 0; l < laneEnds.length; l++) {
+            if (spec.minX > laneEnds[l] + pad) {
+              assigned = l;
+              laneEnds[l] = spec.maxX;
+              break;
+            }
+          }
+          if (assigned === -1) {
+            assigned = laneEnds.length;
+            laneEnds.push(spec.maxX);
+          }
+          spec.lane = assigned;
+        });
+        const total = Math.max(1, laneEnds.length);
+        specs.forEach(s => { s.totalLanes = total; });
+      });
+
+      const strokeColor = getComputedStyle(document.body).getPropertyValue("--line-color").trim() || "#465365";
+      const partnerColor = getComputedStyle(document.body).getPropertyValue("--partner-line").trim() || "#a371f7";
+
+      const svgParts = groupSpecs.map(spec => {
+        const { parents, children, pBoxes, cBoxes, adjacentCouple, trunkX, trunkY, maxParentBottom, minChildTop, lane, totalLanes } = spec;
+        const memberIds = [...parents, ...children].join(",");
+        const gapSpan = Math.max(24, minChildTop - maxParentBottom);
+        const topPad = 14;
+        const botPad = 14;
+        const usable = Math.max(10, gapSpan - topPad - botPad);
+        const busY = totalLanes === 1
+          ? maxParentBottom + topPad + usable * 0.5
+          : maxParentBottom + topPad + (usable * (lane + 0.5)) / totalLanes;
+
+        const paths = [];
+        const dots = [];
+
+        if (adjacentCouple) {
+          // Clean drop directly from the couple connector midpoint
+          dots.push(`<circle cx="${trunkX}" cy="${trunkY}" r="3.5" fill="${partnerColor}" />`);
+          cBoxes.forEach(cb => {
+            paths.push(roundedOrthogonalPath(trunkX, trunkY, busY, cb.box.cx, cb.box.top));
+            dots.push(`<circle cx="${cb.box.cx}" cy="${cb.box.top}" r="2.8" fill="${strokeColor}" />`);
+          });
+        } else if (pBoxes.length >= 2) {
+          // Non-adjacent parents: route each parent down to a small merge bar above busY
+          const joinY = Math.min(busY - 8, maxParentBottom + 10);
+          pBoxes.forEach(pb => {
+            paths.push(`M ${pb.box.cx} ${pb.box.bottom} L ${pb.box.cx} ${joinY}`);
+          });
+          const pMinX = Math.min(...pBoxes.map(p => p.box.cx));
+          const pMaxX = Math.max(...pBoxes.map(p => p.box.cx));
+          paths.push(`M ${pMinX} ${joinY} L ${pMaxX} ${joinY}`);
+          cBoxes.forEach(cb => {
+            paths.push(roundedOrthogonalPath(trunkX, joinY, busY, cb.box.cx, cb.box.top));
+            dots.push(`<circle cx="${cb.box.cx}" cy="${cb.box.top}" r="2.8" fill="${strokeColor}" />`);
+          });
+        } else {
+          // Single parent
+          cBoxes.forEach(cb => {
+            paths.push(roundedOrthogonalPath(trunkX, trunkY, busY, cb.box.cx, cb.box.top));
+            dots.push(`<circle cx="${cb.box.cx}" cy="${cb.box.top}" r="2.8" fill="${strokeColor}" />`);
+          });
+        }
+
+        return `<g class="edge-group" data-members="${esc(memberIds)}">
+          ${paths.map(d => `<path d="${d}" fill="none" stroke="${strokeColor}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />`).join("")}
+          ${dots.join("")}
+        </g>`;
+      });
+
+      svg.innerHTML = svgParts.join("");
+    }
+
+    function renderListView(list) {
+      const container = $("treeContainer");
+      $("zoomControls").style.display = "none";
+      if (stageResizeObserver) {
+        stageResizeObserver.disconnect();
+        stageResizeObserver = null;
+      }
+      if (!list.length) {
+        container.innerHTML = `<div class="empty-state">
+          ${state.people.length ? "No family members match the current filter." : "No people in the Family Tree yet."}
+        </div>`;
+        return;
+      }
+      const sorted = list.slice().sort((a, b) => {
+        if (a.generation !== b.generation) return a.generation - b.generation;
+        return (a.name || "").localeCompare(b.name || "");
+      });
+      container.innerHTML = `<div class="list-grid">${sorted.map(p => renderPersonCardHtml(p, "list-card")).join("")}</div>`;
+      bindCardActions(container);
+    }
+
+    function renderAll() {
+      renderBranchPills();
+      const list = getFilteredPeople();
+      const linkedCount = state.people.filter(p => Boolean(resolveContactForPerson(p))).length;
+      const genCount = new Set(state.people.map(p => p.generation)).size;
+      $("statsBar").innerHTML = `
+        <span>Showing <strong>${list.length}</strong> of <strong>${state.people.length}</strong> people</span>
+        <span>·</span>
+        <span>${genCount} generation${genCount === 1 ? "" : "s"}</span>
+        <span>·</span>
+        <span>${linkedCount} linked to Contacts</span>
+      `;
+      if (viewMode === "tree") renderTreeView(list);
+      else renderListView(list);
+    }
+
+    /* ---------------- Add / Edit Person Modal ---------------- */
+    function renderEditPhotoPreview() {
+      const cid = $("pContactId").value;
+      const linkedContact = cid ? contactsList.find(c => c.id === cid) : null;
+      const inheritedPhoto = linkedContact ? sanitizePhotoUrl(linkedContact.photo) : "";
+      const previewPhoto = editPhotoDataUrl || inheritedPhoto;
+      const previewPerson = {
+        name: $("pName").value.trim() || "Family Member",
+        branch: $("pBranch").value.trim()
+      };
+      $("pPhotoPreviewWrap").innerHTML = renderAvatarHtml(previewPerson, "xl", previewPhoto);
+      $("btnRemovePhoto").style.display = editPhotoDataUrl ? "inline-block" : "none";
+      $("btnChoosePhoto").textContent = editPhotoDataUrl ? "Change Photo" : "Choose Photo";
+      if (editPhotoDataUrl) {
+        $("pPhotoHint").textContent = "Custom photo selected (256×256 square-cropped).";
+      } else if (inheritedPhoto) {
+        $("pPhotoHint").textContent = "Using linked Contact's profile photo automatically.";
+      } else {
+        $("pPhotoHint").textContent = "Uses linked Contact's photo automatically, or choose a custom square photo (256×256).";
+      }
+      $("syncPhotoWrap").style.display = (editPhotoDataUrl && linkedContact) ? "flex" : "none";
+    }
+
+    $("btnChoosePhoto").onclick = () => $("pPhotoInput").click();
+    $("pPhotoPreviewWrap").onclick = () => $("pPhotoInput").click();
+    $("btnRemovePhoto").onclick = () => {
+      editPhotoDataUrl = "";
+      $("pPhotoInput").value = "";
+      renderEditPhotoPreview();
+    };
+    $("pPhotoInput").onchange = async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      try {
+        editPhotoDataUrl = await processPhotoFile(file);
+        renderEditPhotoPreview();
+      } catch (err) {
+        showToast(err.message || "Could not load photo");
+      }
+    };
+    $("pName").addEventListener("input", renderEditPhotoPreview);
+    $("pBranch").addEventListener("input", renderEditPhotoPreview);
+
+    function populateBranchSuggestions() {
+      const set = new Set(["Core", "Extended"]);
+      if (householdData && Array.isArray(householdData.members)) {
+        householdData.members.forEach(m => {
+          if (m && m.displayName) set.add(`${m.displayName}'s Side`);
+        });
+      }
+      state.people.forEach(p => { if (p.branch) set.add(p.branch); });
+      $("branchSuggestions").innerHTML = Array.from(set).sort().map(b => `<option value="${esc(b)}"></option>`).join("");
+    }
+
+    function populateContactSelect(selectedContactId) {
+      const sorted = contactsList.slice().sort((a, b) => {
+        const aFam = (a.category || "").toLowerCase() === "family" ? 0 : 1;
+        const bFam = (b.category || "").toLowerCase() === "family" ? 0 : 1;
+        if (aFam !== bFam) return aFam - bFam;
+        return (a.name || "").localeCompare(b.name || "");
+      });
+      const opts = [`<option value="">— None (match by name / search Contacts) —</option>`];
+      sorted.forEach(c => {
+        const extra = [c.category, c.relationship].filter(Boolean).join(" · ");
+        opts.push(`<option value="${esc(c.id)}">${esc(c.name || c.company || "Unnamed")}${extra ? ` (${esc(extra)})` : ""}</option>`);
+      });
+      $("pContactId").innerHTML = opts.join("");
+      $("pContactId").value = selectedContactId || "";
+    }
+
+    function populateRelationChecklists(excludeId, selectedParentIds, selectedPartnerIds) {
+      const others = state.people
+        .filter(p => p.id !== excludeId)
+        .sort((a, b) => (a.generation - b.generation) || (a.name || "").localeCompare(b.name || ""));
+
+      const renderChecks = (elId, selectedSet, nameAttr) => {
+        if (!others.length) {
+          $(elId).innerHTML = `<div class="field-help">Add more people to link relationships.</div>`;
+          return;
+        }
+        $(elId).innerHTML = others.map(o => `<label class="check-item">
+          <input type="checkbox" name="${nameAttr}" value="${esc(o.id)}" ${selectedSet.has(o.id) ? "checked" : ""} />
+          <span>${esc(o.name)} <span style="color:var(--text-muted); font-size:11.5px;">(Gen ${o.generation}${o.relationLabel ? " · " + esc(o.relationLabel) : ""})</span></span>
+        </label>`).join("");
+      };
+
+      renderChecks("pParentsList", new Set(selectedParentIds || []), "parentOpt");
+      renderChecks("pPartnersList", new Set(selectedPartnerIds || []), "partnerOpt");
+    }
+
+    function openPersonModal(id) {
+      quickRelAnchor = null;
+      $("quickRelWrap").style.display = "none";
+      const p = id ? state.people.find(x => x.id === id) : null;
+      $("personModalTitle").textContent = p ? "Edit Family Member" : "Add Family Member";
+      $("pId").value = p ? p.id : "";
+      populateBranchSuggestions();
+      populateContactSelect(p ? p.contactId : "");
+      $("pName").value = p ? p.name : "";
+      $("pRelation").value = p ? p.relationLabel : "";
+      $("pGeneration").value = String(p ? p.generation : 0);
+      $("pBranch").value = p ? p.branch : "";
+      $("pBirthYear").value = p ? p.birthYear : "";
+      $("pDeathYear").value = p ? p.deathYear : "";
+      $("pLocation").value = p ? p.location : "";
+      $("pNotes").value = p ? p.notes : "";
+      editPhotoDataUrl = p ? sanitizePhotoUrl(p.photo) : "";
+      $("pPhotoInput").value = "";
+      $("pSyncPhotoToContact").checked = true;
+      renderEditPhotoPreview();
+      populateRelationChecklists(p ? p.id : null, p ? p.parentIds : [], p ? p.partnerIds : []);
+      $("btnDeletePerson").style.display = p ? "inline-block" : "none";
+      $("personModal").classList.add("open");
+      setTimeout(() => $("pName").focus(), 40);
+    }
+
+    function applyQuickRelDefaults() {
+      if (!quickRelAnchor) return;
+      const mode = $("pQuickRelType").value;
+      const anchor = quickRelAnchor;
+      let gen = anchor.generation;
+      let parentIds = [];
+      let partnerIds = [];
+      if (mode === "child") {
+        gen = Math.min(2, anchor.generation + 1);
+        parentIds = [anchor.id, ...(anchor.partnerIds || []).slice(0, 1)];
+      } else if (mode === "parent") {
+        gen = Math.max(-3, anchor.generation - 1);
+      } else if (mode === "partner") {
+        gen = anchor.generation;
+        partnerIds = [anchor.id];
+      } else if (mode === "sibling") {
+        gen = anchor.generation;
+        parentIds = [...(anchor.parentIds || [])];
+      }
+      $("pGeneration").value = String(gen);
+      $("pBranch").value = anchor.branch || "";
+      populateRelationChecklists(null, parentIds, partnerIds);
+    }
+
+    function openQuickRelativeModal(anchorId) {
+      const anchor = state.people.find(x => x.id === anchorId);
+      if (!anchor) return;
+      openPersonModal(null);
+      quickRelAnchor = anchor;
+      $("personModalTitle").textContent = `Add Relative of ${anchor.name}`;
+      $("quickRelAnchorName").textContent = anchor.name;
+      $("quickRelWrap").style.display = "flex";
+      $("pQuickRelType").value = "child";
+      applyQuickRelDefaults();
+    }
+
+    $("pQuickRelType").onchange = applyQuickRelDefaults;
+
+    $("pContactId").onchange = () => {
+      const cid = $("pContactId").value;
+      if (cid) {
+        const c = contactsList.find(x => x.id === cid);
+        if (c) {
+          if (!$("pName").value.trim() && c.name) $("pName").value = c.name;
+          if (!$("pRelation").value.trim() && c.relationship) $("pRelation").value = c.relationship;
+          if (!$("pBirthYear").value.trim() && c.birthday) {
+            const m = String(c.birthday).match(/\b(19|20)\d{2}\b/);
+            if (m) $("pBirthYear").value = m[0];
+          }
+          if (!$("pLocation").value.trim() && c.address) $("pLocation").value = c.address;
+        }
+      }
+      renderEditPhotoPreview();
+    };
+
+    function closePersonModal() {
+      $("personModal").classList.remove("open");
+      quickRelAnchor = null;
+    }
+
+    $("btnAddPerson").onclick = () => openPersonModal(null);
+    $("btnCancelPerson").onclick = closePersonModal;
+
+    $("btnDeletePerson").onclick = () => {
+      const id = $("pId").value;
+      const p = state.people.find(x => x.id === id);
+      if (!p) return;
+      if (!confirm(`Remove "${p.name}" from the Family Tree? (Their Contact entry will not be deleted.)`)) return;
+      state.people = state.people.filter(x => x.id !== id).map(other => ({
+        ...other,
+        parentIds: (other.parentIds || []).filter(pid => pid !== id),
+        partnerIds: (other.partnerIds || []).filter(pid => pid !== id)
+      }));
+      closePersonModal();
+      saveTree(`Removed ${p.name}`);
+    };
+
+    $("btnSavePerson").onclick = async () => {
+      const name = $("pName").value.trim();
+      if (!name) { showToast("Enter a name"); return; }
+      const id = $("pId").value;
+      const existing = id ? state.people.find(x => x.id === id) : null;
+      const now = new Date().toISOString();
+      const parentIds = Array.from(document.querySelectorAll('#pParentsList input[name="parentOpt"]:checked')).map(el => el.value);
+      const partnerIds = Array.from(document.querySelectorAll('#pPartnersList input[name="partnerOpt"]:checked')).map(el => el.value);
+      const contactId = $("pContactId").value;
+
+      const payload = normalizePerson({
+        id: existing ? existing.id : makeId("ft"),
+        name,
+        relationLabel: $("pRelation").value,
+        generation: parseInt($("pGeneration").value, 10),
+        branch: $("pBranch").value,
+        birthYear: $("pBirthYear").value,
+        deathYear: $("pDeathYear").value,
+        location: $("pLocation").value,
+        contactId,
+        photo: editPhotoDataUrl,
+        parentIds,
+        partnerIds,
+        notes: $("pNotes").value,
+        createdAt: existing ? existing.createdAt : now,
+        updatedAt: now
+      });
+
+      if (existing) {
+        const idx = state.people.findIndex(x => x.id === existing.id);
+        state.people[idx] = payload;
+      } else {
+        state.people.push(payload);
+      }
+
+      if (quickRelAnchor && $("pQuickRelType").value === "parent") {
+        const anchorObj = state.people.find(x => x.id === quickRelAnchor.id);
+        if (anchorObj && !anchorObj.parentIds.includes(payload.id)) {
+          anchorObj.parentIds.push(payload.id);
+          anchorObj.updatedAt = now;
+        }
+      }
+
+      // Keep partner links symmetric
+      const partnerSet = new Set(payload.partnerIds);
+      state.people.forEach(other => {
+        if (other.id === payload.id) return;
+        const hasBack = (other.partnerIds || []).includes(payload.id);
+        if (partnerSet.has(other.id) && !hasBack) {
+          other.partnerIds = [...(other.partnerIds || []), payload.id];
+          other.updatedAt = now;
+        } else if (!partnerSet.has(other.id) && hasBack) {
+          other.partnerIds = (other.partnerIds || []).filter(pid => pid !== payload.id);
+          other.updatedAt = now;
+        }
+      });
+
+      if (editPhotoDataUrl && contactId && $("pSyncPhotoToContact").checked) {
+        await syncPhotoToContact(contactId, editPhotoDataUrl);
+      }
+
+      closePersonModal();
+      saveTree(existing ? `Updated ${payload.name}` : `Added ${payload.name}`);
+    };
+
+    /* ---------------- Import from Contacts Modal ---------------- */
+    function renderImportContactsList() {
+      const catFilter = $("impFilterCat").value;
+      const linkedIds = new Set(state.people.map(p => p.contactId).filter(Boolean));
+      const existingNames = new Set(state.people.map(p => (p.name || "").toLowerCase()));
+      const candidates = contactsList
+        .filter(c => {
+          if (linkedIds.has(c.id)) return false;
+          if (existingNames.has((c.name || "").toLowerCase())) return false;
+          if (catFilter === "Family" && (c.category || "").toLowerCase() !== "family") return false;
+          return Boolean(c.name);
+        })
+        .sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+
+      if (!candidates.length) {
+        $("impContactsList").innerHTML = `<div class="field-help">No unlinked contacts found in this category.</div>`;
+        return;
+      }
+      $("impContactsList").innerHTML = candidates.map(c => `<label class="check-item">
+        <input type="checkbox" name="impContactOpt" value="${esc(c.id)}" />
+        <span><strong>${esc(c.name)}</strong>${c.relationship ? ` · ${esc(c.relationship)}` : ""} <span style="color:var(--text-muted); font-size:11.5px;">[${esc(c.category || "General")}]</span></span>
+      </label>`).join("");
+    }
+
+    $("btnImportContacts").onclick = () => {
+      renderImportContactsList();
+      $("importContactsModal").classList.add("open");
+    };
+    $("impFilterCat").onchange = renderImportContactsList;
+    $("btnCancelImportContacts").onclick = () => $("importContactsModal").classList.remove("open");
+    $("btnImpSelectAll").onclick = () => {
+      const boxes = Array.from(document.querySelectorAll('#impContactsList input[name="impContactOpt"]'));
+      const allChecked = boxes.length && boxes.every(b => b.checked);
+      boxes.forEach(b => { b.checked = !allChecked; });
+    };
+    $("btnConfirmImportContacts").onclick = () => {
+      const selected = Array.from(document.querySelectorAll('#impContactsList input[name="impContactOpt"]:checked')).map(b => b.value);
+      if (!selected.length) { showToast("Select at least one contact"); return; }
+      const defaultGen = parseInt($("impDefaultGen").value, 10);
+      const now = new Date().toISOString();
+      selected.forEach(cid => {
+        const c = contactsList.find(x => x.id === cid);
+        if (!c) return;
+        const m = String(c.birthday || "").match(/\b(19|20)\d{2}\b/);
+        state.people.push(normalizePerson({
+          id: makeId("ft"),
+          name: c.name,
+          relationLabel: c.relationship || "",
+          generation: defaultGen,
+          branch: "",
+          birthYear: m ? m[0] : "",
+          deathYear: "",
+          location: c.address || "",
+          contactId: c.id,
+          photo: "",
+          parentIds: [],
+          partnerIds: [],
+          notes: "",
+          createdAt: now,
+          updatedAt: now
+        }));
+      });
+      $("importContactsModal").classList.remove("open");
+      saveTree(`Added ${selected.length} ${selected.length === 1 ? "person" : "people"} from Contacts`);
+    };
+
+    /* ---------------- Controls & Load ---------------- */
+    $("searchInput").oninput = renderAll;
+    $("btnViewTree").onclick = () => {
+      viewMode = "tree";
+      $("btnViewTree").classList.add("active");
+      $("btnViewList").classList.remove("active");
+      renderAll();
+    };
+    $("btnViewList").onclick = () => {
+      viewMode = "list";
+      $("btnViewList").classList.add("active");
+      $("btnViewTree").classList.remove("active");
+      renderAll();
+    };
+
+    function setZoom(next) {
+      zoomLevel = Math.max(0.6, Math.min(1.3, Math.round(next * 10) / 10));
+      $("zoomLabel").textContent = `${Math.round(zoomLevel * 100)}%`;
+      const stage = $("treeStage");
+      if (stage) {
+        stage.style.transform = `scale(${zoomLevel})`;
+        requestAnimationFrame(drawConnections);
+      }
+    }
+    $("btnZoomOut").onclick = () => setZoom(zoomLevel - 0.1);
+    $("btnZoomIn").onclick = () => setZoom(zoomLevel + 0.1);
+    $("btnZoomReset").onclick = () => setZoom(1);
+    window.addEventListener("resize", () => requestAnimationFrame(drawConnections));
+
+    ["personModal", "importContactsModal"].forEach(mid => {
+      $(mid).addEventListener("click", e => { if (e.target === $(mid)) $(mid).classList.remove("open"); });
+    });
+
+    async function loadAll() {
+      setSyncPill(false, "Loading...");
+      try {
+        const [treeRes, contactsRes, hhRes] = await Promise.all([
+          fetch("/api/shared/family-tree", { cache: "no-store" }),
+          fetch("/api/shared/contacts", { cache: "no-store" }).catch(() => null),
+          fetch("/api/household", { cache: "no-store" }).catch(() => null)
+        ]);
+        if (hhRes && hhRes.ok) householdData = await hhRes.json();
+        if (contactsRes && contactsRes.ok) {
+          contactsDoc = await contactsRes.json();
+          contactsList = Array.isArray(contactsDoc.contacts) ? contactsDoc.contacts : [];
+        }
+        if (!treeRes.ok) throw new Error("Failed to load family tree");
+        const data = await treeRes.json();
+        state = {
+          version: data.version || 1,
+          updatedAt: data.updatedAt || null,
+          people: Array.isArray(data.people) ? data.people.map(normalizePerson) : []
+        };
+        setSyncPill(true, "Synced");
+        if (state.updatedAt) {
+          $("updatedAtText").textContent = `Updated ${new Date(state.updatedAt).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })} · Click any person to open Contacts`;
+        }
+        renderAll();
+      } catch {
+        setSyncPill(false, "Offline");
+        renderAll();
+      }
+    }
+
+    $("btnReload").onclick = () => { loadAll(); showToast("Reloaded from disk"); };
+
+    applyThemeFromStorage();
+    loadAll();
+  </script>
+  <script src="lifeos-session.js"></script>
+</body>
+</html>

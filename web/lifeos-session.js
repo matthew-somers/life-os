@@ -8,6 +8,7 @@
     "/house.html",
     "/maintenance.html",
     "/contacts.html",
+    "/family-tree.html",
     "/media.html",
     "/diary.html",
     "/sync.html",
@@ -976,6 +977,7 @@
   }
 
   function syncAiConsentControl() {
+    if (_navState.me && _navState.me.role === "child") return;
     const hh = _navState.household;
     if (!hh) return;
     const restricted = isCurrentPageAiConsentRestricted(hh);
@@ -1023,7 +1025,10 @@
       items.push({ href, key, path: np, defaultLabel, label: customLabels[key] || defaultLabel, scope });
     }
 
-    const personalNav = (me && me.role !== "wallboard" && Array.isArray(me.nav)) ? me.nav : [];
+    const isChild = Boolean(me && me.role === "child");
+    const childAllowedSet = isChild ? new Set((me.pages || []).map(normPath).filter(Boolean)) : null;
+
+    const personalNav = (me && me.role !== "wallboard" && !isChild && Array.isArray(me.nav)) ? me.nav : [];
     if (personalNav.length) {
       const homeNav = personalNav[0];
       addItem(homeNav.href || me.home || "index.html", homeNav.label || "Dashboard", "personal");
@@ -1031,8 +1036,26 @@
 
     const modules = (household?.shared?.modules || []).filter(m => m.enabled !== false && m.status !== "archived");
     modules.forEach(mod => {
+      if (isChild && !childAllowedSet.has(normPath(mod.href))) return;
       addItem(mod.href, mod.label, "shared");
     });
+
+    if (isChild) {
+      const fallbackLabels = {
+        "/child.html": me.displayName || "Child",
+        "/family.html": "Family Today",
+        "/meals.html": "Weekly Meals",
+        "/shopping.html": "Shopping List",
+        "/media.html": "Media & Books",
+        "/priorities.html": "Priority Goals",
+        "/contacts.html": "Contacts",
+        "/family-tree.html": "Family Tree"
+      };
+      (me.pages || []).forEach(p => {
+        const np = normPath(p);
+        if (np) addItem(np, fallbackLabels[np] || np.replace(/^\//, "").replace(/\.html$/, ""), "shared");
+      });
+    }
 
     personalNav.slice(1).forEach(n => {
       addItem(n.href, n.label, "personal");
@@ -1472,13 +1495,23 @@
 
   function syncNavAndLabels(me, household) {
     _navState = { me, household };
+    const isChild = Boolean(me && me.role === "child");
     const modules = (household?.shared?.modules || []).filter(m => m.enabled !== false && m.status !== "archived");
-    const enabledSharedPaths = new Set(modules.map(m => normPath(m.href)).filter(Boolean));
-    if (enabledSharedPaths.has("/house.html")) enabledSharedPaths.add("/maintenance.html");
-    enabledSharedPaths.add("/history.html");
-    enabledSharedPaths.add("/goal-page.html");
-    enabledSharedPaths.add("/admin.html");
-    enabledSharedPaths.add("/dashboard-settings.html");
+    let enabledSharedPaths;
+    if (isChild) {
+      enabledSharedPaths = new Set((me.pages || []).map(normPath).filter(Boolean));
+      ["lifeosDashboardSettingsMenuBtn", "lifeosAdminMenuBtn", "lifeosInterstitialMenuBtn"].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.style.display = "none";
+      });
+    } else {
+      enabledSharedPaths = new Set(modules.map(m => normPath(m.href)).filter(Boolean));
+      if (enabledSharedPaths.has("/house.html")) enabledSharedPaths.add("/maintenance.html");
+      enabledSharedPaths.add("/history.html");
+      enabledSharedPaths.add("/goal-page.html");
+      enabledSharedPaths.add("/admin.html");
+      enabledSharedPaths.add("/dashboard-settings.html");
+    }
     const allowedPrivate = new Set((me.pages || []).map(normPath).filter(Boolean));
     const allPrivate = new Set();
     (household?.members || []).forEach(m => {
@@ -1637,6 +1670,7 @@
 
   function renderMobileBar(me, household) {
     if (document.getElementById("lifeosMobileBar")) return;
+    const isChild = Boolean(me && me.role === "child");
     const depName = (household?.dependents || [])[0]?.displayName || "Child";
     const activeModIds = new Set(
       (household?.shared?.modules || [])
@@ -1644,21 +1678,39 @@
         .map(m => m.id)
     );
     const cur = pagePath();
-    const navItems = [
-      { href: "family.html", label: "Today" },
-      { href: "priorities.html", label: "Focus" }
-    ];
-    if (activeModIds.has("child")) {
-      navItems.push({ href: "child.html", label: depName.slice(0, 8) });
-    } else if (me && me.role !== "wallboard" && me.home) {
-      navItems.push({ href: relHref(me.home), label: "Mine" });
+    let navItems;
+    if (isChild) {
+      const shortLabels = {
+        "/child.html": (me.displayName || "Me").slice(0, 8),
+        "/family.html": "Today",
+        "/meals.html": "Meals",
+        "/shopping.html": "Shop",
+        "/media.html": "Media",
+        "/priorities.html": "Focus",
+        "/contacts.html": "Contacts",
+        "/family-tree.html": "Family Tree"
+      };
+      navItems = (me.pages || ["/child.html"]).slice(0, 4).map(p => {
+        const np = normPath(p);
+        return { href: relHref(np), label: shortLabels[np] || relHref(np).replace(/\.html$/, "").slice(0, 8) };
+      });
+    } else {
+      navItems = [
+        { href: "family.html", label: "Today" },
+        { href: "priorities.html", label: "Focus" }
+      ];
+      if (activeModIds.has("child")) {
+        navItems.push({ href: "child.html", label: depName.slice(0, 8) });
+      } else if (me && me.role !== "wallboard" && me.home) {
+        navItems.push({ href: relHref(me.home), label: "Mine" });
+      }
+      if (activeModIds.has("meals")) {
+        navItems.push({ href: "meals.html", label: "Meals" });
+      } else if (activeModIds.has("finances")) {
+        navItems.push({ href: "finances.html", label: "Money" });
+      }
+      navItems.push({ href: "history.html", label: "History" });
     }
-    if (activeModIds.has("meals")) {
-      navItems.push({ href: "meals.html", label: "Meals" });
-    } else if (activeModIds.has("finances")) {
-      navItems.push({ href: "finances.html", label: "Money" });
-    }
-    navItems.push({ href: "history.html", label: "History" });
     const bar = document.createElement("nav");
     bar.id = "lifeosMobileBar";
     bar.className = "lifeos-mobile-bar";
@@ -1687,15 +1739,20 @@
         tag
       });
     }
+    const isChild = Boolean(me && me.role === "child");
+    const childAllowedSet = isChild ? new Set((me.pages || []).map(normPath).filter(Boolean)) : null;
     (household?.shared?.modules || []).forEach(m => {
+      if (isChild && !childAllowedSet.has(normPath(m.href))) return;
       const archived = m.status === "archived" || m.enabled === false;
       pushJump(m.href, m.label, archived ? "Archived Reference" : "Shared Page");
     });
-    pushJump("/maintenance.html", "Home Maintenance", "House Sub-page");
-    pushJump("/history.html", "History & Audit", "Top Menu");
-    pushJump("/dashboard-settings.html", "Dashboard Settings", "Top Menu");
-    pushJump("/admin.html", "Admin Settings", "Top Menu");
-    if (me && me.role !== "wallboard") {
+    if (!isChild) {
+      pushJump("/maintenance.html", "Home Maintenance", "House Sub-page");
+      pushJump("/history.html", "History & Audit", "Top Menu");
+      pushJump("/dashboard-settings.html", "Dashboard Settings", "Top Menu");
+      pushJump("/admin.html", "Admin Settings", "Top Menu");
+    }
+    if (me && me.role !== "wallboard" && !isChild) {
       (me.nav || []).forEach(n => {
         pushJump(n.href, n.label, `${me.displayName} (Private)`);
       });
@@ -1811,7 +1868,7 @@
       <button type="button" class="lifeos-mini-btn" id="lifeosBtnSync" style="display:none;" title="Offline cache & home server sync status"></button>
       ${isLocal ? `<button type="button" class="lifeos-mini-btn" id="lifeosBtnLocal" title="On-device storage, backups & Home Server Sync Bridge">Local</button>` : ""}
       <button type="button" class="lifeos-mini-btn" id="lifeosBtnJump" title="Search pages, goals, milestones, and records (Ctrl+K)">Search</button>
-      ${me.role !== "wallboard" ? `<button type="button" class="lifeos-mini-btn" id="lifeosBtnPin" title="Set or remove optional login PIN">PIN</button>` : ""}
+      ${me.role !== "wallboard" && me.role !== "child" ? `<button type="button" class="lifeos-mini-btn" id="lifeosBtnPin" title="Set or remove optional login PIN">PIN</button>` : ""}
       <button type="button" class="lifeos-mini-btn" id="lifeosBtnSwitch" title="Switch profile">Switch</button>
     `;
     actions.insertBefore(pill, actions.firstChild);
@@ -1917,7 +1974,7 @@
   }
 
   async function renderRecapBanner(me, household) {
-    if (me.role === "wallboard") return;
+    if (me.role === "wallboard" || me.role === "child") return;
     const page = pagePath();
     if (page !== me.home && page !== "/family.html" && page !== "/") return;
 

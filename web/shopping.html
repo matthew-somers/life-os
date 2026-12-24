@@ -308,6 +308,9 @@
       display: flex; align-items: center; gap: 9px; padding: 8px 10px;
       background: var(--bg); border: 1px solid var(--border); border-radius: 7px; font-size: 13px;
     }
+    .grocery-item:hover { border-color: var(--border-hover); }
+    .grocery-item .g-text { cursor: pointer; }
+    .grocery-item .g-text:hover { color: var(--accent); }
     .grocery-item.checked { opacity: 0.55; }
     .grocery-item.checked .g-text { text-decoration: line-through; color: var(--text-muted); }
     .grocery-item input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--green); cursor: pointer; flex-shrink: 0; }
@@ -683,10 +686,12 @@
 
     function addOrReopenItem({ name, store, qty = "", notes = "" }) {
       const cleanName = String(name || "").trim();
-      const cleanStore = String(store || data.stores[0] || "Other").trim() || "Other";
+      const rawStore = String(store || data.stores[0] || "Other").trim() || "Other";
       if (!cleanName) return false;
 
-      if (!data.stores.some(s => s.toLowerCase() === cleanStore.toLowerCase())) {
+      const matchedStore = data.stores.find(s => s.toLowerCase() === rawStore.toLowerCase());
+      const cleanStore = matchedStore || rawStore;
+      if (!matchedStore) {
         data.stores.push(cleanStore);
       }
 
@@ -799,17 +804,31 @@
         return;
       }
 
+      const activeStateByKey = new Map();
+      (data.items || []).forEach(it => {
+        activeStateByKey.set(normKey(it.store, it.name), it.checked ? "checked" : "open");
+      });
+
       gWrap.innerHTML = storeKeys.map(store => `
         <div class="store-group">
           <div class="store-title">${esc(store)}</div>
           <ul class="grocery-list">
-            ${groups[store].map(g => `
-              <li class="grocery-item ${g.checked ? "checked" : ""}">
-                <input type="checkbox" ${g.checked ? "checked" : ""} data-g-chk="${g._idx}" />
-                <span class="g-text" style="flex:1;">${esc(g.item)}</span>
-                <button type="button" class="small danger" data-g-del="${g._idx}">✕</button>
-              </li>
-            `).join("")}
+            ${groups[store].map(g => {
+              const st = activeStateByKey.get(normKey(g.store || "Other", g.item));
+              const addLabel = st === "open" ? "✓ On List" : (st === "checked" ? "↻ Re-add" : "+ List");
+              const addCls = st === "open" ? "small" : (st === "checked" ? "small" : "small green");
+              const addTitle = st === "open"
+                ? "Already on Active List"
+                : (st === "checked" ? "Checked off on Active List — click to re-add" : "Quick-add to Active List");
+              return `
+                <li class="grocery-item ${g.checked ? "checked" : ""}">
+                  <input type="checkbox" ${g.checked ? "checked" : ""} data-g-chk="${g._idx}" />
+                  <span class="g-text" style="flex:1;" data-g-add="${g._idx}" title="${esc(addTitle)}">${esc(g.item)}</span>
+                  <button type="button" class="${addCls}" data-g-add="${g._idx}" title="${esc(addTitle)}">${addLabel}</button>
+                  <button type="button" class="small danger" data-g-del="${g._idx}" title="Remove from Grocery List">✕</button>
+                </li>
+              `;
+            }).join("")}
           </ul>
         </div>
       `).join("");
@@ -819,6 +838,13 @@
           mealsData.groceryList[Number(cb.dataset.gChk)].checked = cb.checked;
           renderGroceryList();
           saveMealsData();
+        });
+      });
+      gWrap.querySelectorAll("[data-g-add]").forEach(el => {
+        el.addEventListener("click", () => {
+          const g = mealsData.groceryList[Number(el.dataset.gAdd)];
+          if (!g || !g.item) return;
+          addOrReopenItem({ name: g.item, store: g.store || "Other" });
         });
       });
       gWrap.querySelectorAll("[data-g-del]").forEach(btn => {
