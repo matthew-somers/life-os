@@ -4,6 +4,7 @@
     "/priorities.html",
     "/child.html",
     "/meals.html",
+    "/shopping.html",
     "/house.html",
     "/maintenance.html",
     "/contacts.html",
@@ -15,14 +16,16 @@
     "/health.html",
     "/history.html",
     "/goal-page.html",
-    "/admin.html"
+    "/admin.html",
+    "/dashboard-settings.html"
   ]);
 
   const TOP_NAV_EXCLUDED_PATHS = new Set([
     "/maintenance.html",
     "/housing.html",
     "/history.html",
-    "/admin.html"
+    "/admin.html",
+    "/dashboard-settings.html"
   ]);
 
   const NAV_PARENT_MAP = {
@@ -783,9 +786,8 @@
     }
     if (_navState.me && _navState.household) {
       renderStandardNav(_navState.me, _navState.household);
-      syncHeaderNavLimitControl();
     }
-    fetch("/api/household/ui", {
+    return fetch("/api/household/ui", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ maxNavCategories: val })
@@ -833,9 +835,8 @@
     }
     if (me && hh) {
       renderStandardNav(me, hh);
-      syncHeaderNavLimitControl();
     }
-    fetch("/api/household/ui", {
+    return fetch("/api/household/ui", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ navOrder: cleaned })
@@ -890,9 +891,8 @@
     }
     if (me && hh) {
       renderStandardNav(me, hh);
-      syncHeaderNavLimitControl();
     }
-    fetch("/api/household/ui", {
+    return fetch("/api/household/ui", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ navLabels: cleaned })
@@ -1419,29 +1419,16 @@
         appendOverflowGroup(overflow, "");
       }
 
-      menu.appendChild(createLimitRowElement(maxCats, items.length));
-
-      const reorderBtn = document.createElement("button");
-      reorderBtn.type = "button";
-      reorderBtn.className = "lifeos-cat-reorder-btn";
-      reorderBtn.textContent = "Reorder tabs...";
-      reorderBtn.addEventListener("click", (e) => {
+      const settingsBtn = document.createElement("button");
+      settingsBtn.type = "button";
+      settingsBtn.className = "lifeos-cat-reorder-btn";
+      settingsBtn.textContent = "Dashboard Settings";
+      settingsBtn.addEventListener("click", (e) => {
         e.stopPropagation();
         setOpen(false);
-        openNavReorderModal();
+        window.location.href = "dashboard-settings.html";
       });
-      menu.appendChild(reorderBtn);
-
-      const renameBtn = document.createElement("button");
-      renameBtn.type = "button";
-      renameBtn.className = "lifeos-cat-reorder-btn";
-      renameBtn.textContent = "Rename nav tab...";
-      renameBtn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        setOpen(false);
-        openNavRenameModal();
-      });
-      menu.appendChild(renameBtn);
+      menu.appendChild(settingsBtn);
 
       wrap.appendChild(trigger);
       wrap.appendChild(menu);
@@ -1480,44 +1467,7 @@
   }
 
   function syncHeaderNavLimitControl() {
-    const menu = document.getElementById("lifeosMoreMenu");
-    if (!menu || !_navState.me || !_navState.household) return;
-    const existing = menu.querySelector("#lifeosHeaderNavLimit");
-    if (existing) existing.remove();
-    const existingReorder = menu.querySelector("#lifeosHeaderNavReorder");
-    if (existingReorder) existingReorder.remove();
-    const existingRename = menu.querySelector("#lifeosHeaderNavRename");
-    if (existingRename) existingRename.remove();
-    if (!document.querySelector('nav.tabs[data-lifeos-nav]')) return;
-    const items = buildStandardNavItems(_navState.me, _navState.household);
-    const row = createLimitRowElement(getMaxNavCategories(_navState.household), items.length);
-    row.id = "lifeosHeaderNavLimit";
-    const reorderBtn = document.createElement("button");
-    reorderBtn.type = "button";
-    reorderBtn.id = "lifeosHeaderNavReorder";
-    reorderBtn.setAttribute("role", "menuitem");
-    reorderBtn.textContent = "Reorder tabs...";
-    reorderBtn.addEventListener("click", () => {
-      openNavReorderModal();
-    });
-    const renameBtn = document.createElement("button");
-    renameBtn.type = "button";
-    renameBtn.id = "lifeosHeaderNavRename";
-    renameBtn.setAttribute("role", "menuitem");
-    renameBtn.textContent = "Rename nav tab...";
-    renameBtn.addEventListener("click", () => {
-      openNavRenameModal();
-    });
-    const dangerBtn = menu.querySelector("button.danger");
-    if (dangerBtn) {
-      menu.insertBefore(row, dangerBtn);
-      menu.insertBefore(reorderBtn, dangerBtn);
-      menu.insertBefore(renameBtn, dangerBtn);
-    } else {
-      menu.appendChild(row);
-      menu.appendChild(reorderBtn);
-      menu.appendChild(renameBtn);
-    }
+    // Nav customization controls (Max Tabs, Reorder Tabs, Rename Nav Tab) now live on dashboard-settings.html.
   }
 
   function syncNavAndLabels(me, household) {
@@ -1528,6 +1478,7 @@
     enabledSharedPaths.add("/history.html");
     enabledSharedPaths.add("/goal-page.html");
     enabledSharedPaths.add("/admin.html");
+    enabledSharedPaths.add("/dashboard-settings.html");
     const allowedPrivate = new Set((me.pages || []).map(normPath).filter(Boolean));
     const allPrivate = new Set();
     (household?.members || []).forEach(m => {
@@ -1742,6 +1693,7 @@
     });
     pushJump("/maintenance.html", "Home Maintenance", "House Sub-page");
     pushJump("/history.html", "History & Audit", "Top Menu");
+    pushJump("/dashboard-settings.html", "Dashboard Settings", "Top Menu");
     pushJump("/admin.html", "Admin Settings", "Top Menu");
     if (me && me.role !== "wallboard") {
       (me.nav || []).forEach(n => {
@@ -2099,6 +2051,17 @@
     menu.className = "lifeos-more-menu";
     menu.setAttribute("role", "menu");
 
+    const dashSettingsBtn = document.createElement("button");
+    dashSettingsBtn.type = "button";
+    dashSettingsBtn.id = "lifeosDashboardSettingsMenuBtn";
+    dashSettingsBtn.setAttribute("role", "menuitem");
+    dashSettingsBtn.textContent = "Dashboard Settings";
+    dashSettingsBtn.title = "Open Dashboard Settings (pin/archive pages, max tabs, reorder & rename nav tabs)";
+    dashSettingsBtn.addEventListener("click", () => {
+      window.location.href = "dashboard-settings.html";
+    });
+    menu.appendChild(dashSettingsBtn);
+
     const adminBtn = document.createElement("button");
     adminBtn.type = "button";
     adminBtn.id = "lifeosAdminMenuBtn";
@@ -2217,6 +2180,43 @@
       return null;
     }
   })();
+
+  window.LIFEOS_NAV = {
+    DEFAULT_MAX_TABS: DEFAULT_MAX_NAV_CATEGORIES,
+    getState() {
+      return _navState;
+    },
+    buildItems(ignoreCustomOrder) {
+      if (!_navState.me || !_navState.household) return [];
+      return buildStandardNavItems(_navState.me, _navState.household, Boolean(ignoreCustomOrder));
+    },
+    getMaxTabs() {
+      return getMaxNavCategories(_navState.household);
+    },
+    setMaxTabs(nextVal) {
+      return setMaxNavCategories(nextVal);
+    },
+    getNavOrder() {
+      if (!_navState.me || !_navState.household) return [];
+      return getNavOrder(_navState.me, _navState.household);
+    },
+    setNavOrder(orderKeys) {
+      return setNavOrder(orderKeys);
+    },
+    getNavLabels() {
+      if (!_navState.me || !_navState.household) return {};
+      return getNavLabels(_navState.me, _navState.household);
+    },
+    setNavLabels(labelsMap) {
+      return setNavLabels(labelsMap);
+    },
+    refresh(nextHousehold) {
+      if (nextHousehold) _navState.household = nextHousehold;
+      if (_navState.me && _navState.household) {
+        renderStandardNav(_navState.me, _navState.household);
+      }
+    }
+  };
 
   window.LIFEOS_SESSION = window.LIFEOS_CONTEXT.then(ctx => ctx ? ctx.me : null);
 })();

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Life OS — Priority Goals &amp; Dashboard Pages</title>
+  <title>Life OS — Priority Goals</title>
   <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#0d1117" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -161,18 +161,6 @@
     .panel-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
     .panel-head h2 { font-size: 15px; font-weight: 650; }
 
-    .modules-grid {
-      display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px;
-    }
-    .mod-card {
-      background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
-      padding: 11px 13px; display: flex; flex-direction: column; gap: 8px;
-    }
-    .mod-card.archived { opacity: 0.72; border-style: dashed; }
-    .mod-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-    .mod-title { font-weight: 650; font-size: 13.5px; }
-    .mod-actions { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: auto; }
-
     .empty-msg { font-size: 12.5px; color: var(--text-muted); font-style: italic; padding: 6px 0; }
 
     .modal-backdrop {
@@ -201,7 +189,7 @@
   <div class="container">
     <header>
       <div class="title-group">
-        <h1>Priority Goals &amp; Dynamic Dashboard Pages</h1>
+        <h1>Priority Goals</h1>
         <div class="subtitle-row">
           <span class="sync-pill local" id="syncPill">○ Connecting...</span>
           <span id="updatedAtText">Be realistic with the given context — protect focus on 1–3 agreed goals</span>
@@ -276,18 +264,6 @@
         <div class="lane-sub">Good ideas saved cleanly until an Active slot opens up.</div>
         <div class="goal-list" id="listParked"></div>
       </div>
-    </section>
-
-    <!-- Dynamic Dashboard Pages (Pin / Archive to Historical Reference) -->
-    <section class="panel" id="pagesPanel">
-      <div class="panel-head">
-        <h2>Dashboard Pages — Pin Active / Archive to Historical Reference</h2>
-        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-          <button type="button" class="primary small" id="btnNewCustomPage">+ New Temporary Goal Page</button>
-          <span style="font-size:12px; color:var(--text-muted);">Archived pages stay readable inside <a href="history.html" style="color:var(--accent);">History &amp; Audit</a>.</span>
-        </div>
-      </div>
-      <div class="modules-grid" id="modulesGrid"></div>
     </section>
 
     <!-- Completed / Archived Priorities -->
@@ -366,46 +342,9 @@
     </div>
   </div>
 
-  <!-- New Temporary Custom Goal Page Modal -->
-  <div class="modal-backdrop" id="customPageModal">
-    <div class="modal">
-      <h2 style="font-size:16px;">Create Temporary Goal Page</h2>
-      <p style="font-size:12.5px; color:var(--text-muted);">
-        Spin up a focused local page pinned to your dashboard while this goal is active—then archive it cleanly into Historical Reference when done.
-      </p>
-      <div class="field">
-        <label>Page Title</label>
-        <input type="text" id="cpTitle" placeholder="e.g., 2-to-1 Nap Transition, Move Prep Checklist, Preschool Matrix" />
-      </div>
-      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-        <div class="field">
-          <label>Template</label>
-          <select id="cpTemplate">
-            <option value="checklist-tracker">Checklist Tracker</option>
-            <option value="habit-sprint">14-Day Habit Sprint</option>
-            <option value="decision-matrix">Decision Matrix</option>
-          </select>
-        </div>
-        <div class="field">
-          <label>Horizon / Window</label>
-          <input type="text" id="cpHorizon" value="Next 30 Days" />
-        </div>
-      </div>
-      <div class="field">
-        <label>Goal Summary / Done Criteria (optional)</label>
-        <input type="text" id="cpSummary" placeholder="What does 'done' look like realistically?" />
-      </div>
-      <div class="modal-actions">
-        <button type="button" id="btnCancelCp">Cancel</button>
-        <button type="button" class="primary" id="btnCreateCp">Create &amp; Pin Page</button>
-      </div>
-    </div>
-  </div>
-
   <div class="toast" id="toast">Saved</div>
 
   <script>
-    const CORE_MODULE_IDS = new Set(["family", "priorities", "history"]);
     let data = { version: 1, maxActive: 3, currentContext: "", goals: [] };
     let household = null;
     let me = null;
@@ -555,61 +494,6 @@
       `;
     }
 
-    function renderModules() {
-      const grid = document.getElementById("modulesGrid");
-      const mods = household?.shared?.modules || [];
-      const canToggle = me && me.role !== "wallboard";
-      grid.innerHTML = mods.map(m => {
-        const isCore = CORE_MODULE_IDS.has(m.id);
-        const isArchived = m.status === "archived" || m.enabled === false;
-        const statusBadge = isCore
-          ? `<span class="badge accent">Core · Pinned</span>`
-          : isArchived
-            ? `<span class="badge yellow">Archived</span>`
-            : `<span class="badge green">Pinned on Nav</span>`;
-        const actionBtn = isCore || !canToggle
-          ? ""
-          : isArchived
-            ? `<button type="button" class="small primary" data-mod-toggle="${esc(m.id)}" data-next="active">Pin to Dashboard</button>`
-            : `<button type="button" class="small" data-mod-toggle="${esc(m.id)}" data-next="archived">Archive to History</button>`;
-        return `
-          <div class="mod-card ${isArchived ? "archived" : ""}">
-            <div class="mod-top">
-              <div class="mod-title">${esc(m.label)}</div>
-              ${statusBadge}
-            </div>
-            <div style="font-size:11.5px; color:var(--text-muted); font-family:var(--mono);">${esc(m.href)}${m.archivedAt ? ` · archived ${esc(m.archivedAt.slice(0, 10))}` : ""}</div>
-            <div class="mod-actions">
-              <a href="${esc((m.href || "").replace(/^\//, ""))}" class="nav-btn" style="padding:3px 8px; font-size:12px;">Open →</a>
-              ${actionBtn}
-            </div>
-          </div>
-        `;
-      }).join("");
-
-      grid.querySelectorAll("[data-mod-toggle]").forEach(btn => {
-        btn.onclick = async () => {
-          const id = btn.dataset.modToggle;
-          const status = btn.dataset.next;
-          const res = await fetch("/api/household/modules", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ id, status })
-          });
-          const out = await res.json();
-          if (!res.ok) {
-            showToast(out.error || "Could not update module");
-            return;
-          }
-          if (household && household.shared) household.shared.modules = out.modules;
-          showToast(status === "archived" ? "Moved page to Historical Reference" : "Pinned page to Dashboard");
-          renderModules();
-          // Refresh nav bar live
-          setTimeout(() => window.location.reload(), 450);
-        };
-      });
-    }
-
     function render() {
       document.getElementById("contextInput").value = data.currentContext || "";
       document.getElementById("maxActiveSelect").value = String(data.maxActive || 3);
@@ -695,8 +579,6 @@
           }
         };
       });
-
-      renderModules();
     }
 
     function openGoalModal(id = null) {
@@ -762,33 +644,6 @@
       data.maxActive = Number(e.target.value || 3);
       render();
       saveData("Capacity cap updated");
-    };
-    document.getElementById("btnNewCustomPage").onclick = () => {
-      if (me && me.role === "wallboard") { showToast("Sign in as a member to create pages"); return; }
-      document.getElementById("cpTitle").value = "";
-      document.getElementById("cpSummary").value = "";
-      document.getElementById("customPageModal").classList.add("open");
-      document.getElementById("cpTitle").focus();
-    };
-    document.getElementById("btnCancelCp").onclick = () => document.getElementById("customPageModal").classList.remove("open");
-    document.getElementById("btnCreateCp").onclick = async () => {
-      const title = document.getElementById("cpTitle").value.trim();
-      if (!title) { showToast("Enter a page title"); return; }
-      const res = await fetch("/api/household/custom-page", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title,
-          template: document.getElementById("cpTemplate").value,
-          horizon: document.getElementById("cpHorizon").value.trim() || "Next 30 Days",
-          summary: document.getElementById("cpSummary").value.trim()
-        })
-      });
-      const out = await res.json();
-      if (!res.ok) { showToast(out.error || "Could not create page"); return; }
-      document.getElementById("customPageModal").classList.remove("open");
-      showToast("Custom goal page created & pinned!");
-      setTimeout(() => { window.location.href = `goal-page.html?slug=${encodeURIComponent(out.slug)}`; }, 400);
     };
 
     document.getElementById("btnReload").onclick = () => loadAll(true);

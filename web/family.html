@@ -312,6 +312,14 @@
           <ul class="item-list" id="syncAgendaList"></ul>
         </section>
 
+        <section class="panel green-top">
+          <div class="panel-head">
+            <h2>Shopping List <span class="badge green" id="shoppingOpenCount">0 open</span></h2>
+            <a href="shopping.html" class="panel-link">Open List →</a>
+          </div>
+          <ul class="item-list" id="shoppingPreviewList"></ul>
+        </section>
+
         <section class="panel yellow-top">
           <div class="panel-head">
             <h2>Open Grocery Items <span class="badge yellow" id="groceryOpenCount">0</span></h2>
@@ -353,6 +361,7 @@
     let syncData = { cadence: "", nextAgenda: [], activeAgreements: [] };
     let prioritiesData = { maxActive: 3, currentContext: "", goals: [] };
     let maintData = { tasks: [] };
+    let shoppingData = { stores: [], defaults: [], items: [] };
     let childMealsField = "child";
 
     function esc(s) {
@@ -381,12 +390,13 @@
     async function loadAll(notify = false) {
       const pill = document.getElementById("syncPill");
       try {
-        const [cRes, mRes, sRes, pRes, hmRes, hhRes] = await Promise.all([
+        const [cRes, mRes, sRes, pRes, hmRes, shRes, hhRes] = await Promise.all([
           fetch("/api/shared/child", { cache: "no-store" }),
           fetch("/api/shared/meals", { cache: "no-store" }),
           fetch("/api/shared/sync", { cache: "no-store" }),
           fetch("/api/shared/priorities", { cache: "no-store" }).catch(() => null),
           fetch("/api/shared/maintenance", { cache: "no-store" }).catch(() => null),
+          fetch("/api/shared/shopping", { cache: "no-store" }).catch(() => null),
           fetch("/api/household", { cache: "no-store" }).catch(() => null)
         ]);
         if (!cRes.ok || !mRes.ok || !sRes.ok) throw new Error("API error");
@@ -395,6 +405,7 @@
         syncData = await sRes.json();
         if (pRes && pRes.ok) prioritiesData = await pRes.json();
         if (hmRes && hmRes.ok) maintData = await hmRes.json();
+        if (shRes && shRes.ok) shoppingData = await shRes.json();
         if (hhRes && hhRes.ok) {
           const hh = await hhRes.json();
           childMealsField = hh?.dependents?.[0]?.mealsField || "child";
@@ -569,6 +580,34 @@
             syncData.nextAgenda[i].done = cb.checked;
             render();
             saveJson("/api/shared/sync", syncData);
+          });
+        });
+      }
+
+      // Shared Shopping List
+      const shopItems = shoppingData.items || [];
+      const openShop = shopItems
+        .map((it, idx) => ({ ...it, _idx: idx }))
+        .filter(it => it && !it.checked);
+      document.getElementById("shoppingOpenCount").textContent = `${openShop.length} open`;
+      const shWrap = document.getElementById("shoppingPreviewList");
+      if (!openShop.length) {
+        shWrap.innerHTML = `<li class="empty-msg">Shopping list is clear.</li>`;
+      } else {
+        shWrap.innerHTML = openShop.slice(0, 8).map(it => `
+          <li class="item-row">
+            <input type="checkbox" data-shop-idx="${it._idx}" />
+            <span class="item-text" style="flex:1;">${esc(it.name)}${it.qty ? ` <span style="color:var(--text-muted); font-size:12px;">(${esc(it.qty)})</span>` : ""}</span>
+            <span class="badge">${esc(it.store || "Other")}</span>
+          </li>
+        `).join("");
+        shWrap.querySelectorAll("input[type='checkbox']").forEach(cb => {
+          cb.addEventListener("change", () => {
+            const i = Number(cb.dataset.shopIdx);
+            shoppingData.items[i].checked = cb.checked;
+            shoppingData.items[i].checkedAt = cb.checked ? new Date().toISOString().replace(/\.\d{3}Z$/, "Z") : "";
+            render();
+            saveJson("/api/shared/shopping", shoppingData);
           });
         });
       }

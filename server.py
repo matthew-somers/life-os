@@ -50,6 +50,7 @@ DATA_DIR = Path(
 ).expanduser().resolve()
 
 MEALS_FILE = DATA_DIR / "shared" / "meals.json"
+SHOPPING_FILE = DATA_DIR / "shared" / "shopping.json"
 SYNC_FILE = DATA_DIR / "shared" / "sync.json"
 CONFLICTS_FILE = DATA_DIR / "shared" / "conflicts.json"
 PRIORITIES_FILE = DATA_DIR / "shared" / "priorities.json"
@@ -94,6 +95,7 @@ SHARED_PAGES = {
     "/priorities.html",
     "/child.html",
     "/meals.html",
+    "/shopping.html",
     "/house.html",
     "/maintenance.html",
     "/contacts.html",
@@ -106,6 +108,7 @@ SHARED_PAGES = {
     "/history.html",
     "/goal-page.html",
     "/admin.html",
+    "/dashboard-settings.html",
 }
 PUBLIC_STATIC = {
     "/login.html",
@@ -605,6 +608,7 @@ def _default_household() -> dict:
                 {"id": "priorities", "label": "Priority Goals", "href": "/priorities.html", "enabled": True, "status": "active"},
                 {"id": "child", "label": "Child", "href": "/child.html", "enabled": True, "status": "active"},
                 {"id": "meals", "label": "Weekly Meals", "href": "/meals.html", "enabled": True, "status": "active"},
+                {"id": "shopping", "label": "Shopping List", "href": "/shopping.html", "enabled": True, "status": "active"},
                 {"id": "house", "label": "House", "href": "/house.html", "enabled": True, "status": "active"},
                 {"id": "contacts", "label": "Contacts", "href": "/contacts.html", "enabled": True, "status": "active"},
                 {"id": "media", "label": "Media & Books", "href": "/media.html", "enabled": True, "status": "active"},
@@ -732,6 +736,7 @@ MODULE_AI_CONSENT_PAGES: dict[str, tuple[str, ...]] = {
     "care-log": ("/care-log.html",),
     "priorities": ("/priorities.html",),
     "meals": ("/meals.html",),
+    "shopping": ("/shopping.html",),
     "sync": ("/sync.html",),
     "conflicts": ("/conflicts.html",),
     "child": ("/child.html",),
@@ -1516,6 +1521,37 @@ def summarize_shared_change(hh: dict, area: str, old_data: dict, new_data: dict)
         summary = details[0] if len(details) == 1 else f"Updated Home Maintenance ({len(details) or 1} changes)"
         return summary, details
 
+    if area == "shopping":
+        old_items = {str(it.get("id")): it for it in (old_data.get("items") or []) if isinstance(it, dict) and it.get("id")}
+        new_items = {str(it.get("id")): it for it in (new_data.get("items") or []) if isinstance(it, dict) and it.get("id")}
+        for iid, item in new_items.items():
+            name = _trunc(item.get("name"), 50)
+            store = str(item.get("store") or "").strip()
+            store_s = f" ({store})" if store else ""
+            if iid not in old_items:
+                details.append(f"Added to shopping list: {name}{store_s}")
+            else:
+                oi = old_items[iid]
+                if bool(item.get("checked")) != bool(oi.get("checked")):
+                    verb = "Checked off" if item.get("checked") else "Unchecked"
+                    details.append(f"{verb} shopping item: {name}{store_s}")
+                elif _strip_meta(oi) != _strip_meta(item):
+                    details.append(f"Updated shopping item: {name}{store_s}")
+        for iid, item in old_items.items():
+            if iid not in new_items:
+                details.append(f"Removed shopping item: {_trunc(item.get('name'), 50)}")
+        old_defs = {str(d.get("id")): d for d in (old_data.get("defaults") or []) if isinstance(d, dict) and d.get("id")}
+        new_defs = {str(d.get("id")): d for d in (new_data.get("defaults") or []) if isinstance(d, dict) and d.get("id")}
+        for did, d in new_defs.items():
+            if did not in old_defs:
+                store = str(d.get("store") or "").strip()
+                details.append(f"Added quick-add staple: {_trunc(d.get('name'), 45)}" + (f" ({store})" if store else ""))
+        for did, d in old_defs.items():
+            if did not in new_defs:
+                details.append(f"Removed quick-add staple: {_trunc(d.get('name'), 45)}")
+        summary = details[0] if len(details) == 1 else f"Updated Shopping List ({len(details) or 1} changes)"
+        return summary, details
+
     if area == "diary":
         # Never quote diary titles or body text in activity/history so AI briefs cannot read diary content without consent.
         old_e = {str(e.get("id")): e for e in (old_data.get("entries") or []) if isinstance(e, dict) and e.get("id")}
@@ -2258,6 +2294,39 @@ def default_maintenance_data() -> dict:
     }
 
 
+def default_shopping_data() -> dict:
+    return {
+        "version": 1,
+        "updatedAt": None,
+        "stores": [
+            "Grocery",
+            "Warehouse Club",
+            "Target",
+            "Pharmacy",
+            "Hardware",
+            "Other",
+        ],
+        "defaults": [
+            {"id": "def-milk", "name": "Milk", "store": "Grocery", "qty": "", "notes": ""},
+            {"id": "def-eggs", "name": "Eggs", "store": "Grocery", "qty": "", "notes": ""},
+            {"id": "def-bread", "name": "Bread", "store": "Grocery", "qty": "", "notes": ""},
+            {"id": "def-bananas", "name": "Bananas", "store": "Grocery", "qty": "", "notes": ""},
+            {"id": "def-spinach", "name": "Spinach / Greens", "store": "Grocery", "qty": "", "notes": ""},
+            {"id": "def-chicken", "name": "Chicken", "store": "Grocery", "qty": "", "notes": ""},
+            {"id": "def-paper-towels", "name": "Paper Towels", "store": "Warehouse Club", "qty": "", "notes": ""},
+            {"id": "def-toilet-paper", "name": "Toilet Paper", "store": "Warehouse Club", "qty": "", "notes": ""},
+            {"id": "def-trash-bags", "name": "Trash Bags", "store": "Warehouse Club", "qty": "", "notes": ""},
+            {"id": "def-dish-soap", "name": "Dish Soap", "store": "Warehouse Club", "qty": "", "notes": ""},
+            {"id": "def-laundry", "name": "Laundry Detergent", "store": "Warehouse Club", "qty": "", "notes": ""},
+            {"id": "def-hand-soap", "name": "Hand Soap", "store": "Target", "qty": "", "notes": ""},
+            {"id": "def-storage-bags", "name": "Food Storage Bags", "store": "Target", "qty": "", "notes": ""},
+            {"id": "def-toothpaste", "name": "Toothpaste", "store": "Pharmacy", "qty": "", "notes": ""},
+            {"id": "def-batteries", "name": "AA / AAA Batteries", "store": "Hardware", "qty": "", "notes": ""},
+        ],
+        "items": [],
+    }
+
+
 def default_diary_data() -> dict:
     return {
         "version": 1,
@@ -2525,6 +2594,27 @@ def run_global_search(hh: dict, user: str, member: dict | None, query: str, limi
                 "Home Maintenance",
             )
 
+    # Shared: Shopping List
+    shopping = load_json(SHOPPING_FILE, {})
+    for si in (shopping.get("items") or []):
+        if isinstance(si, dict):
+            qty_s = f" ({si.get('qty')})" if si.get("qty") else ""
+            status_s = "Done" if si.get("checked") else "Open"
+            maybe_add(
+                f"Shopping: {si.get('name', '')}{qty_s}",
+                f"{si.get('store', 'Other')} · {status_s} · {si.get('notes', '')}",
+                "shopping.html",
+                "Shopping List",
+            )
+    for sd in (shopping.get("defaults") or []):
+        if isinstance(sd, dict):
+            maybe_add(
+                f"Staple: {sd.get('name', '')}",
+                f"{sd.get('store', 'Other')} · Quick-add default · {sd.get('notes', '')}",
+                "shopping.html",
+                "Shopping List",
+            )
+
     # Shared: Custom Goal Pages
     if CUSTOM_PAGES_DIR.exists():
         for pf in sorted(CUSTOM_PAGES_DIR.glob("*.json")):
@@ -2780,6 +2870,10 @@ def _merge_sync_json(rel_key: str, existing: dict, incoming: dict) -> dict:
         ],
         "maintenance.json": [
             ("tasks", ("id", "title")),
+        ],
+        "shopping.json": [
+            ("items", ("id", "name")),
+            ("defaults", ("id", "name")),
         ],
         "diary.json": [
             ("entries", ("id", "date+createdAt")),
@@ -4544,6 +4638,15 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 self._send_json(500, {"error": str(exc)})
             return
 
+        if path == "/api/shared/shopping":
+            if not self._require_access(hh, all_profiles, is_api=True):
+                return
+            try:
+                self._send_json(200, load_json(SHOPPING_FILE, default_shopping_data()))
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
         if path == "/api/shared/contacts":
             if not self._require_access(hh, all_profiles, is_api=True):
                 return
@@ -5877,6 +5980,7 @@ class DashboardHandler(SimpleHTTPRequestHandler):
         if path in (
             "/api/shared/child",
             "/api/shared/meals",
+            "/api/shared/shopping",
             "/api/shared/sync",
             "/api/shared/conflicts",
             "/api/shared/priorities",
@@ -5893,6 +5997,7 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             target_map = {
                 "/api/shared/child": (get_child_file(hh), "child", "/child.html"),
                 "/api/shared/meals": (MEALS_FILE, "meals", "/meals.html"),
+                "/api/shared/shopping": (SHOPPING_FILE, "shopping", "/shopping.html"),
                 "/api/shared/sync": (SYNC_FILE, "sync", "/sync.html"),
                 "/api/shared/conflicts": (CONFLICTS_FILE, "conflicts", "/conflicts.html"),
                 "/api/shared/priorities": (PRIORITIES_FILE, "priorities", "/priorities.html"),

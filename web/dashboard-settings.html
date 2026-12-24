@@ -1,0 +1,731 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Life OS — Dashboard Settings</title>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#0d1117" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Life OS" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <link rel="icon" type="image/png" href="reminder.png" />
+  <style>
+    :root {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface-2: #1f2630;
+      --border: #2d3540;
+      --border-hover: #445060;
+      --text: #e6edf3;
+      --text-muted: #8b949e;
+      --accent: #58a6ff;
+      --accent-soft: rgba(88, 166, 255, 0.14);
+      --green: #3fb950;
+      --green-soft: rgba(63, 185, 80, 0.14);
+      --yellow: #d29922;
+      --yellow-soft: rgba(210, 153, 34, 0.15);
+      --red: #f85149;
+      --red-soft: rgba(248, 81, 73, 0.14);
+      --purple: #a371f7;
+      --purple-soft: rgba(163, 113, 247, 0.15);
+      --gray-soft: rgba(139, 148, 158, 0.16);
+      --radius: 10px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body.light {
+      --bg: #f6f8fa;
+      --surface: #ffffff;
+      --surface-2: #f0f3f6;
+      --border: #d0d7de;
+      --border-hover: #afb8c1;
+      --text: #1f2328;
+      --text-muted: #57606a;
+      --accent: #0969da;
+      --accent-soft: rgba(9, 105, 218, 0.1);
+      --green: #1a7f37;
+      --green-soft: rgba(26, 127, 55, 0.1);
+      --yellow: #9a6700;
+      --yellow-soft: rgba(154, 103, 0, 0.12);
+      --red: #cf222e;
+      --red-soft: rgba(207, 34, 46, 0.1);
+      --purple: #8250df;
+      --purple-soft: rgba(130, 80, 223, 0.12);
+      --gray-soft: rgba(87, 96, 106, 0.12);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 14px;
+      line-height: 1.45;
+      min-height: 100vh;
+      padding: 20px;
+    }
+    .container { max-width: 1120px; width: 100%; margin: 0 auto; }
+
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--border); margin-bottom: 16px;
+    }
+    .title-group h1 { font-size: 20px; font-weight: 650; letter-spacing: -0.02em; }
+    .subtitle-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 3px; font-size: 12px; color: var(--text-muted); }
+    .sync-pill { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 99px; font-size: 11px; font-weight: 600; font-family: var(--mono); }
+    .sync-pill.synced { background: var(--green-soft); color: var(--green); }
+    .sync-pill.local { background: var(--yellow-soft); color: var(--yellow); }
+
+    .header-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .reminder-thumb {
+      width: 50px; height: 50px; border-radius: 10px; object-fit: cover; object-position: center 35%;
+      border: 2px solid var(--accent); flex-shrink: 0;
+    }
+
+    button, select, input, textarea, a.nav-btn {
+      font-family: inherit; font-size: 13px; color: var(--text);
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 6px; padding: 6px 10px; outline: none; text-decoration: none;
+    }
+    input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+    button, a.nav-btn { cursor: pointer; font-weight: 500; display: inline-flex; align-items: center; gap: 6px; }
+    button:hover, a.nav-btn:hover { border-color: var(--border-hover); }
+    button.primary { background: var(--accent); color: #fff; border-color: transparent; }
+    button.primary:hover { filter: brightness(1.06); }
+    button.small { padding: 4px 9px; font-size: 12px; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+    .tab-btn {
+      background: transparent; border: 1px solid transparent; color: var(--text-muted);
+      padding: 7px 14px; border-radius: 7px; font-weight: 600; text-decoration: none;
+      display: inline-flex; align-items: center; gap: 5px; font-size: 13px; cursor: pointer;
+    }
+    .tab-btn:hover { color: var(--text); border-color: var(--border); }
+    .tab-btn.active { background: var(--surface); border-color: var(--border); color: var(--text); }
+
+    .badge {
+      display: inline-flex; align-items: center; font-size: 11px; padding: 2px 8px;
+      border-radius: 99px; font-weight: 600; background: var(--gray-soft); color: var(--text-muted);
+      white-space: nowrap;
+    }
+    .badge.green { background: var(--green-soft); color: var(--green); }
+    .badge.yellow { background: var(--yellow-soft); color: var(--yellow); }
+    .badge.accent { background: var(--accent-soft); color: var(--accent); }
+    .badge.mono { font-family: var(--mono); }
+
+    .settings-grid {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px;
+      align-items: start; margin-bottom: 16px;
+    }
+    @media (max-width: 860px) {
+      .settings-grid { grid-template-columns: minmax(0, 1fr); }
+    }
+    .span-2 { grid-column: 1 / -1; }
+
+    .panel {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 16px 18px; display: flex; flex-direction: column; gap: 12px;
+    }
+    .panel-head {
+      display: flex; justify-content: space-between; align-items: center;
+      flex-wrap: wrap; gap: 8px; padding-bottom: 10px; border-bottom: 1px solid var(--border);
+    }
+    .panel-head h2 { font-size: 15px; font-weight: 650; }
+    .panel-desc { font-size: 12.5px; color: var(--text-muted); }
+
+    .limit-control-box {
+      display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+      gap: 12px; background: var(--bg); border: 1px solid var(--border);
+      border-radius: 8px; padding: 12px 14px;
+    }
+    .limit-controls { display: inline-flex; align-items: center; gap: 6px; }
+    .limit-val {
+      min-width: 34px; text-align: center; font-family: var(--mono);
+      font-weight: 700; font-size: 14px; color: var(--text);
+    }
+
+    .field { display: flex; flex-direction: column; gap: 5px; }
+    .field label { font-size: 12px; font-weight: 600; color: var(--text-muted); }
+    .actions-row {
+      display: flex; justify-content: space-between; align-items: center;
+      flex-wrap: wrap; gap: 8px; margin-top: 2px;
+    }
+
+    .reorder-list {
+      list-style: none; display: flex; flex-direction: column; gap: 6px;
+      max-height: 420px; overflow-y: auto; padding: 2px 0;
+    }
+    .reorder-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 8px 10px; border-radius: 8px; background: var(--bg);
+      border: 1px solid var(--border); cursor: grab; user-select: none;
+    }
+    .reorder-item.dragging { opacity: 0.45; border-style: dashed; }
+    .reorder-item.drag-over { border-color: var(--accent); background: var(--accent-soft); }
+    .reorder-left { display: flex; align-items: center; gap: 9px; min-width: 0; }
+    .reorder-handle { color: var(--text-muted); font-size: 13px; letter-spacing: -1px; flex-shrink: 0; }
+    .reorder-label { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .reorder-btns { display: inline-flex; gap: 4px; flex-shrink: 0; }
+    .reorder-btns button { min-width: 28px; height: 26px; padding: 0 7px; justify-content: center; font-size: 12px; }
+    .reorder-divider {
+      font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
+      color: var(--text-muted); display: flex; align-items: center; gap: 8px; margin: 4px 0;
+    }
+    .reorder-divider::before, .reorder-divider::after {
+      content: ""; flex: 1; height: 1px; background: var(--border);
+    }
+
+    .modules-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px;
+    }
+    .mod-card {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+      padding: 11px 13px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .mod-card.archived { opacity: 0.72; border-style: dashed; }
+    .mod-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .mod-title { font-weight: 650; font-size: 13.5px; }
+    .mod-actions { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: auto; }
+
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.55);
+      display: none; align-items: center; justify-content: center; z-index: 500; padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+      padding: 20px; width: 100%; max-width: 500px; display: flex; flex-direction: column; gap: 11px;
+    }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+
+    .toast {
+      position: fixed; bottom: 18px; right: 18px; background: var(--surface-2); border: 1px solid var(--accent);
+      color: var(--text); padding: 8px 14px; border-radius: 8px; font-size: 12px; font-weight: 600;
+      opacity: 0; pointer-events: none; transition: opacity 0.2s; z-index: 600;
+    }
+    .toast.show { opacity: 1; }
+  </style>
+  <script src="lifeos-local.js"></script>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="title-group">
+        <h1>Dashboard Settings</h1>
+        <div class="subtitle-row">
+          <span class="sync-pill local" id="syncPill">○ Connecting...</span>
+          <span id="statusSummary">Customize navigation tabs and pin or archive dashboard pages</span>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="btnReload">Reload Disk</button>
+        <button id="btnTheme">Light / Dark</button>
+        <a href="reminder.png" target="_blank" title="Reminder">
+          <img src="reminder.png" alt="Reminder" class="reminder-thumb" onerror="this.style.display='none'" />
+        </a>
+      </div>
+    </header>
+
+    <nav class="tabs" data-lifeos-nav="shared"></nav>
+
+    <main class="settings-grid">
+      <!-- Max Tabs -->
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Max Tabs</h2>
+          <span class="badge accent mono" id="maxTabsBadge">—</span>
+        </div>
+        <p class="panel-desc" id="maxTabsDesc">
+          Choose how many navigation tabs stay visible on the top bar before extra tabs collapse into the <strong>...</strong> overflow menu.
+        </p>
+        <div class="limit-control-box">
+          <div>
+            <div style="font-weight:600; font-size:13.5px;">Visible navigation tabs</div>
+            <div style="font-size:12px; color:var(--text-muted);" id="maxTabsHint">Loading...</div>
+          </div>
+          <div class="limit-controls">
+            <button type="button" id="btnMaxDec" title="Show fewer category tabs">−</button>
+            <span class="limit-val" id="maxTabsVal">—</span>
+            <button type="button" id="btnMaxInc" title="Show more category tabs">+</button>
+            <button type="button" id="btnMaxAll" title="Show all category tabs without overflow">All</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Rename Nav Tab -->
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Rename Nav Tab</h2>
+          <span class="badge" id="renameProfileBadge">Profile</span>
+        </div>
+        <p class="panel-desc">
+          Customize how any navigation tab is labeled for <strong id="renameProfileName">your profile</strong>.
+        </p>
+        <div class="field">
+          <label for="renameTabSelect">Tab</label>
+          <select id="renameTabSelect"></select>
+        </div>
+        <div class="field">
+          <label for="renameTabInput">Tab label</label>
+          <input type="text" id="renameTabInput" maxlength="60" autocomplete="off" placeholder="Enter tab name..." />
+          <div id="renameTabHint" style="font-size:11.5px; color:var(--text-muted);"></div>
+        </div>
+        <div class="actions-row">
+          <button type="button" id="btnRenameReset" class="small">Reset Default</button>
+          <button type="button" class="primary small" id="btnRenameSave">Save Label</button>
+        </div>
+      </section>
+
+      <!-- Reorder Tabs -->
+      <section class="panel span-2">
+        <div class="panel-head">
+          <h2>Reorder Tabs</h2>
+          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            <button type="button" class="small" id="btnReorderReset">Reset Default</button>
+            <button type="button" class="primary small" id="btnReorderSave">Save Order</button>
+          </div>
+        </div>
+        <p class="panel-desc" id="reorderDesc">
+          Drag rows or use ↑ / ↓ to arrange navigation tabs.
+        </p>
+        <ul class="reorder-list" id="reorderList"></ul>
+      </section>
+
+      <!-- Dashboard Pages — Pin Active / Archive to Historical Reference -->
+      <section class="panel span-2" id="pagesPanel">
+        <div class="panel-head">
+          <h2>Dashboard Pages — Pin Active / Archive to Historical Reference</h2>
+          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            <button type="button" class="primary small" id="btnNewCustomPage">+ New Temporary Goal Page</button>
+            <span style="font-size:12px; color:var(--text-muted);">Archived pages stay readable inside <a href="history.html" style="color:var(--accent);">History &amp; Audit</a>.</span>
+          </div>
+        </div>
+        <div class="modules-grid" id="modulesGrid"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- New Temporary Custom Goal Page Modal -->
+  <div class="modal-backdrop" id="customPageModal">
+    <div class="modal">
+      <h2 style="font-size:16px;">Create Temporary Goal Page</h2>
+      <p style="font-size:12.5px; color:var(--text-muted);">
+        Spin up a focused local page pinned to your dashboard while this goal is active—then archive it cleanly into Historical Reference when done.
+      </p>
+      <div class="field">
+        <label>Page Title</label>
+        <input type="text" id="cpTitle" placeholder="e.g., 2-to-1 Nap Transition, Move Prep Checklist, Preschool Matrix" />
+      </div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+        <div class="field">
+          <label>Template</label>
+          <select id="cpTemplate">
+            <option value="checklist-tracker">Checklist Tracker</option>
+            <option value="habit-sprint">14-Day Habit Sprint</option>
+            <option value="decision-matrix">Decision Matrix</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Horizon / Window</label>
+          <input type="text" id="cpHorizon" value="Next 30 Days" />
+        </div>
+      </div>
+      <div class="field">
+        <label>Goal Summary / Done Criteria (optional)</label>
+        <input type="text" id="cpSummary" placeholder="What does 'done' look like realistically?" />
+      </div>
+      <div class="modal-actions">
+        <button type="button" id="btnCancelCp">Cancel</button>
+        <button type="button" class="primary" id="btnCreateCp">Create &amp; Pin Page</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast">Saved</div>
+
+  <script src="lifeos-session.js"></script>
+  <script>
+    const CORE_MODULE_IDS = new Set(["family", "priorities", "history"]);
+    let household = null;
+    let me = null;
+    let reorderDraft = [];
+    let dragFromIdx = null;
+
+    function esc(s) {
+      return String(s ?? "").replace(/[&<>"']/g, c => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[c]));
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.remove("show"), 2200);
+    }
+
+    function applyTheme() {
+      const saved = localStorage.getItem("lifeos_theme") || "dark";
+      document.body.classList.toggle("light", saved === "light");
+    }
+    applyTheme();
+    document.getElementById("btnTheme").onclick = () => {
+      const next = document.body.classList.contains("light") ? "dark" : "light";
+      localStorage.setItem("lifeos_theme", next);
+      applyTheme();
+    };
+
+    function renderMaxTabs() {
+      if (!window.LIFEOS_NAV) return;
+      const items = window.LIFEOS_NAV.buildItems(false);
+      const maxCats = window.LIFEOS_NAV.getMaxTabs();
+      const label = maxCats === 0 ? "All" : String(maxCats);
+      document.getElementById("maxTabsVal").textContent = label;
+      document.getElementById("maxTabsBadge").textContent = maxCats === 0 ? `All (${items.length})` : `${maxCats} visible`;
+      document.getElementById("maxTabsHint").textContent = maxCats === 0
+        ? `Showing all ${items.length} tabs directly in the navigation bar.`
+        : items.length > maxCats
+          ? `Top ${maxCats} tabs stay visible; ${items.length - maxCats} appear in ... overflow.`
+          : `All ${items.length} tabs fit within the limit of ${maxCats}.`;
+      document.getElementById("reorderDesc").innerHTML = maxCats > 0
+        ? `Drag rows or use ↑ / ↓ to arrange tabs for <strong>${esc(me?.displayName || "your profile")}</strong>. Top ${maxCats} stay visible; the rest appear in <strong>...</strong>.`
+        : `Drag rows or use ↑ / ↓ to arrange tabs for <strong>${esc(me?.displayName || "your profile")}</strong>. All tabs are currently visible.`;
+    }
+
+    function renderReorderList() {
+      const listEl = document.getElementById("reorderList");
+      if (!listEl || !window.LIFEOS_NAV) return;
+      const maxCats = window.LIFEOS_NAV.getMaxTabs();
+      listEl.innerHTML = "";
+      reorderDraft.forEach((item, idx) => {
+        if (maxCats > 0 && idx === maxCats) {
+          const div = document.createElement("li");
+          div.className = "reorder-divider";
+          div.textContent = "Shown in ... overflow menu";
+          listEl.appendChild(div);
+        }
+        const li = document.createElement("li");
+        li.className = "reorder-item";
+        li.draggable = true;
+        li.dataset.idx = String(idx);
+        li.innerHTML = `
+          <div class="reorder-left">
+            <span class="reorder-handle" title="Drag to reorder">⋮⋮</span>
+            <span class="reorder-label">${esc(item.label)}</span>
+            ${item.scope === "personal" ? `<span class="badge accent">Private</span>` : ""}
+          </div>
+          <div class="reorder-btns">
+            <button type="button" data-move="-1" ${idx === 0 ? "disabled" : ""} title="Move up">↑</button>
+            <button type="button" data-move="1" ${idx === reorderDraft.length - 1 ? "disabled" : ""} title="Move down">↓</button>
+          </div>
+        `;
+        li.querySelectorAll("[data-move]").forEach(btn => {
+          btn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            const delta = parseInt(btn.getAttribute("data-move"), 10);
+            const targetIdx = idx + delta;
+            if (targetIdx < 0 || targetIdx >= reorderDraft.length) return;
+            const [moved] = reorderDraft.splice(idx, 1);
+            reorderDraft.splice(targetIdx, 0, moved);
+            renderReorderList();
+          });
+        });
+        li.addEventListener("dragstart", (e) => {
+          dragFromIdx = idx;
+          li.classList.add("dragging");
+          if (e.dataTransfer) {
+            e.dataTransfer.effectAllowed = "move";
+            e.dataTransfer.setData("text/plain", String(idx));
+          }
+        });
+        li.addEventListener("dragend", () => {
+          dragFromIdx = null;
+          listEl.querySelectorAll(".dragging, .drag-over").forEach(el => el.classList.remove("dragging", "drag-over"));
+        });
+        li.addEventListener("dragover", (e) => {
+          e.preventDefault();
+          if (dragFromIdx === null || dragFromIdx === idx) return;
+          listEl.querySelectorAll(".drag-over").forEach(el => el.classList.remove("drag-over"));
+          li.classList.add("drag-over");
+        });
+        li.addEventListener("drop", (e) => {
+          e.preventDefault();
+          if (dragFromIdx === null || dragFromIdx === idx) return;
+          const [moved] = reorderDraft.splice(dragFromIdx, 1);
+          reorderDraft.splice(idx, 0, moved);
+          dragFromIdx = null;
+          renderReorderList();
+        });
+        listEl.appendChild(li);
+      });
+    }
+
+    function syncRenameSelection(preferredKey) {
+      if (!window.LIFEOS_NAV) return;
+      const items = window.LIFEOS_NAV.buildItems(false);
+      const sel = document.getElementById("renameTabSelect");
+      const inp = document.getElementById("renameTabInput");
+      const hint = document.getElementById("renameTabHint");
+      const resetBtn = document.getElementById("btnRenameReset");
+      const currentVal = preferredKey || sel.value;
+
+      sel.innerHTML = "";
+      items.forEach(it => {
+        const opt = document.createElement("option");
+        opt.value = it.key;
+        opt.textContent = it.label + (it.scope === "personal" ? " (Private)" : "");
+        if (it.key === currentVal) opt.selected = true;
+        sel.appendChild(opt);
+      });
+
+      const selected = items.find(i => i.key === sel.value) || items[0];
+      if (!selected) {
+        inp.value = "";
+        hint.textContent = "No navigation tabs available.";
+        resetBtn.disabled = true;
+        return;
+      }
+      const labels = window.LIFEOS_NAV.getNavLabels();
+      const val = labels[selected.key] || selected.defaultLabel;
+      inp.value = val;
+      inp.placeholder = selected.defaultLabel;
+      const isCustom = Boolean(labels[selected.key] && labels[selected.key] !== selected.defaultLabel);
+      hint.textContent = isCustom
+        ? `Default name: "${selected.defaultLabel}"`
+        : `Currently using default name ("${selected.defaultLabel}").`;
+      resetBtn.disabled = !isCustom;
+    }
+
+    function renderModules() {
+      const grid = document.getElementById("modulesGrid");
+      const mods = household?.shared?.modules || [];
+      const canToggle = me && me.role !== "wallboard";
+      grid.innerHTML = mods.map(m => {
+        const isCore = CORE_MODULE_IDS.has(m.id);
+        const isArchived = m.status === "archived" || m.enabled === false;
+        const statusBadge = isCore
+          ? `<span class="badge accent">Core · Pinned</span>`
+          : isArchived
+            ? `<span class="badge yellow">Archived</span>`
+            : `<span class="badge green">Pinned on Nav</span>`;
+        const actionBtn = isCore || !canToggle
+          ? ""
+          : isArchived
+            ? `<button type="button" class="small primary" data-mod-toggle="${esc(m.id)}" data-next="active">Pin to Dashboard</button>`
+            : `<button type="button" class="small" data-mod-toggle="${esc(m.id)}" data-next="archived">Archive to History</button>`;
+        return `
+          <div class="mod-card ${isArchived ? "archived" : ""}">
+            <div class="mod-top">
+              <div class="mod-title">${esc(m.label)}</div>
+              ${statusBadge}
+            </div>
+            <div style="font-size:11.5px; color:var(--text-muted); font-family:var(--mono);">${esc(m.href)}${m.archivedAt ? ` · archived ${esc(m.archivedAt.slice(0, 10))}` : ""}</div>
+            <div class="mod-actions">
+              <a href="${esc((m.href || "").replace(/^\//, ""))}" class="nav-btn" style="padding:3px 8px; font-size:12px;">Open →</a>
+              ${actionBtn}
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      grid.querySelectorAll("[data-mod-toggle]").forEach(btn => {
+        btn.onclick = async () => {
+          const id = btn.dataset.modToggle;
+          const status = btn.dataset.next;
+          const res = await fetch("/api/household/modules", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ id, status })
+          });
+          const out = await res.json();
+          if (!res.ok) {
+            showToast(out.error || "Could not update module");
+            return;
+          }
+          if (household && household.shared) household.shared.modules = out.modules;
+          if (window.LIFEOS_NAV) window.LIFEOS_NAV.refresh(household);
+          syncAllNavControls();
+          renderModules();
+          showToast(status === "archived" ? "Moved page to Historical Reference" : "Pinned page to Dashboard");
+        };
+      });
+    }
+
+    function syncAllNavControls(preferredRenameKey) {
+      if (!window.LIFEOS_NAV) return;
+      reorderDraft = window.LIFEOS_NAV.buildItems(false).slice();
+      renderMaxTabs();
+      renderReorderList();
+      syncRenameSelection(preferredRenameKey);
+    }
+
+    async function loadAll(notify = false) {
+      const pill = document.getElementById("syncPill");
+      try {
+        const ctx = await window.LIFEOS_CONTEXT;
+        const [hRes, mRes] = await Promise.all([
+          fetch("/api/household", { cache: "no-store" }),
+          fetch("/api/auth/me", { cache: "no-store" })
+        ]);
+        if (!hRes.ok || !mRes.ok) throw new Error("API error");
+        household = await hRes.json();
+        me = await mRes.json();
+        if (window.LIFEOS_NAV) window.LIFEOS_NAV.refresh(household);
+
+        const profileName = me?.displayName || ctx?.me?.displayName || "your profile";
+        document.getElementById("renameProfileName").textContent = profileName;
+        document.getElementById("renameProfileBadge").textContent = profileName;
+
+        pill.className = "sync-pill synced";
+        pill.textContent = "● Synced to Disk";
+        syncAllNavControls();
+        renderModules();
+        if (notify) showToast("Reloaded from disk");
+      } catch {
+        pill.className = "sync-pill local";
+        pill.textContent = "○ Server Offline";
+      }
+    }
+
+    // Max Tabs handlers
+    document.getElementById("btnMaxDec").onclick = () => {
+      if (!window.LIFEOS_NAV) return;
+      const items = window.LIFEOS_NAV.buildItems(false);
+      const cur = window.LIFEOS_NAV.getMaxTabs();
+      if (cur === 0) {
+        const base = Math.max(1, Math.min(20, (items.length || 8) - 1));
+        window.LIFEOS_NAV.setMaxTabs(base);
+      } else if (cur > 1) {
+        window.LIFEOS_NAV.setMaxTabs(cur - 1);
+      } else {
+        return;
+      }
+      renderMaxTabs();
+      renderReorderList();
+      showToast("Max tabs updated");
+    };
+
+    document.getElementById("btnMaxInc").onclick = () => {
+      if (!window.LIFEOS_NAV) return;
+      const cur = window.LIFEOS_NAV.getMaxTabs();
+      if (cur === 0) return;
+      const next = cur + 1;
+      window.LIFEOS_NAV.setMaxTabs(next > 20 ? 0 : next);
+      renderMaxTabs();
+      renderReorderList();
+      showToast("Max tabs updated");
+    };
+
+    document.getElementById("btnMaxAll").onclick = () => {
+      if (!window.LIFEOS_NAV) return;
+      const cur = window.LIFEOS_NAV.getMaxTabs();
+      window.LIFEOS_NAV.setMaxTabs(cur === 0 ? window.LIFEOS_NAV.DEFAULT_MAX_TABS : 0);
+      renderMaxTabs();
+      renderReorderList();
+      showToast(cur === 0 ? `Max tabs set to ${window.LIFEOS_NAV.DEFAULT_MAX_TABS}` : "Showing all tabs");
+    };
+
+    // Rename Nav Tab handlers
+    document.getElementById("renameTabSelect").addEventListener("change", () => {
+      syncRenameSelection(document.getElementById("renameTabSelect").value);
+    });
+
+    function saveRenamedTab() {
+      if (!window.LIFEOS_NAV) return;
+      const items = window.LIFEOS_NAV.buildItems(false);
+      const sel = document.getElementById("renameTabSelect");
+      const inp = document.getElementById("renameTabInput");
+      const item = items.find(i => i.key === sel.value);
+      if (!item) return;
+      const next = inp.value.trim().slice(0, 60);
+      const labels = Object.assign({}, window.LIFEOS_NAV.getNavLabels());
+      if (!next || next === item.defaultLabel) {
+        delete labels[item.key];
+      } else {
+        labels[item.key] = next;
+      }
+      window.LIFEOS_NAV.setNavLabels(labels);
+      syncAllNavControls(item.key);
+      showToast("Nav tab label saved");
+    }
+
+    document.getElementById("btnRenameSave").onclick = saveRenamedTab;
+    document.getElementById("renameTabInput").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        saveRenamedTab();
+      }
+    });
+    document.getElementById("btnRenameReset").onclick = () => {
+      if (!window.LIFEOS_NAV) return;
+      const items = window.LIFEOS_NAV.buildItems(false);
+      const sel = document.getElementById("renameTabSelect");
+      const item = items.find(i => i.key === sel.value);
+      if (!item) return;
+      const labels = Object.assign({}, window.LIFEOS_NAV.getNavLabels());
+      delete labels[item.key];
+      window.LIFEOS_NAV.setNavLabels(labels);
+      syncAllNavControls(item.key);
+      showToast("Restored default tab label");
+    };
+
+    // Reorder Tabs handlers
+    document.getElementById("btnReorderReset").onclick = () => {
+      if (!window.LIFEOS_NAV) return;
+      reorderDraft = window.LIFEOS_NAV.buildItems(true).slice();
+      renderReorderList();
+      showToast("Previewing default tab order — click Save Order to apply");
+    };
+    document.getElementById("btnReorderSave").onclick = () => {
+      if (!window.LIFEOS_NAV) return;
+      const defKeys = window.LIFEOS_NAV.buildItems(true).map(i => i.key);
+      const curKeys = reorderDraft.map(i => i.key);
+      const isDefault = defKeys.length === curKeys.length && defKeys.every((k, i) => k === curKeys[i]);
+      window.LIFEOS_NAV.setNavOrder(isDefault ? [] : curKeys);
+      syncAllNavControls();
+      showToast("Tab order saved");
+    };
+
+    // Temporary Custom Goal Page modal handlers
+    document.getElementById("btnNewCustomPage").onclick = () => {
+      if (me && me.role === "wallboard") { showToast("Sign in as a member to create pages"); return; }
+      document.getElementById("cpTitle").value = "";
+      document.getElementById("cpSummary").value = "";
+      document.getElementById("customPageModal").classList.add("open");
+      document.getElementById("cpTitle").focus();
+    };
+    document.getElementById("btnCancelCp").onclick = () => document.getElementById("customPageModal").classList.remove("open");
+    document.getElementById("customPageModal").addEventListener("click", (e) => {
+      if (e.target.id === "customPageModal") document.getElementById("customPageModal").classList.remove("open");
+    });
+    document.getElementById("btnCreateCp").onclick = async () => {
+      const title = document.getElementById("cpTitle").value.trim();
+      if (!title) { showToast("Enter a page title"); return; }
+      const res = await fetch("/api/household/custom-page", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title,
+          template: document.getElementById("cpTemplate").value,
+          horizon: document.getElementById("cpHorizon").value.trim() || "Next 30 Days",
+          summary: document.getElementById("cpSummary").value.trim()
+        })
+      });
+      const out = await res.json();
+      if (!res.ok) { showToast(out.error || "Could not create page"); return; }
+      document.getElementById("customPageModal").classList.remove("open");
+      showToast("Custom goal page created & pinned!");
+      setTimeout(() => { window.location.href = `goal-page.html?slug=${encodeURIComponent(out.slug)}`; }, 400);
+    };
+
+    document.getElementById("btnReload").onclick = () => loadAll(true);
+    loadAll();
+  </script>
+</body>
+</html>

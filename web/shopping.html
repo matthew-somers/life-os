@@ -1,0 +1,1470 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Family Life OS — Shared Shopping List</title>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#0d1117" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Life OS" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <link rel="icon" type="image/png" href="reminder.png" />
+  <style>
+    :root {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface-2: #1f2630;
+      --border: #2d3540;
+      --border-hover: #445060;
+      --text: #e6edf3;
+      --text-muted: #8b949e;
+      --accent: #58a6ff;
+      --accent-soft: rgba(88, 166, 255, 0.14);
+      --green: #3fb950;
+      --green-soft: rgba(63, 185, 80, 0.14);
+      --yellow: #d29922;
+      --yellow-soft: rgba(210, 153, 34, 0.15);
+      --red: #f85149;
+      --red-soft: rgba(248, 81, 73, 0.14);
+      --purple: #a371f7;
+      --purple-soft: rgba(163, 113, 247, 0.15);
+      --gray-soft: rgba(139, 148, 158, 0.16);
+      --radius: 10px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body.light {
+      --bg: #f6f8fa;
+      --surface: #ffffff;
+      --surface-2: #f0f3f6;
+      --border: #d0d7de;
+      --border-hover: #afb8c1;
+      --text: #1f2328;
+      --text-muted: #57606a;
+      --accent: #0969da;
+      --accent-soft: rgba(9, 105, 218, 0.1);
+      --green: #1a7f37;
+      --green-soft: rgba(26, 127, 55, 0.1);
+      --yellow: #9a6700;
+      --yellow-soft: rgba(154, 103, 0, 0.12);
+      --red: #cf222e;
+      --red-soft: rgba(207, 34, 46, 0.1);
+      --purple: #8250df;
+      --purple-soft: rgba(130, 80, 223, 0.12);
+      --gray-soft: rgba(87, 96, 106, 0.12);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg); color: var(--text); font-family: var(--sans);
+      font-size: 14px; line-height: 1.45; min-height: 100vh; padding: 20px;
+    }
+    .container { max-width: 1360px; margin: 0 auto; }
+
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--border); margin-bottom: 16px;
+    }
+    .title-group h1 { font-size: 20px; font-weight: 650; letter-spacing: -0.02em; }
+    .subtitle-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 3px; font-size: 12px; color: var(--text-muted); }
+    .sync-pill {
+      display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px;
+      border-radius: 99px; font-size: 11px; font-weight: 600; font-family: var(--mono);
+    }
+    .sync-pill.synced { background: var(--green-soft); color: var(--green); }
+    .sync-pill.local { background: var(--yellow-soft); color: var(--yellow); }
+
+    .header-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .reminder-thumb {
+      width: 52px; height: 52px; border-radius: 10px; object-fit: cover; object-position: center 35%;
+      border: 2px solid var(--accent); flex-shrink: 0;
+    }
+
+    button, select, input, textarea {
+      font-family: inherit; font-size: 13px; color: var(--text);
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 6px; padding: 6px 10px; outline: none;
+    }
+    button { cursor: pointer; font-weight: 500; }
+    button:hover, select:hover, input:focus, textarea:focus { border-color: var(--border-hover); }
+    button.primary { background: var(--accent); color: #fff; border-color: transparent; font-weight: 600; }
+    button.primary:hover { filter: brightness(1.08); }
+    button.green { background: var(--green-soft); color: var(--green); border-color: transparent; font-weight: 600; }
+    button.green:hover { border-color: var(--green); }
+    button.small { padding: 4px 9px; font-size: 12px; }
+    button.danger { color: var(--red); }
+    button.ghost { background: transparent; border-color: transparent; color: var(--text-muted); padding: 3px 6px; }
+    button.ghost:hover { color: var(--text); background: var(--surface-2); border-color: var(--border); }
+
+    .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+    .tab-btn {
+      background: transparent; border: 1px solid transparent; color: var(--text-muted);
+      padding: 7px 14px; border-radius: 7px; font-weight: 600; text-decoration: none;
+      display: inline-flex; align-items: center; gap: 5px; font-size: 13px;
+    }
+    .tab-btn:hover { color: var(--text); border-color: var(--border); }
+    .tab-btn.active { background: var(--surface); border-color: var(--border); color: var(--text); }
+
+    .kpi-grid {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 16px;
+    }
+    @media (max-width: 680px) { .kpi-grid { grid-template-columns: 1fr; } }
+    .kpi-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 12px 14px; display: flex; flex-direction: column; gap: 3px;
+    }
+    .kpi-card.accent-top { border-top: 3px solid var(--accent); }
+    .kpi-card.green-top { border-top: 3px solid var(--green); }
+    .kpi-card.yellow-top { border-top: 3px solid var(--yellow); }
+    .kpi-label { font-size: 11.5px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; font-weight: 600; }
+    .kpi-val { font-size: 22px; font-weight: 700; font-family: var(--mono); }
+    .kpi-sub { font-size: 11.5px; color: var(--text-muted); }
+
+    .panel {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 16px; margin-bottom: 16px;
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .panel.accent-top { border-top: 3px solid var(--accent); }
+    .panel.green-top { border-top: 3px solid var(--green); }
+    .panel.yellow-top { border-top: 3px solid var(--yellow); }
+    .panel h2 {
+      font-size: 15px; font-weight: 650; display: flex; justify-content: space-between;
+      align-items: center; flex-wrap: wrap; gap: 8px;
+    }
+
+    .badge {
+      font-size: 11px; padding: 2px 8px; border-radius: 99px; font-weight: 600;
+      background: var(--gray-soft); color: var(--text-muted); white-space: nowrap;
+      display: inline-flex; align-items: center; gap: 4px;
+    }
+    .badge.green { background: var(--green-soft); color: var(--green); }
+    .badge.accent { background: var(--accent-soft); color: var(--accent); }
+    .badge.yellow { background: var(--yellow-soft); color: var(--yellow); }
+    .badge.purple { background: var(--purple-soft); color: var(--purple); }
+    .badge.mono { font-family: var(--mono); }
+
+    .add-bar {
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+    }
+    .add-bar input[type="text"] { flex: 2; min-width: 160px; }
+    .add-bar select { min-width: 135px; }
+    .add-bar .qty-in { flex: 0 1 95px; min-width: 80px; }
+    .add-bar .notes-in { flex: 1.5; min-width: 140px; }
+    .save-default-opt {
+      display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px;
+      color: var(--text-muted); cursor: pointer; user-select: none; white-space: nowrap;
+    }
+    .save-default-opt input { width: 15px; height: 15px; accent-color: var(--accent); cursor: pointer; }
+
+    .main-grid {
+      display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 16px;
+      align-items: start;
+    }
+    .col-stack { display: flex; flex-direction: column; }
+    @media (max-width: 960px) { .main-grid { grid-template-columns: 1fr; } }
+
+    .filter-pills {
+      display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+    }
+    .pill-btn {
+      background: var(--bg); border: 1px solid var(--border); color: var(--text-muted);
+      border-radius: 99px; padding: 4px 11px; font-size: 12px; font-weight: 600;
+      display: inline-flex; align-items: center; gap: 5px;
+    }
+    .pill-btn:hover { color: var(--text); border-color: var(--border-hover); }
+    .pill-btn.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+    .pill-count {
+      font-family: var(--mono); font-size: 10.5px; padding: 0 5px; border-radius: 99px;
+      background: var(--surface-2); color: var(--text-muted);
+    }
+    .pill-btn.active .pill-count { background: var(--accent); color: #fff; }
+
+    .list-toolbar {
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between;
+    }
+    .list-toolbar-left, .list-toolbar-right {
+      display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+    }
+
+    .store-section {
+      display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px;
+    }
+    .store-section:last-child { margin-bottom: 0; }
+    .store-header {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      padding: 4px 2px; border-bottom: 1px solid var(--border);
+    }
+    .store-name {
+      font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em;
+      font-weight: 700; color: var(--text-muted); display: flex; align-items: center; gap: 6px;
+    }
+
+    .shop-list { list-style: none; display: flex; flex-direction: column; gap: 6px; }
+    .shop-item {
+      display: flex; align-items: center; gap: 10px; padding: 9px 11px;
+      background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+      transition: border-color 0.12s, opacity 0.12s;
+    }
+    .shop-item:hover { border-color: var(--border-hover); }
+    .shop-item.checked { opacity: 0.58; }
+    .shop-item.checked .item-name { text-decoration: line-through; color: var(--text-muted); }
+    .shop-item input[type="checkbox"] {
+      width: 18px; height: 18px; accent-color: var(--green); cursor: pointer; flex-shrink: 0;
+    }
+    .item-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+    .item-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .item-name { font-weight: 600; font-size: 13.5px; word-break: break-word; }
+    .item-meta { font-size: 11.5px; color: var(--text-muted); display: flex; flex-wrap: wrap; gap: 8px; }
+    .item-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+
+    .defaults-group { display: flex; flex-direction: column; gap: 7px; margin-bottom: 12px; }
+    .defaults-group:last-child { margin-bottom: 0; }
+    .defaults-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .staple-chip {
+      display: inline-flex; align-items: center; gap: 6px;
+      background: var(--bg); border: 1px solid var(--border); color: var(--text);
+      border-radius: 8px; padding: 6px 10px; font-size: 12.5px; font-weight: 500;
+      cursor: pointer; transition: border-color 0.12s, background 0.12s;
+    }
+    .staple-chip:hover { border-color: var(--accent); background: var(--accent-soft); }
+    .staple-chip.on-list {
+      border-color: var(--green); background: var(--green-soft); color: var(--green);
+    }
+    .staple-chip.checked-on-list {
+      border-color: var(--yellow); background: var(--yellow-soft); color: var(--yellow);
+    }
+    .staple-plus { font-weight: 700; font-family: var(--mono); font-size: 13px; }
+    .staple-qty { font-size: 11px; color: var(--text-muted); }
+    .staple-del {
+      margin-left: 2px; padding: 0 4px; font-size: 12px; color: var(--red);
+      border-radius: 4px; font-weight: 700;
+    }
+    .staple-del:hover { background: var(--red-soft); }
+    .drag-handle {
+      font-size: 11px; color: var(--text-muted); letter-spacing: -1px;
+      cursor: grab; user-select: none; margin-right: 1px;
+    }
+    .staple-chip.manage-draggable, .store-tag.manage-draggable {
+      cursor: grab; touch-action: none; user-select: none;
+    }
+    .staple-chip.dragging, .store-tag.dragging {
+      opacity: 0.4; border-style: dashed;
+    }
+    .staple-chip.drag-over, .store-tag.drag-over {
+      border-color: var(--accent) !important;
+      box-shadow: 0 0 0 2px var(--accent-soft);
+    }
+    .defaults-chips.drag-over-group {
+      background: var(--accent-soft); border-radius: 8px; padding: 4px;
+      outline: 1px dashed var(--accent);
+    }
+
+    .sub-form {
+      display: flex; flex-wrap: wrap; gap: 6px; padding-top: 10px; border-top: 1px solid var(--border);
+    }
+    .sub-form input, .sub-form select { flex: 1; min-width: 110px; }
+
+    .store-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+    .store-tag {
+      display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px;
+      background: var(--bg); border: 1px solid var(--border); border-radius: 7px;
+      font-size: 12px; font-weight: 600;
+    }
+
+    .empty-state {
+      color: var(--text-muted); font-size: 13px; padding: 18px; text-align: center;
+      border: 1px dashed var(--border); border-radius: 8px;
+    }
+
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.65);
+      display: none; align-items: center; justify-content: center; padding: 16px; z-index: 100;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 18px; width: 100%; max-width: 460px; display: flex; flex-direction: column; gap: 12px;
+    }
+    .modal h3 { font-size: 16px; font-weight: 650; }
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    .field label { font-size: 12px; color: var(--text-muted); font-weight: 600; }
+    .field-row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    .modal-actions {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      padding-top: 6px; border-top: 1px solid var(--border);
+    }
+    .modal-actions-right { display: flex; gap: 8px; margin-left: auto; }
+
+    .store-group { margin-bottom: 10px; }
+    .store-group:last-child { margin-bottom: 0; }
+    .store-title { font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); font-weight: 700; margin-bottom: 6px; }
+    .grocery-list { list-style: none; display: flex; flex-direction: column; gap: 6px; }
+    .grocery-item {
+      display: flex; align-items: center; gap: 9px; padding: 8px 10px;
+      background: var(--bg); border: 1px solid var(--border); border-radius: 7px; font-size: 13px;
+    }
+    .grocery-item.checked { opacity: 0.55; }
+    .grocery-item.checked .g-text { text-decoration: line-through; color: var(--text-muted); }
+    .grocery-item input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--green); cursor: pointer; flex-shrink: 0; }
+
+    .form-row { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+    .form-row input, .form-row select { flex: 1; min-width: 120px; }
+
+    .toast {
+      position: fixed; bottom: 18px; right: 18px; background: var(--surface-2); border: 1px solid var(--accent);
+      color: var(--text); padding: 8px 14px; border-radius: 8px; font-size: 12px; font-weight: 600;
+      opacity: 0; pointer-events: none; transition: opacity 0.2s; z-index: 200;
+    }
+    .toast.show { opacity: 1; }
+
+    @media (max-width: 720px) {
+      body { padding: 14px; }
+      input:not([type="checkbox"]):not([type="radio"]), select, textarea { font-size: 16px; }
+      .shop-item input[type="checkbox"], .grocery-item input[type="checkbox"] { width: 22px; height: 22px; }
+      .staple-chip { padding: 8px 11px; font-size: 13px; }
+    }
+  </style>
+  <script src="lifeos-local.js"></script>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="title-group">
+        <h1>Shared Shopping List</h1>
+        <div class="subtitle-row">
+          <span class="sync-pill local" id="syncPill">○ Connecting...</span>
+          <span id="updatedAtText">Shared file: shopping.json</span>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="btnReload">Reload Disk</button>
+        <button id="btnTheme">Light / Dark</button>
+        <a href="reminder.png" target="_blank"><img src="reminder.png" alt="Reminder" class="reminder-thumb" onerror="this.onerror=null;this.src='icon.svg';" /></a>
+      </div>
+    </header>
+
+    <nav class="tabs" data-lifeos-nav="shared">
+      <a href="family.html" class="tab-btn">Family Today</a>
+      <a href="meals.html" class="tab-btn">Weekly Meals</a>
+      <a href="shopping.html" class="tab-btn active">Shopping List</a>
+      <a href="sync.html" class="tab-btn">Weekly Sync</a>
+    </nav>
+
+    <!-- Summary KPIs -->
+    <div class="kpi-grid">
+      <div class="kpi-card accent-top">
+        <div class="kpi-label">To Pick Up</div>
+        <div class="kpi-val" id="kpiOpen">0</div>
+        <div class="kpi-sub" id="kpiStoresSub">0 stores</div>
+      </div>
+      <div class="kpi-card green-top">
+        <div class="kpi-label">Checked Off</div>
+        <div class="kpi-val" id="kpiChecked">0</div>
+        <div class="kpi-sub">Done by anyone in household</div>
+      </div>
+      <div class="kpi-card yellow-top">
+        <div class="kpi-label">Quick-Add Staples</div>
+        <div class="kpi-val" id="kpiDefaults">0</div>
+        <div class="kpi-sub" id="kpiDefaultStoresSub">Saved across stores</div>
+      </div>
+    </div>
+
+    <div class="main-grid">
+      <div class="col-stack">
+        <!-- Active Shopping List -->
+        <section class="panel green-top">
+          <h2>
+            Active List <span class="badge green" id="listCountBadge">0 open</span>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button class="small" id="btnToggleHideChecked">Hide Checked</button>
+              <button class="small" id="btnUncheckAll">Uncheck All</button>
+              <button class="small danger" id="btnClearChecked">Clear Checked</button>
+            </div>
+          </h2>
+
+          <div class="list-toolbar">
+            <div class="filter-pills" id="listStoreFilters"></div>
+            <input type="search" id="listSearch" placeholder="Filter list..." style="min-width:150px;" />
+          </div>
+
+          <div id="activeListWrap"></div>
+        </section>
+
+        <!-- Add Item to Shopping List (below Active List) -->
+        <section class="panel accent-top">
+          <h2>Add Item to Shopping List</h2>
+          <form class="add-bar" id="addItemForm">
+            <select id="newItemStore" aria-label="Store"></select>
+            <input type="text" id="newItemName" placeholder="Item name (e.g. Milk, Paper Towels)..." required />
+            <input type="text" id="newItemQty" class="qty-in" placeholder="Qty (opt.)" />
+            <input type="text" id="newItemNotes" class="notes-in" placeholder="Notes (brand, size...)" />
+            <label class="save-default-opt">
+              <input type="checkbox" id="newItemSaveDefault" />
+              Save as quick-add staple
+            </label>
+            <button type="submit" class="primary">+ Add to List</button>
+          </form>
+        </section>
+      </div>
+
+      <!-- Common Defaults / Quick-Add Staples -->
+      <section class="panel yellow-top">
+        <h2>
+          Quick-Add Staples
+          <div style="display:flex; gap:6px; align-items:center;">
+            <button class="small" id="btnManageDefaults">Manage</button>
+          </div>
+        </h2>
+        <div id="defaultsHint" style="font-size:12px; color:var(--text-muted);">
+          Tap any staple to add it to the active list. Already-checked items move back to open.
+        </div>
+
+        <div class="filter-pills" id="defaultStoreFilters"></div>
+        <div id="defaultsWrap"></div>
+
+        <!-- Add New Quick-Add Staple -->
+        <form class="sub-form" id="addDefaultForm">
+          <select id="newDefStore" aria-label="Staple Store" style="max-width:140px;"></select>
+          <input type="text" id="newDefName" placeholder="New quick-add staple..." required style="flex:2;" />
+          <input type="text" id="newDefQty" placeholder="Qty" style="max-width:78px;" />
+          <button type="submit" class="primary small">+ Save Staple</button>
+        </form>
+
+        <!-- Manage Stores (shown in Manage mode) -->
+        <div id="manageStoresPanel" style="display:none; flex-direction:column; gap:8px; padding-top:10px; border-top:1px solid var(--border);">
+          <div style="font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:var(--text-muted);">Stores</div>
+          <div class="store-tags" id="storeTagsWrap"></div>
+          <form class="sub-form" id="addStoreForm" style="border-top:none; padding-top:2px;">
+            <input type="text" id="newStoreName" placeholder="Add new store (e.g. Trader Joe's, Costco)..." required />
+            <button type="submit" class="small primary">+ Add Store</button>
+          </form>
+        </div>
+      </section>
+    </div>
+
+    <!-- Grocery List (synced with meals.json) -->
+    <section class="panel yellow-top" id="groceries" style="margin-top: 16px;">
+      <h2>
+        <span style="display:inline-flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          Grocery List <span class="badge yellow" id="groceryStats">0 / 0 done</span>
+          <a href="meals.html#groceries" style="font-size:12px; font-weight:500; color:var(--text-muted); text-decoration:none;">Weekly Meals ↗</a>
+        </span>
+        <div style="display:flex; gap:6px;">
+          <button type="button" class="small" id="btnGroceryUncheckAll">Uncheck All</button>
+          <button type="button" class="small danger" id="btnGroceryClearChecked">Clear Checked</button>
+        </div>
+      </h2>
+      <div id="groceryWrap"></div>
+      <div class="form-row">
+        <select id="newGStore" aria-label="Grocery Store" style="max-width:130px;">
+          <option value="Costco">Costco</option>
+          <option value="Grocery">Grocery</option>
+          <option value="Other">Other</option>
+        </select>
+        <input type="text" id="newGItem" placeholder="Add grocery item..." style="flex:3;" />
+        <button type="button" class="primary small" id="btnAddGrocery">+ Add</button>
+      </div>
+    </section>
+  </div>
+
+  <!-- Edit Item Modal -->
+  <div class="modal-backdrop" id="editModal">
+    <div class="modal">
+      <h3>Edit Shopping Item</h3>
+      <div class="field">
+        <label for="editName">Item Name</label>
+        <input type="text" id="editName" required />
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="editStore">Store</label>
+          <select id="editStore"></select>
+        </div>
+        <div class="field">
+          <label for="editQty">Quantity</label>
+          <input type="text" id="editQty" placeholder="e.g. 2, 1 gal" />
+        </div>
+      </div>
+      <div class="field">
+        <label for="editNotes">Notes</label>
+        <input type="text" id="editNotes" placeholder="Optional note..." />
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="small" id="btnPromoteDefault">+ Save as Staple</button>
+        <div class="modal-actions-right">
+          <button type="button" id="btnCloseModal">Cancel</button>
+          <button type="button" class="primary" id="btnSaveModal">Save</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const FALLBACK_STORES = ["Grocery", "Warehouse Club", "Target", "Pharmacy", "Hardware", "Other"];
+
+    let data = { version: 1, updatedAt: null, stores: [...FALLBACK_STORES], defaults: [], items: [] };
+    let mealsData = { version: 1, weekOf: "", rules: {}, days: [], mondayBatchRotation: [], groceryList: [] };
+    let mealsLoaded = false;
+    let me = { user: "", displayName: "", role: "" };
+    let household = null;
+    let activeStoreFilter = "ALL";
+    let defaultStoreFilter = "ALL";
+    let hideChecked = false;
+    let manageMode = false;
+    let editingItemId = null;
+
+    function esc(s) {
+      return String(s ?? "").replace(/[&<>"']/g, c => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[c]));
+    }
+
+    function uid(prefix) {
+      return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    }
+
+    function nowIso() {
+      return new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
+    }
+
+    function actorLabel() {
+      return me.displayName || me.user || "Household";
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.remove("show"), 2000);
+    }
+
+    function applyTheme() {
+      const saved = localStorage.getItem("lifeos_theme") || "dark";
+      document.body.classList.toggle("light", saved === "light");
+    }
+    applyTheme();
+    document.getElementById("btnTheme").addEventListener("click", () => {
+      const next = document.body.classList.contains("light") ? "dark" : "light";
+      localStorage.setItem("lifeos_theme", next);
+      applyTheme();
+    });
+
+    function normalizeData(raw) {
+      const d = raw && typeof raw === "object" ? raw : {};
+      const stores = Array.isArray(d.stores) && d.stores.length
+        ? d.stores.map(s => String(s || "").trim()).filter(Boolean)
+        : [...FALLBACK_STORES];
+      const items = Array.isArray(d.items) ? d.items.filter(i => i && typeof i === "object") : [];
+      const defaults = Array.isArray(d.defaults) ? d.defaults.filter(i => i && typeof i === "object") : [];
+      // Ensure every store referenced by items/defaults appears in the store list
+      const seen = new Set(stores.map(s => s.toLowerCase()));
+      [...items, ...defaults].forEach(it => {
+        const st = String(it.store || "").trim();
+        if (st && !seen.has(st.toLowerCase())) {
+          seen.add(st.toLowerCase());
+          stores.push(st);
+        }
+      });
+      if (!stores.length) stores.push("Other");
+      return {
+        version: d.version || 1,
+        updatedAt: d.updatedAt || null,
+        stores,
+        defaults,
+        items
+      };
+    }
+
+    async function loadData(notify = false) {
+      const pill = document.getElementById("syncPill");
+      try {
+        const [sRes, mRes, meRes, hhRes] = await Promise.all([
+          fetch("/api/shared/shopping", { cache: "no-store" }),
+          fetch("/api/shared/meals", { cache: "no-store" }).catch(() => null),
+          fetch("/api/auth/me", { cache: "no-store" }).catch(() => null),
+          fetch("/api/household", { cache: "no-store" }).catch(() => null)
+        ]);
+        if (!sRes.ok) throw new Error("API error");
+        data = normalizeData(await sRes.json());
+        if (mRes && mRes.ok) {
+          mealsData = await mRes.json();
+          mealsLoaded = true;
+        }
+        if (meRes && meRes.ok) me = await meRes.json();
+        if (hhRes && hhRes.ok) household = await hhRes.json();
+        pill.className = "sync-pill synced";
+        pill.textContent = "● Synced to Disk";
+        updateTimestamp();
+        render();
+        if (notify) showToast("Reloaded from disk");
+      } catch (err) {
+        pill.className = "sync-pill local";
+        pill.textContent = "○ Server Offline";
+        showToast("Could not reach local server");
+      }
+    }
+
+    async function saveData(toastMsg = "Saved") {
+      const pill = document.getElementById("syncPill");
+      data.updatedAt = nowIso();
+      try {
+        const res = await fetch("/api/shared/shopping", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(data)
+        });
+        if (!res.ok) throw new Error("Save failed");
+        pill.className = "sync-pill synced";
+        pill.textContent = "● Synced to Disk";
+        updateTimestamp();
+        if (toastMsg) showToast(toastMsg);
+      } catch (err) {
+        pill.className = "sync-pill local";
+        pill.textContent = "○ Save Failed";
+        showToast("Save failed");
+      }
+    }
+
+    async function saveMealsData(msg = "Saved to disk") {
+      if (!mealsLoaded) {
+        showToast("Reload before editing groceries");
+        return;
+      }
+      try {
+        const res = await fetch("/api/shared/meals", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(mealsData)
+        });
+        if (!res.ok) throw new Error("Failed");
+        const out = await res.json();
+        if (out && out.updatedAt) mealsData.updatedAt = out.updatedAt;
+        if (msg) showToast(msg);
+      } catch {
+        showToast("Save failed");
+      }
+    }
+
+    function updateTimestamp() {
+      const el = document.getElementById("updatedAtText");
+      if (!data.updatedAt) {
+        el.textContent = "Shared file: shopping.json";
+        return;
+      }
+      try {
+        const dt = new Date(data.updatedAt);
+        el.textContent = `Updated ${dt.toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`;
+      } catch {
+        el.textContent = `Updated ${data.updatedAt}`;
+      }
+    }
+
+    function populateStoreSelect(selectEl, currentVal) {
+      const prev = currentVal !== undefined ? currentVal : selectEl.value;
+      selectEl.innerHTML = data.stores.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join("");
+      if (prev && data.stores.includes(prev)) {
+        selectEl.value = prev;
+      } else if (data.stores.length) {
+        selectEl.value = data.stores[0];
+      }
+    }
+
+    function normKey(store, name) {
+      return `${String(store || "").trim().toLowerCase()}::${String(name || "").trim().toLowerCase()}`;
+    }
+
+    function addOrReopenItem({ name, store, qty = "", notes = "" }) {
+      const cleanName = String(name || "").trim();
+      const cleanStore = String(store || data.stores[0] || "Other").trim() || "Other";
+      if (!cleanName) return false;
+
+      if (!data.stores.some(s => s.toLowerCase() === cleanStore.toLowerCase())) {
+        data.stores.push(cleanStore);
+      }
+
+      // If an identical item at the same store is already checked off, uncheck it instead of duplicating
+      const key = normKey(cleanStore, cleanName);
+      const existing = data.items.find(it => normKey(it.store, it.name) === key);
+      if (existing) {
+        if (existing.checked) {
+          existing.checked = false;
+          existing.checkedBy = "";
+          existing.checkedAt = "";
+          if (qty && !existing.qty) existing.qty = qty;
+          if (notes && !existing.notes) existing.notes = notes;
+          render();
+          saveData(`Re-added ${cleanName}`);
+          return true;
+        }
+        showToast(`${cleanName} is already on the list`);
+        return false;
+      }
+
+      data.items.push({
+        id: uid("shop"),
+        name: cleanName,
+        store: cleanStore,
+        qty: String(qty || "").trim(),
+        notes: String(notes || "").trim(),
+        checked: false,
+        addedBy: actorLabel(),
+        checkedBy: "",
+        checkedAt: "",
+        createdAt: nowIso()
+      });
+      render();
+      saveData(`Added ${cleanName} (${cleanStore})`);
+      return true;
+    }
+
+    function addDefaultStaple({ name, store, qty = "", notes = "" }, silent = false) {
+      const cleanName = String(name || "").trim();
+      const cleanStore = String(store || data.stores[0] || "Other").trim() || "Other";
+      if (!cleanName) return false;
+      if (!data.stores.some(s => s.toLowerCase() === cleanStore.toLowerCase())) {
+        data.stores.push(cleanStore);
+      }
+      const key = normKey(cleanStore, cleanName);
+      if (data.defaults.some(d => normKey(d.store, d.name) === key)) {
+        if (!silent) showToast(`${cleanName} is already a staple for ${cleanStore}`);
+        return false;
+      }
+      data.defaults.push({
+        id: uid("def"),
+        name: cleanName,
+        store: cleanStore,
+        qty: String(qty || "").trim(),
+        notes: String(notes || "").trim()
+      });
+      if (!silent) {
+        render();
+        saveData(`Saved staple: ${cleanName}`);
+      }
+      return true;
+    }
+
+    function render() {
+      populateStoreSelect(document.getElementById("newItemStore"));
+      populateStoreSelect(document.getElementById("newDefStore"));
+
+      const items = data.items || [];
+      const openItems = items.filter(i => !i.checked);
+      const checkedItems = items.filter(i => i.checked);
+      const openStores = new Set(openItems.map(i => i.store || "Other"));
+
+      document.getElementById("kpiOpen").textContent = String(openItems.length);
+      document.getElementById("kpiStoresSub").textContent = `${openStores.size} store${openStores.size === 1 ? "" : "s"} with open items`;
+      document.getElementById("kpiChecked").textContent = String(checkedItems.length);
+      document.getElementById("kpiDefaults").textContent = String((data.defaults || []).length);
+      document.getElementById("kpiDefaultStoresSub").textContent = `Across ${data.stores.length} store${data.stores.length === 1 ? "" : "s"}`;
+      document.getElementById("listCountBadge").textContent = `${openItems.length} open`;
+      document.getElementById("btnToggleHideChecked").textContent = hideChecked ? "Show Checked" : "Hide Checked";
+      document.getElementById("btnManageDefaults").textContent = manageMode ? "Done Managing" : "Manage";
+      document.getElementById("defaultsHint").textContent = manageMode
+        ? "Drag staples or stores to reorder (drag a staple onto another store to move it). Click × to remove."
+        : "Tap any staple to add it to the active list. Already-checked items move back to open.";
+      document.getElementById("manageStoresPanel").style.display = manageMode ? "flex" : "none";
+
+      renderListFilters(openItems);
+      renderActiveList();
+      renderDefaultFilters();
+      renderDefaults();
+      if (manageMode) renderManageStores();
+      renderGroceryList();
+    }
+
+    function renderGroceryList() {
+      const groceries = (mealsData && Array.isArray(mealsData.groceryList)) ? mealsData.groceryList : [];
+      const checkedCount = groceries.filter(g => g.checked).length;
+      document.getElementById("groceryStats").textContent = `${checkedCount} / ${groceries.length} done`;
+
+      const groups = {};
+      groceries.forEach((g, idx) => {
+        const st = g.store || "Other";
+        (groups[st] = groups[st] || []).push({ ...g, _idx: idx });
+      });
+
+      const gWrap = document.getElementById("groceryWrap");
+      const storeKeys = Object.keys(groups);
+      if (!storeKeys.length) {
+        gWrap.innerHTML = `<div style="color:var(--text-muted); font-style:italic; font-size:12.5px;">Grocery list is empty.</div>`;
+        return;
+      }
+
+      gWrap.innerHTML = storeKeys.map(store => `
+        <div class="store-group">
+          <div class="store-title">${esc(store)}</div>
+          <ul class="grocery-list">
+            ${groups[store].map(g => `
+              <li class="grocery-item ${g.checked ? "checked" : ""}">
+                <input type="checkbox" ${g.checked ? "checked" : ""} data-g-chk="${g._idx}" />
+                <span class="g-text" style="flex:1;">${esc(g.item)}</span>
+                <button type="button" class="small danger" data-g-del="${g._idx}">✕</button>
+              </li>
+            `).join("")}
+          </ul>
+        </div>
+      `).join("");
+
+      gWrap.querySelectorAll("[data-g-chk]").forEach(cb => {
+        cb.addEventListener("change", () => {
+          mealsData.groceryList[Number(cb.dataset.gChk)].checked = cb.checked;
+          renderGroceryList();
+          saveMealsData();
+        });
+      });
+      gWrap.querySelectorAll("[data-g-del]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          mealsData.groceryList.splice(Number(btn.dataset.gDel), 1);
+          renderGroceryList();
+          saveMealsData("Item removed");
+        });
+      });
+    }
+
+    function renderListFilters(openItems) {
+      const wrap = document.getElementById("listStoreFilters");
+      const counts = {};
+      openItems.forEach(i => {
+        const st = i.store || "Other";
+        counts[st] = (counts[st] || 0) + 1;
+      });
+      const storesToShow = data.stores.filter(s =>
+        counts[s] > 0 || (data.items || []).some(i => (i.store || "Other") === s)
+      );
+      if (activeStoreFilter !== "ALL" && !storesToShow.includes(activeStoreFilter)) {
+        activeStoreFilter = "ALL";
+      }
+      const pills = [
+        `<button type="button" class="pill-btn ${activeStoreFilter === "ALL" ? "active" : ""}" data-store="ALL">All <span class="pill-count">${openItems.length}</span></button>`
+      ];
+      storesToShow.forEach(s => {
+        const c = counts[s] || 0;
+        pills.push(`<button type="button" class="pill-btn ${activeStoreFilter === s ? "active" : ""}" data-store="${esc(s)}">${esc(s)} <span class="pill-count">${c}</span></button>`);
+      });
+      wrap.innerHTML = pills.join("");
+      wrap.querySelectorAll(".pill-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          activeStoreFilter = btn.dataset.store;
+          render();
+        });
+      });
+    }
+
+    function renderActiveList() {
+      const wrap = document.getElementById("activeListWrap");
+      const q = (document.getElementById("listSearch").value || "").trim().toLowerCase();
+
+      const filtered = (data.items || []).filter(it => {
+        if (hideChecked && it.checked) return false;
+        if (activeStoreFilter !== "ALL" && (it.store || "Other") !== activeStoreFilter) return false;
+        if (q) {
+          const hay = `${it.name || ""} ${it.store || ""} ${it.qty || ""} ${it.notes || ""}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      if (!filtered.length) {
+        wrap.innerHTML = `<div class="empty-state">${q ? "No items match your filter." : "Shopping list is clear. Tap a Quick-Add Staple or add an item below."}</div>`;
+        return;
+      }
+
+      // Group by store in configured store order
+      const byStore = new Map();
+      data.stores.forEach(s => byStore.set(s, []));
+      filtered.forEach(it => {
+        const st = it.store || "Other";
+        if (!byStore.has(st)) byStore.set(st, []);
+        byStore.get(st).push(it);
+      });
+
+      let html = "";
+      byStore.forEach((list, store) => {
+        if (!list.length) return;
+        // Open items first, checked items at bottom
+        const sorted = [...list].sort((a, b) => Number(Boolean(a.checked)) - Number(Boolean(b.checked)));
+        const openCount = sorted.filter(i => !i.checked).length;
+        const checkedCount = sorted.length - openCount;
+
+        html += `
+          <div class="store-section">
+            <div class="store-header">
+              <div class="store-name">
+                ${esc(store)}
+                <span class="badge ${openCount ? "accent" : "green"}">${openCount} open</span>
+              </div>
+              ${checkedCount ? `<button type="button" class="ghost small" data-clear-store="${esc(store)}">Clear ${checkedCount} done</button>` : ""}
+            </div>
+            <ul class="shop-list">
+              ${sorted.map(it => {
+                const whoHtml = it.checked
+                  ? (it.checkedBy ? `<span class="badge green">✓ ${esc(it.checkedBy)}</span>` : `<span class="badge green">✓ Done</span>`)
+                  : (it.addedBy ? `<span>Added by ${esc(it.addedBy)}</span>` : "");
+                const notesHtml = it.notes ? `<span>${esc(it.notes)}</span>` : "";
+                return `
+                  <li class="shop-item ${it.checked ? "checked" : ""}" data-id="${esc(it.id)}">
+                    <input type="checkbox" ${it.checked ? "checked" : ""} data-toggle-id="${esc(it.id)}" aria-label="Mark ${esc(it.name)} done" />
+                    <div class="item-body">
+                      <div class="item-top">
+                        <span class="item-name">${esc(it.name)}</span>
+                        ${it.qty ? `<span class="badge mono">${esc(it.qty)}</span>` : ""}
+                      </div>
+                      ${(notesHtml || whoHtml) ? `<div class="item-meta">${notesHtml}${whoHtml}</div>` : ""}
+                    </div>
+                    <div class="item-actions">
+                      <button type="button" class="ghost small" data-edit-id="${esc(it.id)}" title="Edit item">Edit</button>
+                      <button type="button" class="ghost small danger" data-del-id="${esc(it.id)}" title="Remove item">×</button>
+                    </div>
+                  </li>
+                `;
+              }).join("")}
+            </ul>
+          </div>
+        `;
+      });
+
+      wrap.innerHTML = html;
+
+      wrap.querySelectorAll("input[data-toggle-id]").forEach(cb => {
+        cb.addEventListener("change", () => {
+          const item = data.items.find(i => i.id === cb.dataset.toggleId);
+          if (!item) return;
+          item.checked = cb.checked;
+          if (item.checked) {
+            item.checkedBy = actorLabel();
+            item.checkedAt = nowIso();
+          } else {
+            item.checkedBy = "";
+            item.checkedAt = "";
+          }
+          render();
+          saveData(item.checked ? `Checked off ${item.name}` : `Unchecked ${item.name}`);
+        });
+      });
+
+      wrap.querySelectorAll("button[data-edit-id]").forEach(btn => {
+        btn.addEventListener("click", () => openEditModal(btn.dataset.editId));
+      });
+
+      wrap.querySelectorAll("button[data-del-id]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const idx = data.items.findIndex(i => i.id === btn.dataset.delId);
+          if (idx < 0) return;
+          const removed = data.items.splice(idx, 1)[0];
+          render();
+          saveData(`Removed ${removed.name}`);
+        });
+      });
+
+      wrap.querySelectorAll("button[data-clear-store]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const st = btn.dataset.clearStore;
+          data.items = data.items.filter(i => !((i.store || "Other") === st && i.checked));
+          render();
+          saveData(`Cleared checked items for ${st}`);
+        });
+      });
+    }
+
+    function renderDefaultFilters() {
+      const wrap = document.getElementById("defaultStoreFilters");
+      const counts = {};
+      (data.defaults || []).forEach(d => {
+        const st = d.store || "Other";
+        counts[st] = (counts[st] || 0) + 1;
+      });
+      if (defaultStoreFilter !== "ALL" && !data.stores.includes(defaultStoreFilter)) {
+        defaultStoreFilter = "ALL";
+      }
+      const pills = [
+        `<button type="button" class="pill-btn ${defaultStoreFilter === "ALL" ? "active" : ""}" data-dstore="ALL">All <span class="pill-count">${(data.defaults || []).length}</span></button>`
+      ];
+      data.stores.forEach(s => {
+        const c = counts[s] || 0;
+        if (!c && !manageMode) return;
+        pills.push(`<button type="button" class="pill-btn ${defaultStoreFilter === s ? "active" : ""}" data-dstore="${esc(s)}">${esc(s)} <span class="pill-count">${c}</span></button>`);
+      });
+      wrap.innerHTML = pills.join("");
+      wrap.querySelectorAll(".pill-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          defaultStoreFilter = btn.dataset.dstore;
+          if (defaultStoreFilter !== "ALL") {
+            document.getElementById("newDefStore").value = defaultStoreFilter;
+          }
+          render();
+        });
+      });
+    }
+
+    function reorderDefaultById(dragId, targetId, targetStore) {
+      if (!dragId || dragId === targetId) return false;
+      const fromIdx = data.defaults.findIndex(d => d.id === dragId);
+      if (fromIdx < 0) return false;
+      const [moved] = data.defaults.splice(fromIdx, 1);
+      if (targetStore) moved.store = targetStore;
+      if (targetId) {
+        const toIdx = data.defaults.findIndex(d => d.id === targetId);
+        if (toIdx >= 0) {
+          moved.store = data.defaults[toIdx].store;
+          data.defaults.splice(toIdx, 0, moved);
+        } else {
+          data.defaults.push(moved);
+        }
+      } else {
+        data.defaults.push(moved);
+      }
+      render();
+      saveData("Reordered staples");
+      return true;
+    }
+
+    function reorderStoreByName(dragStore, targetStore) {
+      if (!dragStore || !targetStore || dragStore === targetStore) return false;
+      const fromIdx = data.stores.indexOf(dragStore);
+      const toIdx = data.stores.indexOf(targetStore);
+      if (fromIdx < 0 || toIdx < 0) return false;
+      const [moved] = data.stores.splice(fromIdx, 1);
+      data.stores.splice(toIdx, 0, moved);
+      render();
+      saveData("Reordered stores");
+      return true;
+    }
+
+    function renderDefaults() {
+      const wrap = document.getElementById("defaultsWrap");
+      const defs = (data.defaults || []).filter(d =>
+        defaultStoreFilter === "ALL" || (d.store || "Other") === defaultStoreFilter
+      );
+      if (!defs.length && !manageMode) {
+        wrap.innerHTML = `<div class="empty-state">No quick-add staples saved for this store yet. Add one below.</div>`;
+        return;
+      }
+
+      const activeStateByKey = new Map();
+      (data.items || []).forEach(it => {
+        activeStateByKey.set(normKey(it.store, it.name), it.checked ? "checked" : "open");
+      });
+
+      const byStore = new Map();
+      data.stores.forEach(s => {
+        if (defaultStoreFilter === "ALL" || defaultStoreFilter === s) byStore.set(s, []);
+      });
+      defs.forEach(d => {
+        const st = d.store || "Other";
+        if (!byStore.has(st)) byStore.set(st, []);
+        byStore.get(st).push(d);
+      });
+
+      let html = "";
+      byStore.forEach((list, store) => {
+        if (!list.length && !manageMode) return;
+        html += `
+          <div class="defaults-group">
+            <div class="store-name">${esc(store)}</div>
+            <div class="defaults-chips" data-store-drop="${esc(store)}">
+              ${list.length ? list.map(d => {
+                const st = activeStateByKey.get(normKey(d.store, d.name));
+                const cls = st === "open" ? "on-list" : (st === "checked" ? "checked-on-list" : "");
+                const icon = st === "open" ? "✓" : (st === "checked" ? "↻" : "+");
+                const title = manageMode
+                  ? "Drag to reorder"
+                  : (st === "open" ? "Already on active list" : (st === "checked" ? "Checked off — click to re-add" : "Quick-add to list"));
+                return `
+                  <button type="button" class="staple-chip ${cls} ${manageMode ? "manage-draggable" : ""}" data-def-id="${esc(d.id)}" data-def-store="${esc(store)}" ${manageMode ? 'draggable="true"' : ""} title="${esc(title)}">
+                    ${manageMode ? `<span class="drag-handle" aria-hidden="true">⋮⋮</span>` : `<span class="staple-plus">${icon}</span>`}
+                    <span>${esc(d.name)}</span>
+                    ${d.qty ? `<span class="staple-qty">(${esc(d.qty)})</span>` : ""}
+                    ${manageMode ? `<span class="staple-del" data-del-def="${esc(d.id)}" title="Delete staple">×</span>` : ""}
+                  </button>
+                `;
+              }).join("") : `<span style="font-size:12px; color:var(--text-muted); padding:4px 2px;">Drop a staple here</span>`}
+            </div>
+          </div>
+        `;
+      });
+
+      wrap.innerHTML = html || `<div class="empty-state">No quick-add staples saved yet. Add one below.</div>`;
+
+      wrap.querySelectorAll(".staple-del").forEach(delBtn => {
+        delBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const id = delBtn.dataset.delDef;
+          const idx = data.defaults.findIndex(d => d.id === id);
+          if (idx < 0) return;
+          const removed = data.defaults.splice(idx, 1)[0];
+          render();
+          saveData(`Removed staple: ${removed.name}`);
+        });
+      });
+
+      if (!manageMode) {
+        wrap.querySelectorAll(".staple-chip").forEach(chip => {
+          chip.addEventListener("click", () => {
+            const def = data.defaults.find(d => d.id === chip.dataset.defId);
+            if (!def) return;
+            addOrReopenItem({ name: def.name, store: def.store, qty: def.qty, notes: def.notes });
+          });
+        });
+        return;
+      }
+
+      // Drag-to-reorder staples (HTML5 desktop + touch mobile)
+      let draggingDefId = null;
+      const clearDefHighlights = () => {
+        wrap.querySelectorAll(".drag-over").forEach(el => el.classList.remove("drag-over"));
+        wrap.querySelectorAll(".drag-over-group").forEach(el => el.classList.remove("drag-over-group"));
+      };
+
+      wrap.querySelectorAll(".staple-chip").forEach(chip => {
+        chip.addEventListener("dragstart", (e) => {
+          draggingDefId = chip.dataset.defId;
+          chip.classList.add("dragging");
+          e.dataTransfer.effectAllowed = "move";
+          e.dataTransfer.setData("text/plain", draggingDefId);
+        });
+        chip.addEventListener("dragend", () => {
+          draggingDefId = null;
+          chip.classList.remove("dragging");
+          clearDefHighlights();
+        });
+        chip.addEventListener("dragover", (e) => {
+          if (!draggingDefId || draggingDefId === chip.dataset.defId) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = "move";
+          clearDefHighlights();
+          chip.classList.add("drag-over");
+        });
+        chip.addEventListener("drop", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const srcId = draggingDefId || e.dataTransfer.getData("text/plain");
+          clearDefHighlights();
+          reorderDefaultById(srcId, chip.dataset.defId, chip.dataset.defStore);
+        });
+
+        // Touch drag support for mobile
+        let touchTargetChip = null;
+        let touchTargetGroup = null;
+        chip.addEventListener("touchstart", (e) => {
+          if (e.target && e.target.closest(".staple-del")) return;
+          draggingDefId = chip.dataset.defId;
+          chip.classList.add("dragging");
+        }, { passive: true });
+        chip.addEventListener("touchmove", (e) => {
+          if (!draggingDefId) return;
+          e.preventDefault();
+          const t = e.touches[0];
+          const el = document.elementFromPoint(t.clientX, t.clientY);
+          clearDefHighlights();
+          touchTargetChip = el ? el.closest(".staple-chip") : null;
+          touchTargetGroup = el ? el.closest(".defaults-chips") : null;
+          if (touchTargetChip && touchTargetChip.dataset.defId !== draggingDefId) {
+            touchTargetChip.classList.add("drag-over");
+          } else if (touchTargetGroup) {
+            touchTargetGroup.classList.add("drag-over-group");
+          }
+        }, { passive: false });
+        chip.addEventListener("touchend", () => {
+          if (!draggingDefId) return;
+          const srcId = draggingDefId;
+          draggingDefId = null;
+          chip.classList.remove("dragging");
+          clearDefHighlights();
+          if (touchTargetChip && touchTargetChip.dataset.defId !== srcId) {
+            reorderDefaultById(srcId, touchTargetChip.dataset.defId, touchTargetChip.dataset.defStore);
+          } else if (touchTargetGroup && touchTargetGroup.dataset.storeDrop) {
+            reorderDefaultById(srcId, null, touchTargetGroup.dataset.storeDrop);
+          }
+          touchTargetChip = null;
+          touchTargetGroup = null;
+        });
+      });
+
+      wrap.querySelectorAll(".defaults-chips").forEach(groupEl => {
+        groupEl.addEventListener("dragover", (e) => {
+          if (!draggingDefId) return;
+          e.preventDefault();
+          groupEl.classList.add("drag-over-group");
+        });
+        groupEl.addEventListener("dragleave", () => {
+          groupEl.classList.remove("drag-over-group");
+        });
+        groupEl.addEventListener("drop", (e) => {
+          e.preventDefault();
+          const srcId = draggingDefId || e.dataTransfer.getData("text/plain");
+          clearDefHighlights();
+          reorderDefaultById(srcId, null, groupEl.dataset.storeDrop);
+        });
+      });
+    }
+
+    function renderManageStores() {
+      const wrap = document.getElementById("storeTagsWrap");
+      wrap.innerHTML = data.stores.map(s => `
+        <span class="store-tag manage-draggable" draggable="true" data-store-tag="${esc(s)}" title="Drag to reorder store">
+          <span class="drag-handle" aria-hidden="true">⋮⋮</span>
+          ${esc(s)}
+          ${data.stores.length > 1 ? `<button type="button" class="ghost small danger" style="padding:0 4px;" data-del-store="${esc(s)}" title="Remove store">×</button>` : ""}
+        </span>
+      `).join("");
+
+      wrap.querySelectorAll("button[data-del-store]").forEach(btn => {
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const st = btn.dataset.delStore;
+          data.stores = data.stores.filter(s => s !== st);
+          if (!data.stores.length) data.stores.push("Other");
+          render();
+          saveData(`Removed store: ${st}`);
+        });
+      });
+
+      let draggingStore = null;
+      const clearStoreHighlights = () => wrap.querySelectorAll(".drag-over").forEach(el => el.classList.remove("drag-over"));
+
+      wrap.querySelectorAll(".store-tag").forEach(tag => {
+        tag.addEventListener("dragstart", (e) => {
+          draggingStore = tag.dataset.storeTag;
+          tag.classList.add("dragging");
+          e.dataTransfer.effectAllowed = "move";
+          e.dataTransfer.setData("text/plain", draggingStore);
+        });
+        tag.addEventListener("dragend", () => {
+          draggingStore = null;
+          tag.classList.remove("dragging");
+          clearStoreHighlights();
+        });
+        tag.addEventListener("dragover", (e) => {
+          if (!draggingStore || draggingStore === tag.dataset.storeTag) return;
+          e.preventDefault();
+          clearStoreHighlights();
+          tag.classList.add("drag-over");
+        });
+        tag.addEventListener("drop", (e) => {
+          e.preventDefault();
+          const src = draggingStore || e.dataTransfer.getData("text/plain");
+          clearStoreHighlights();
+          reorderStoreByName(src, tag.dataset.storeTag);
+        });
+
+        // Touch drag support for mobile
+        let touchTargetTag = null;
+        tag.addEventListener("touchstart", (e) => {
+          if (e.target && e.target.closest("button[data-del-store]")) return;
+          draggingStore = tag.dataset.storeTag;
+          tag.classList.add("dragging");
+        }, { passive: true });
+        tag.addEventListener("touchmove", (e) => {
+          if (!draggingStore) return;
+          e.preventDefault();
+          const t = e.touches[0];
+          const el = document.elementFromPoint(t.clientX, t.clientY);
+          clearStoreHighlights();
+          touchTargetTag = el ? el.closest(".store-tag") : null;
+          if (touchTargetTag && touchTargetTag.dataset.storeTag !== draggingStore) {
+            touchTargetTag.classList.add("drag-over");
+          }
+        }, { passive: false });
+        tag.addEventListener("touchend", () => {
+          if (!draggingStore) return;
+          const src = draggingStore;
+          draggingStore = null;
+          tag.classList.remove("dragging");
+          clearStoreHighlights();
+          if (touchTargetTag && touchTargetTag.dataset.storeTag !== src) {
+            reorderStoreByName(src, touchTargetTag.dataset.storeTag);
+          }
+          touchTargetTag = null;
+        });
+      });
+    }
+
+    function openEditModal(id) {
+      const item = data.items.find(i => i.id === id);
+      if (!item) return;
+      editingItemId = id;
+      document.getElementById("editName").value = item.name || "";
+      populateStoreSelect(document.getElementById("editStore"), item.store || data.stores[0]);
+      document.getElementById("editQty").value = item.qty || "";
+      document.getElementById("editNotes").value = item.notes || "";
+      document.getElementById("editModal").classList.add("open");
+      document.getElementById("editName").focus();
+    }
+
+    function closeEditModal() {
+      editingItemId = null;
+      document.getElementById("editModal").classList.remove("open");
+    }
+
+    // Event bindings
+    document.getElementById("addItemForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const nameEl = document.getElementById("newItemName");
+      const storeEl = document.getElementById("newItemStore");
+      const qtyEl = document.getElementById("newItemQty");
+      const notesEl = document.getElementById("newItemNotes");
+      const saveDefEl = document.getElementById("newItemSaveDefault");
+
+      const name = nameEl.value.trim();
+      if (!name) return;
+      const store = storeEl.value;
+      const qty = qtyEl.value.trim();
+      const notes = notesEl.value.trim();
+
+      if (saveDefEl.checked) {
+        addDefaultStaple({ name, store, qty, notes }, true);
+      }
+      addOrReopenItem({ name, store, qty, notes });
+
+      nameEl.value = "";
+      qtyEl.value = "";
+      notesEl.value = "";
+      saveDefEl.checked = false;
+      nameEl.focus();
+    });
+
+    document.getElementById("addDefaultForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const nameEl = document.getElementById("newDefName");
+      const storeEl = document.getElementById("newDefStore");
+      const qtyEl = document.getElementById("newDefQty");
+      const name = nameEl.value.trim();
+      if (!name) return;
+      if (addDefaultStaple({ name, store: storeEl.value, qty: qtyEl.value.trim() })) {
+        nameEl.value = "";
+        qtyEl.value = "";
+        nameEl.focus();
+      }
+    });
+
+    document.getElementById("addStoreForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const inp = document.getElementById("newStoreName");
+      const name = inp.value.trim();
+      if (!name) return;
+      if (data.stores.some(s => s.toLowerCase() === name.toLowerCase())) {
+        showToast(`${name} already exists`);
+        return;
+      }
+      data.stores.push(name);
+      inp.value = "";
+      render();
+      saveData(`Added store: ${name}`);
+    });
+
+    document.getElementById("listSearch").addEventListener("input", () => renderActiveList());
+
+    document.getElementById("btnToggleHideChecked").addEventListener("click", () => {
+      hideChecked = !hideChecked;
+      render();
+    });
+
+    document.getElementById("btnManageDefaults").addEventListener("click", () => {
+      manageMode = !manageMode;
+      render();
+    });
+
+    document.getElementById("btnUncheckAll").addEventListener("click", () => {
+      let changed = false;
+      data.items.forEach(i => {
+        if (i.checked) {
+          i.checked = false;
+          i.checkedBy = "";
+          i.checkedAt = "";
+          changed = true;
+        }
+      });
+      if (!changed) return;
+      render();
+      saveData("Unchecked all items");
+    });
+
+    document.getElementById("btnClearChecked").addEventListener("click", () => {
+      const before = data.items.length;
+      data.items = data.items.filter(i => !i.checked);
+      if (data.items.length === before) return;
+      render();
+      saveData("Cleared checked items");
+    });
+
+    document.getElementById("btnReload").addEventListener("click", () => loadData(true));
+
+    document.getElementById("btnCloseModal").addEventListener("click", closeEditModal);
+    document.getElementById("editModal").addEventListener("click", (e) => {
+      if (e.target === document.getElementById("editModal")) closeEditModal();
+    });
+
+    document.getElementById("btnSaveModal").addEventListener("click", () => {
+      const item = data.items.find(i => i.id === editingItemId);
+      if (!item) return;
+      const name = document.getElementById("editName").value.trim();
+      if (!name) return;
+      item.name = name;
+      item.store = document.getElementById("editStore").value;
+      item.qty = document.getElementById("editQty").value.trim();
+      item.notes = document.getElementById("editNotes").value.trim();
+      closeEditModal();
+      render();
+      saveData(`Updated ${item.name}`);
+    });
+
+    document.getElementById("btnPromoteDefault").addEventListener("click", () => {
+      const name = document.getElementById("editName").value.trim();
+      const store = document.getElementById("editStore").value;
+      const qty = document.getElementById("editQty").value.trim();
+      const notes = document.getElementById("editNotes").value.trim();
+      if (!name) return;
+      addDefaultStaple({ name, store, qty, notes });
+    });
+
+    document.getElementById("btnAddGrocery").addEventListener("click", () => {
+      if (!mealsLoaded) {
+        showToast("Reload before editing groceries");
+        return;
+      }
+      const item = document.getElementById("newGItem").value.trim();
+      if (!item) return;
+      mealsData.groceryList = mealsData.groceryList || [];
+      mealsData.groceryList.push({
+        id: `gr-${Date.now()}`,
+        store: document.getElementById("newGStore").value,
+        item,
+        checked: false
+      });
+      document.getElementById("newGItem").value = "";
+      renderGroceryList();
+      saveMealsData("Grocery item added");
+    });
+
+    document.getElementById("newGItem").addEventListener("keydown", e => {
+      if (e.key === "Enter") document.getElementById("btnAddGrocery").click();
+    });
+
+    document.getElementById("btnGroceryUncheckAll").addEventListener("click", () => {
+      if (!mealsLoaded) return;
+      (mealsData.groceryList || []).forEach(g => (g.checked = false));
+      renderGroceryList();
+      saveMealsData("All items unchecked");
+    });
+
+    document.getElementById("btnGroceryClearChecked").addEventListener("click", () => {
+      if (!mealsLoaded) return;
+      mealsData.groceryList = (mealsData.groceryList || []).filter(g => !g.checked);
+      renderGroceryList();
+      saveMealsData("Cleared checked items");
+    });
+
+    loadData();
+  </script>
+  <script src="lifeos-session.js"></script>
+</body>
+</html>

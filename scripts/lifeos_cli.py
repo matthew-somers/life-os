@@ -14,7 +14,7 @@ import os
 import secrets
 import sys
 import time
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 # Pre-scan --data-dir BEFORE importing server.py so module-level DATA_DIR resolves cleanly.
@@ -288,6 +288,17 @@ def _build_brief_data(hh: dict, pid: str, member: dict | None, days: int, mark_s
             "openGroceriesSample": [srv._trunc(g.get("item") or "", 32) for g in open_groceries[:6]],
         }
 
+    if not _is_mod_restricted("shopping"):
+        shop = srv.load_json(srv.SHOPPING_FILE, {})
+        open_shop = [it for it in (shop.get("items") or []) if isinstance(it, dict) and not it.get("checked")]
+        brief["shopping"] = {
+            "openCount": len(open_shop),
+            "openSample": [
+                f"{srv._trunc(it.get('name') or '', 28)} ({it.get('store') or 'Other'})"
+                for it in open_shop[:6]
+            ],
+        }
+
     if not _is_mod_restricted("maintenance"):
         maint = srv.load_json(srv.MAINTENANCE_FILE, {})
         soon_s = (datetime.now().astimezone().date() + timedelta(days=7)).isoformat()
@@ -414,7 +425,7 @@ def _build_brief_data(hh: dict, pid: str, member: dict | None, days: int, mark_s
                 {
                     "id": u.get("id"),
                     "text": srv._trunc(u.get("text") or "", 80),
-                    "due": u.get("due") or "",
+                    "due": _format_window_due_note(u) if (u.get("window") or u.get("targetDate")) else (u.get("due") or ""),
                     "category": u.get("category") or "",
                 }
                 for u in (state.get("upcomingTasks") or [])
@@ -536,6 +547,10 @@ def _render_brief_md(b: dict) -> str:
         lines.append(f"- **Today's Meals:** {ml['today']}")
     if ml.get("openGroceriesCount"):
         lines.append(f"- **Open Groceries ({ml['openGroceriesCount']}):** {', '.join(ml.get('openGroceriesSample') or [])}")
+
+    sh = b.get("shopping") or {}
+    if sh.get("openCount"):
+        lines.append(f"- **Shopping List ({sh['openCount']} open):** {', '.join(sh.get('openSample') or [])}")
 
     hm = b.get("maintenance") or {}
     if hm.get("dueSoon"):
@@ -799,6 +814,19 @@ def cmd_read(args: argparse.Namespace) -> int:
         tasks.sort(key=lambda t: (bool(t.get("paused")), str(t.get("nextDue") or "9999-99-99")))
         result = {"updatedAt": hm.get("updatedAt"), "count": len(tasks), "tasks": tasks}
 
+    elif mod == "shopping":
+        sh = srv.load_json(srv.SHOPPING_FILE, srv.default_shopping_data())
+        items = [it for it in (sh.get("items") or []) if isinstance(it, dict)]
+        if not show_all:
+            items = [it for it in items if not it.get("checked")]
+        result = {
+            "updatedAt": sh.get("updatedAt"),
+            "stores": sh.get("stores") or [],
+            "count": len(items),
+            "items": items,
+            "defaults": sh.get("defaults") or [],
+        }
+
     elif mod in ("diary", "private-diary"):
         if mod == "private-diary":
             assert member is not None
@@ -901,7 +929,8 @@ def _render_module_md(mod: str, data: dict, show_all: bool = False) -> str:
                 if not isinstance(u, dict):
                     continue
                 mark = "x" if u.get("done") else " "
-                meta = " · ".join(str(x) for x in (u.get("category"), u.get("due")) if x)
+                due_txt = _format_window_due_note(u) if (u.get("window") or u.get("targetDate")) else u.get("due")
+                meta = " · ".join(str(x) for x in (u.get("category"), due_txt) if x)
                 meta_s = f" ({meta})" if meta else ""
                 uid = f" `{u['id']}`" if u.get("id") else ""
                 lines.append(f"- [{mark}] {u.get('text', '')}{meta_s}{uid}")
@@ -1070,6 +1099,38 @@ def _render_module_md(mod: str, data: dict, show_all: bool = False) -> str:
             last_s = f" · last {t['lastCompleted']}" if t.get("lastCompleted") else ""
             note_s = f" — {t['notes']}" if t.get("notes") else ""
             lines.append(f"- `{t.get('id', '')}` **{t.get('title', '')}**{who}{status} — {cad} · next `{t.get('nextDue') or 'unscheduled'}`{last_s}{note_s}")
+        return "\n".join(lines) + "\n"
+
+    if mod == "shopping":
+        items = data.get("items") or []
+        defs = data.get("defaults") or []
+        lines.append(f"# Shared Shopping List ({len(items)} {'all' if show_all else 'open'})")
+        if not items:
+            lines.append("\nNo open shopping items.")
+        else:
+            by_store: dict[str, list[dict]] = {}
+            for it in items:
+                if not isinstance(it, dict):
+                    continue
+                st = str(it.get("store") or "Other").strip() or "Other"
+                by_store.setdefault(st, []).append(it)
+            for st, st_items in by_store.items():
+                lines.append(f"\n## {st}")
+                for it in st_items:
+                    box = "[x]" if it.get("checked") else "[ ]"
+                    qty_s = f" ({it['qty']})" if it.get("qty") else ""
+                    note_s = f" — {it['notes']}" if it.get("notes") else ""
+                    who_s = f" [✓ {it['checkedBy']}]" if (it.get("checked") and it.get("checkedBy")) else ""
+                    lines.append(f"- {box} `{it.get('id', '')}` {it.get('name', '')}{qty_s}{note_s}{who_s}")
+        if defs:
+            lines.append(f"\n## Quick-Add Staples ({len(defs)})")
+            by_dstore: dict[str, list[str]] = {}
+            for d in defs:
+                if isinstance(d, dict):
+                    st = str(d.get("store") or "Other").strip() or "Other"
+                    by_dstore.setdefault(st, []).append(str(d.get("name") or ""))
+            for st, names in by_dstore.items():
+                lines.append(f"- **{st}:** {', '.join(names)}")
         return "\n".join(lines) + "\n"
 
     if mod in ("diary", "private-diary"):
@@ -1454,6 +1515,74 @@ def cmd_task_done(args: argparse.Namespace) -> int:
     return 0
 
 
+_UPCOMING_WINDOWS = {
+    "next_week": ("Next week", 2),
+    "next_month": ("Next month", 7),
+    "next_year": ("Next year", 30),
+}
+
+
+def _compute_window_target(created_iso: str, window: str) -> str | None:
+    try:
+        base = date.fromisoformat(created_iso[:10])
+    except ValueError:
+        base = date.today()
+    if window == "next_week":
+        return (base + timedelta(days=7)).isoformat()
+    if window == "next_month":
+        import calendar
+        tot = base.year * 12 + (base.month - 1) + 1
+        y, m = tot // 12, (tot % 12) + 1
+        d = min(base.day, calendar.monthrange(y, m)[1])
+        return date(y, m, d).isoformat()
+    if window == "next_year":
+        import calendar
+        y, m = base.year + 1, base.month
+        d = min(base.day, calendar.monthrange(y, m)[1])
+        return date(y, m, d).isoformat()
+    return None
+
+
+def _format_window_due_note(u: dict) -> str:
+    win = str(u.get("window") or "")
+    if win in _UPCOMING_WINDOWS:
+        label, soon_days = _UPCOMING_WINDOWS[win]
+        created_iso = str(u.get("createdAt") or date.today().isoformat())[:10]
+        target_iso = str(u.get("targetDate") or _compute_window_target(created_iso, win) or "")[:10]
+        try:
+            days_left = (date.fromisoformat(target_iso) - date.today()).days
+        except ValueError:
+            return str(u.get("due") or label)
+        if u.get("done"):
+            return str(u.get("due") or f"{label} (by {target_iso})")
+        if days_left < 0:
+            return f"Window passed ({abs(days_left)}d ago, set {created_iso})"
+        if days_left == 0:
+            return f"Coming soon · ends today (set {created_iso})"
+        if days_left <= soon_days:
+            return f"Coming soon · {days_left}d left (set {created_iso})"
+        return f"{label} · {days_left}d left (set {created_iso})"
+
+    target_iso = str(u.get("targetDate") or "")[:10]
+    if target_iso:
+        try:
+            days_left = (date.fromisoformat(target_iso) - date.today()).days
+        except ValueError:
+            return str(u.get("due") or "")
+        due_lbl = str(u.get("due") or target_iso)
+        if u.get("done"):
+            return due_lbl
+        if days_left < 0:
+            return f"Overdue · {abs(days_left)}d ago ({due_lbl})"
+        if days_left == 0:
+            return f"Due today ({due_lbl})"
+        if days_left <= 3:
+            return f"Coming soon · {days_left}d left ({due_lbl})"
+        return f"Due {due_lbl}"
+
+    return str(u.get("due") or "")
+
+
 def cmd_milestone_add(args: argparse.Namespace) -> int:
     hh = _require_enrolled()
     pid, member = _require_member_profile(hh, args.profile)
@@ -1461,13 +1590,25 @@ def cmd_milestone_add(args: argparse.Namespace) -> int:
     old_state = srv.load_json(state_file, {"goals": [], "upcomingTasks": []})
     new_state = json.loads(json.dumps(old_state))
     mid = f"ms-{datetime.now().strftime('%Y%m%d')}-{secrets.token_hex(2)}"
+    today_iso = date.today().isoformat()
+    win = (getattr(args, "window", "") or "").strip()
+    due_val = args.due.strip()
     item = {
         "id": mid,
         "text": args.text.strip(),
-        "due": args.due.strip(),
+        "due": due_val,
         "category": args.category.strip(),
         "done": False,
+        "createdAt": today_iso,
     }
+    if win in _UPCOMING_WINDOWS:
+        target_iso = _compute_window_target(today_iso, win)
+        item["window"] = win
+        item["targetDate"] = target_iso
+        if due_val in ("", "Upcoming") and target_iso:
+            t_dt = date.fromisoformat(target_iso)
+            fmt = "%b %-d, %Y" if t_dt.year != date.today().year else "%b %-d"
+            item["due"] = f"{_UPCOMING_WINDOWS[win][0]} (by {t_dt.strftime(fmt)})"
     new_state.setdefault("upcomingTasks", []).append(item)
     new_state["updatedAt"] = srv.now_iso()
     srv.atomic_write_json(state_file, new_state)
@@ -1527,6 +1668,141 @@ def cmd_grocery_check(args: argparse.Namespace) -> int:
         srv.append_activity(hh, pid, args.source, "meals", "/meals.html", summary, details)
     verb = "Unchecked" if args.uncheck else "Checked off"
     print(f"{verb} grocery: {found}")
+    return 0
+
+
+def cmd_shopping_add(args: argparse.Namespace) -> int:
+    hh = _require_enrolled()
+    pid, member = _resolve_profile(hh, args.profile)
+    actor = (member or {}).get("displayName") or pid
+    old_data = srv.load_json(srv.SHOPPING_FILE, srv.default_shopping_data())
+    new_data = json.loads(json.dumps(old_data))
+    stores = new_data.setdefault("stores", ["Grocery", "Warehouse Club", "Target", "Pharmacy", "Hardware", "Other"])
+    items = new_data.setdefault("items", [])
+    defs = new_data.setdefault("defaults", [])
+
+    name = args.item.strip()
+    store = args.store.strip() or (stores[0] if stores else "Other")
+    qty = args.qty.strip()
+    notes = args.notes.strip()
+    if store and not any(str(s).lower() == store.lower() for s in stores):
+        stores.append(store)
+
+    if args.save_default:
+        exists_def = any(
+            isinstance(d, dict)
+            and str(d.get("store") or "").strip().lower() == store.lower()
+            and str(d.get("name") or "").strip().lower() == name.lower()
+            for d in defs
+        )
+        if not exists_def:
+            defs.append({"id": f"def-{secrets.token_hex(3)}", "name": name, "store": store, "qty": qty, "notes": notes})
+
+    reopened = None
+    for it in items:
+        if (
+            isinstance(it, dict)
+            and str(it.get("store") or "").strip().lower() == store.lower()
+            and str(it.get("name") or "").strip().lower() == name.lower()
+        ):
+            if it.get("checked"):
+                it["checked"] = False
+                it["checkedBy"] = ""
+                it["checkedAt"] = ""
+                if qty:
+                    it["qty"] = qty
+                if notes:
+                    it["notes"] = notes
+                reopened = it.get("id")
+            else:
+                print(f"Already on shopping list: {name} ({store})")
+                return 0
+            break
+
+    if not reopened:
+        sid = f"shop-{secrets.token_hex(3)}"
+        items.append({
+            "id": sid,
+            "name": name,
+            "store": store,
+            "qty": qty,
+            "notes": notes,
+            "checked": False,
+            "addedBy": actor,
+            "checkedBy": "",
+            "checkedAt": "",
+            "createdAt": srv.now_iso(),
+        })
+    else:
+        sid = reopened
+
+    new_data["updatedAt"] = srv.now_iso()
+    srv.atomic_write_json(srv.SHOPPING_FILE, new_data)
+    summary, details = srv.summarize_shared_change(hh, "shopping", old_data, new_data)
+    if summary:
+        srv.append_activity(hh, pid, args.source, "shopping", "/shopping.html", summary, details)
+    verb = "Re-added" if reopened else "Added"
+    print(f"{verb} shopping item `{sid}`: {name} ({store})")
+    return 0
+
+
+def cmd_shopping_check(args: argparse.Namespace) -> int:
+    hh = _require_enrolled()
+    pid, member = _resolve_profile(hh, args.profile)
+    actor = (member or {}).get("displayName") or pid
+    old_data = srv.load_json(srv.SHOPPING_FILE, srv.default_shopping_data())
+    new_data = json.loads(json.dumps(old_data))
+    needle = args.match.strip().lower()
+    target_checked = not bool(args.uncheck)
+    found = None
+    for it in new_data.get("items") or []:
+        if not isinstance(it, dict):
+            continue
+        if needle == str(it.get("id") or "").lower() or (needle and needle in str(it.get("name") or "").lower()):
+            it["checked"] = target_checked
+            it["checkedBy"] = actor if target_checked else ""
+            it["checkedAt"] = srv.now_iso() if target_checked else ""
+            found = f"{it.get('name')} ({it.get('store') or 'Other'})"
+            break
+    if not found:
+        _die(f"No shopping item matched '{args.match}'.", code=1)
+    new_data["updatedAt"] = srv.now_iso()
+    srv.atomic_write_json(srv.SHOPPING_FILE, new_data)
+    summary, details = srv.summarize_shared_change(hh, "shopping", old_data, new_data)
+    if summary:
+        srv.append_activity(hh, pid, args.source, "shopping", "/shopping.html", summary, details)
+    verb = "Unchecked" if args.uncheck else "Checked off"
+    print(f"{verb} shopping item: {found}")
+    return 0
+
+
+def cmd_shopping_default_add(args: argparse.Namespace) -> int:
+    hh = _require_enrolled()
+    pid, _ = _resolve_profile(hh, args.profile)
+    old_data = srv.load_json(srv.SHOPPING_FILE, srv.default_shopping_data())
+    new_data = json.loads(json.dumps(old_data))
+    stores = new_data.setdefault("stores", ["Grocery", "Warehouse Club", "Target", "Pharmacy", "Hardware", "Other"])
+    defs = new_data.setdefault("defaults", [])
+    name = args.item.strip()
+    store = args.store.strip() or (stores[0] if stores else "Other")
+    if store and not any(str(s).lower() == store.lower() for s in stores):
+        stores.append(store)
+    for d in defs:
+        if (
+            isinstance(d, dict)
+            and str(d.get("store") or "").strip().lower() == store.lower()
+            and str(d.get("name") or "").strip().lower() == name.lower()
+        ):
+            print(f"Already a quick-add staple: {name} ({store})")
+            return 0
+    did = f"def-{secrets.token_hex(3)}"
+    defs.append({"id": did, "name": name, "store": store, "qty": args.qty.strip(), "notes": args.notes.strip()})
+    new_data["updatedAt"] = srv.now_iso()
+    srv.atomic_write_json(srv.SHOPPING_FILE, new_data)
+    summary, details = srv.summarize_shared_change(hh, "shopping", old_data, new_data)
+    if summary:
+        srv.append_activity(hh, pid, args.source, "shopping", "/shopping.html", summary, details)
+    print(f"Added quick-add staple `{did}`: {name} ({store})")
     return 0
 
 
@@ -2026,6 +2302,7 @@ def build_parser() -> argparse.ArgumentParser:
             "family-context",
             "priorities",
             "meals",
+            "shopping",
             "house",
             "maintenance",
             "contacts",
@@ -2087,6 +2364,7 @@ def build_parser() -> argparse.ArgumentParser:
     sma.add_argument("--profile", required=True)
     sma.add_argument("--text", required=True)
     sma.add_argument("--due", default="Upcoming")
+    sma.add_argument("--window", choices=["", "next_week", "next_month", "next_year"], default="", help="Generic timeframe window (next_week, next_month, next_year).")
     sma.add_argument("--category", default="General")
     sma.add_argument("--source", default="chat")
     sma.set_defaults(func=cmd_milestone_add)
@@ -2105,6 +2383,32 @@ def build_parser() -> argparse.ArgumentParser:
     sgc.add_argument("--uncheck", action="store_true")
     sgc.add_argument("--source", default="chat")
     sgc.set_defaults(func=cmd_grocery_check)
+
+    ssha = sub.add_parser("shopping-add", help="Add an item to shared/shopping.json + log activity.")
+    ssha.add_argument("--profile", required=True)
+    ssha.add_argument("--item", required=True)
+    ssha.add_argument("--store", default="")
+    ssha.add_argument("--qty", default="")
+    ssha.add_argument("--notes", default="")
+    ssha.add_argument("--default", dest="save_default", action="store_true", help="Also save as a quick-add staple.")
+    ssha.add_argument("--source", default="chat")
+    ssha.set_defaults(func=cmd_shopping_add)
+
+    sshc = sub.add_parser("shopping-check", help="Check/uncheck an item in shared/shopping.json + log activity.")
+    sshc.add_argument("--profile", required=True)
+    sshc.add_argument("--match", required=True)
+    sshc.add_argument("--uncheck", action="store_true")
+    sshc.add_argument("--source", default="chat")
+    sshc.set_defaults(func=cmd_shopping_check)
+
+    sshd = sub.add_parser("shopping-default-add", help="Add a quick-add staple to shared/shopping.json + log activity.")
+    sshd.add_argument("--profile", required=True)
+    sshd.add_argument("--item", required=True)
+    sshd.add_argument("--store", required=True)
+    sshd.add_argument("--qty", default="")
+    sshd.add_argument("--notes", default="")
+    sshd.add_argument("--source", default="chat")
+    sshd.set_defaults(func=cmd_shopping_default_add)
 
     shma = sub.add_parser("maintenance-add", help="Add a Home Maintenance task to shared/maintenance.json + log activity.")
     shma.add_argument("--profile", required=True)

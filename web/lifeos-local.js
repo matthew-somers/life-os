@@ -27,6 +27,7 @@
     "/priorities.html",
     "/child.html",
     "/meals.html",
+    "/shopping.html",
     "/house.html",
     "/maintenance.html",
     "/contacts.html",
@@ -38,7 +39,8 @@
     "/health.html",
     "/history.html",
     "/goal-page.html",
-    "/admin.html"
+    "/admin.html",
+    "/dashboard-settings.html"
   ]);
 
   let resolvedMode = "unknown"; // "server" | "local" | "offline-server"
@@ -291,6 +293,7 @@
       { id: "priorities", label: "Priority Goals", href: "/priorities.html", enabled: true, status: "active" },
       { id: "child", label: "Child", href: "/child.html", enabled: Boolean(includeChild), status: includeChild ? "active" : "archived" },
       { id: "meals", label: "Weekly Meals", href: "/meals.html", enabled: true, status: "active" },
+      { id: "shopping", label: "Shopping List", href: "/shopping.html", enabled: true, status: "active" },
       { id: "house", label: "House", href: "/house.html", enabled: true, status: "active" },
       { id: "contacts", label: "Contacts", href: "/contacts.html", enabled: true, status: "active" },
       { id: "media", label: "Media & Books", href: "/media.html", enabled: true, status: "active" },
@@ -740,6 +743,19 @@
       if (mt) {
         const cad = `every ${mt.intervalValue || 1} ${mt.intervalUnit || "weeks"}${mt.preferredDay ? ` (${mt.preferredDay})` : ""}`;
         maybeAdd(mt.title || "", `${mt.category || "General"} · ${cad} · next ${mt.nextDue || "unscheduled"} · ${mt.notes || ""}`, "maintenance.html", "Home Maintenance");
+      }
+    });
+
+    const shopping = await dbGet("shared/shopping.json", {});
+    (shopping.items || []).forEach(si => {
+      if (si) {
+        const qtyS = si.qty ? ` (${si.qty})` : "";
+        maybeAdd(`Shopping: ${si.name || ""}${qtyS}`, `${si.store || "Other"} · ${si.checked ? "Done" : "Open"} · ${si.notes || ""}`, "shopping.html", "Shopping List");
+      }
+    });
+    (shopping.defaults || []).forEach(sd => {
+      if (sd) {
+        maybeAdd(`Staple: ${sd.name || ""}`, `${sd.store || "Other"} · Quick-add default · ${sd.notes || ""}`, "shopping.html", "Shopping List");
       }
     });
 
@@ -1540,6 +1556,34 @@
         page: "/maintenance.html",
         def: () => ({ version: 1, updatedAt: null, notes: "", tasks: [] })
       },
+      "/api/shared/shopping": {
+        key: "shared/shopping.json",
+        area: "shopping",
+        page: "/shopping.html",
+        def: () => ({
+          version: 1,
+          updatedAt: null,
+          stores: ["Grocery", "Warehouse Club", "Target", "Pharmacy", "Hardware", "Other"],
+          defaults: [
+            { id: "def-milk", name: "Milk", store: "Grocery", qty: "", notes: "" },
+            { id: "def-eggs", name: "Eggs", store: "Grocery", qty: "", notes: "" },
+            { id: "def-bread", name: "Bread", store: "Grocery", qty: "", notes: "" },
+            { id: "def-bananas", name: "Bananas", store: "Grocery", qty: "", notes: "" },
+            { id: "def-spinach", name: "Spinach / Greens", store: "Grocery", qty: "", notes: "" },
+            { id: "def-chicken", name: "Chicken", store: "Grocery", qty: "", notes: "" },
+            { id: "def-paper-towels", name: "Paper Towels", store: "Warehouse Club", qty: "", notes: "" },
+            { id: "def-toilet-paper", name: "Toilet Paper", store: "Warehouse Club", qty: "", notes: "" },
+            { id: "def-trash-bags", name: "Trash Bags", store: "Warehouse Club", qty: "", notes: "" },
+            { id: "def-dish-soap", name: "Dish Soap", store: "Warehouse Club", qty: "", notes: "" },
+            { id: "def-laundry", name: "Laundry Detergent", store: "Warehouse Club", qty: "", notes: "" },
+            { id: "def-hand-soap", name: "Hand Soap", store: "Target", qty: "", notes: "" },
+            { id: "def-storage-bags", name: "Food Storage Bags", store: "Target", qty: "", notes: "" },
+            { id: "def-toothpaste", name: "Toothpaste", store: "Pharmacy", qty: "", notes: "" },
+            { id: "def-batteries", name: "AA / AAA Batteries", store: "Hardware", qty: "", notes: "" }
+          ],
+          items: []
+        })
+      },
       "/api/shared/contacts": {
         key: "shared/contacts.json",
         area: "contacts",
@@ -2080,6 +2124,7 @@
     "/api/member/care-log",
     "/api/member/diary",
     "/api/shared/meals",
+    "/api/shared/shopping",
     "/api/shared/house",
     "/api/shared/maintenance",
     "/api/shared/contacts",
@@ -2378,6 +2423,7 @@
       "/api/household",
       "/api/activity",
       "/api/shared/meals",
+      "/api/shared/shopping",
       "/api/shared/house",
       "/api/shared/maintenance",
       "/api/shared/contacts",

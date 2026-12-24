@@ -107,7 +107,9 @@ All personal and household data lives **outside this repository** in `LIFE_OS_DA
 
 ## Release History
 
-- **v2.1.5 (Current Release):**
+- **v2.2.0 (Current Release):**
+  - **Shared Shopping List, Dashboard Settings & Milestone Window Tracking:** Added the **Shared Shopping List** page (`shopping.html`, `/api/shared/shopping`, offline PWA support, Family Wallboard summary, and CLI `shopping-add`/`shopping-check`/`shopping-default-add`) with store filters, drag-to-reorder quick-add staples, and a synced **Grocery List** pane at the bottom (`meals.json`); moved dashboard configuration into a dedicated **Dashboard Settings** page (`dashboard-settings.html`); and added target-date and due-status badges for upcoming milestone time windows (`index.html`, `personal.html`, `scripts/lifeos_cli.py`).
+- **v2.1.5:**
   - **Per-Page AI Consent Controls, PIN Security & Single-Update Auto-Catch-Up:** Added per-page AI consent protection toggles across pages (`server.py`, `scripts/lifeos_cli.py`, `lifeos-session.js`, `lifeos-local.js`, `diary.html`), salted PIN hashing with login rate limiting (`server.py`, `scripts/lifeos_cli.py`), and automatic **Mark Caught Up** when clicking **Open →** on a single **Family Updates Since Last Visit** item (`lifeos-session.js`).
 - **v2.1.4:**
   - **Conflicts Sorting by Last Updated & Priority:** Added a sort selector to `conflicts.html` (defaulting to **Last Updated** descending, with **Priority** option) and upgraded conflict `updatedAt` timestamps to full local ISO timestamps so same-day edits sort in exact order.

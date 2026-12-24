@@ -286,6 +286,8 @@
       transition: border-color 0.15s, opacity 0.15s;
     }
     .upcoming-item:hover { border-color: var(--border-hover); }
+    .upcoming-item.coming-soon { border-left: 3px solid var(--yellow); }
+    .upcoming-item.overdue { border-left: 3px solid var(--red); }
     .upcoming-item.done { opacity: 0.62; }
     .upcoming-item input[type="checkbox"] {
       margin-top: 3px;
@@ -315,6 +317,21 @@
       gap: 6px;
       padding-top: 4px;
       border-top: 1px solid var(--border);
+    }
+    input[type="date"] {
+      color-scheme: dark;
+      cursor: pointer;
+    }
+    body.light input[type="date"] {
+      color-scheme: light;
+    }
+    input[type="date"]::-webkit-calendar-picker-indicator {
+      cursor: pointer;
+      opacity: 0.85;
+      padding: 2px;
+    }
+    input[type="date"]::-webkit-calendar-picker-indicator:hover {
+      opacity: 1;
     }
 
     /* Filter Bar */
@@ -352,7 +369,7 @@
       .filter-bar { padding: 10px; }
       .filter-group { width: 100%; }
       .filter-group select, .filter-group input { width: 100%; min-width: 0 !important; }
-      .add-upcoming-bar input, .add-upcoming-bar button { width: 100% !important; min-width: 0 !important; flex: none !important; }
+      .add-upcoming-bar input, .add-upcoming-bar select, .add-upcoming-bar button { width: 100% !important; min-width: 0 !important; flex: none !important; }
       .goal-top { flex-direction: column; align-items: stretch; }
       .status-select { align-self: flex-start; }
       .upcoming-panel, .goal-card, .kpi-card { padding: 12px; }
@@ -390,6 +407,9 @@
     }
     .badge.tier-1, .badge.coach { background: var(--accent-soft); color: var(--accent); }
     .badge.tier-2, .badge.due { background: var(--yellow-soft); color: var(--yellow); font-family: var(--mono); }
+    .badge.window { background: var(--accent-soft); color: var(--accent); font-family: var(--mono); }
+    .badge.coming-soon { background: var(--yellow-soft); color: var(--yellow); border: 1px solid var(--yellow); font-family: var(--mono); }
+    .badge.overdue { background: var(--red-soft); color: var(--red); border: 1px solid var(--red); font-family: var(--mono); }
     .badge.tier-3 { background: var(--purple-soft); color: var(--purple); }
     .badge.done-date { background: var(--green-soft); color: var(--green); font-family: var(--mono); }
     .badge.slot { font-family: var(--mono); font-weight: 500; }
@@ -596,6 +616,7 @@
           </div>
           <div class="upcoming-controls">
             <button class="seg-btn active" data-ufilter="open">Open Only</button>
+            <button class="seg-btn" data-ufilter="soon">Coming Soon</button>
             <button class="seg-btn" data-ufilter="all">All</button>
             <button class="seg-btn" data-ufilter="done">Completed</button>
           </div>
@@ -604,7 +625,13 @@
         <ul class="upcoming-list" id="upcomingList"></ul>
         <div class="add-upcoming-bar">
           <input type="text" id="newUpcomingText" placeholder="Add upcoming task or milestone..." style="flex: 2; min-width: 220px;" />
-          <input type="text" id="newUpcomingDue" placeholder="Due (e.g., Fri Dec 11)" style="width: 140px;" />
+          <select id="newUpcomingWindow" style="width: 135px;" title="Due timeframe">
+            <option value="">Pick date</option>
+            <option value="next_week">Next week</option>
+            <option value="next_month">Next month</option>
+            <option value="next_year">Next year</option>
+          </select>
+          <input type="date" id="newUpcomingDue" title="Select due date" style="width: 148px;" />
           <input type="text" id="newUpcomingCat" placeholder="Category (e.g., Work)" style="width: 140px;" />
           <button class="primary small" id="btnAddUpcoming">+ Add</button>
         </div>
@@ -1142,21 +1169,126 @@
       renderKPIs();
     }
 
+    /* Upcoming Window Helpers */
+    const UPCOMING_WINDOWS = {
+      next_week:  { label: "Next week",  soonDays: 2 },
+      next_month: { label: "Next month", soonDays: 7 },
+      next_year:  { label: "Next year",  soonDays: 30 }
+    };
+
+    function computeWindowTargetISO(createdISO, win) {
+      const base = _maintParseISO(createdISO || localDateISO()) || _maintParseISO(localDateISO());
+      const d = new Date(base.getFullYear(), base.getMonth(), base.getDate());
+      if (win === "next_week") {
+        d.setDate(d.getDate() + 7);
+        return _maintFmtISO(d);
+      }
+      if (win === "next_month") {
+        const orig = d.getDate();
+        const tot = d.getFullYear() * 12 + d.getMonth() + 1;
+        const y = Math.floor(tot / 12), m = tot % 12;
+        return _maintFmtISO(new Date(y, m, Math.min(orig, new Date(y, m + 1, 0).getDate())));
+      }
+      if (win === "next_year") {
+        const y = d.getFullYear() + 1, m = d.getMonth();
+        return _maintFmtISO(new Date(y, m, Math.min(d.getDate(), new Date(y, m + 1, 0).getDate())));
+      }
+      return null;
+    }
+
+    function formatShortWindowDate(iso, includeYear = false) {
+      const d = _maintParseISO(iso);
+      if (!d) return iso || "";
+      const opts = includeYear
+        ? { month: "short", day: "numeric", year: "numeric" }
+        : { month: "short", day: "numeric" };
+      return d.toLocaleDateString(undefined, opts);
+    }
+
+    function getUpcomingWindowStatus(item) {
+      const win = item && item.window;
+      const cfg = win && UPCOMING_WINDOWS[win];
+      const today = _maintParseISO(localDateISO());
+      if (!today) return null;
+
+      if (cfg) {
+        const createdISO = item.createdAt || localDateISO();
+        const targetISO = item.targetDate || computeWindowTargetISO(createdISO, win);
+        const target = _maintParseISO(targetISO);
+        if (!target) return null;
+        const daysLeft = Math.round((target - today) / 86400000);
+        const includeYear = target.getFullYear() !== today.getFullYear();
+        const byLabel = formatShortWindowDate(targetISO, includeYear);
+        const setLabel = formatShortWindowDate(createdISO, false);
+        const title = `Set ${createdISO} · Target window ends ${targetISO}`;
+
+        if (item.done) {
+          return { state: "done", badgeText: `${cfg.label} (by ${byLabel})`, badgeClass: "due", setLabel, byLabel, daysLeft, title, showSet: true };
+        }
+        if (daysLeft < 0) {
+          return { state: "overdue", badgeText: `Window passed · ${Math.abs(daysLeft)}d ago`, badgeClass: "overdue", setLabel, byLabel, daysLeft, title, showSet: true };
+        }
+        if (daysLeft === 0) {
+          return { state: "coming_soon", badgeText: `Coming soon · ends today`, badgeClass: "coming-soon", setLabel, byLabel, daysLeft, title, showSet: true };
+        }
+        if (daysLeft <= cfg.soonDays) {
+          return { state: "coming_soon", badgeText: `Coming soon · ${daysLeft}d left`, badgeClass: "coming-soon", setLabel, byLabel, daysLeft, title, showSet: true };
+        }
+        const remText = daysLeft > 60 ? `~${Math.round(daysLeft / 30)} mo left` : `${daysLeft}d left`;
+        return { state: "active", badgeText: `${cfg.label} · ${remText}`, badgeClass: "window", setLabel, byLabel, daysLeft, title, showSet: true };
+      }
+
+      if (item && item.targetDate) {
+        const target = _maintParseISO(item.targetDate);
+        if (!target) return null;
+        const daysLeft = Math.round((target - today) / 86400000);
+        const includeYear = target.getFullYear() !== today.getFullYear();
+        const byLabel = formatShortWindowDate(item.targetDate, includeYear);
+        const title = `Due ${item.targetDate}`;
+        if (item.done) {
+          return { state: "done", badgeText: byLabel, badgeClass: "due", byLabel, daysLeft, title, showSet: false };
+        }
+        if (daysLeft < 0) {
+          return { state: "overdue", badgeText: `Overdue · ${Math.abs(daysLeft)}d ago (${byLabel})`, badgeClass: "overdue", byLabel, daysLeft, title, showSet: false };
+        }
+        if (daysLeft === 0) {
+          return { state: "coming_soon", badgeText: `Due today`, badgeClass: "coming-soon", byLabel, daysLeft, title, showSet: false };
+        }
+        if (daysLeft <= 3) {
+          return { state: "coming_soon", badgeText: `Coming soon · ${daysLeft}d left (${byLabel})`, badgeClass: "coming-soon", byLabel, daysLeft, title, showSet: false };
+        }
+        return { state: "active", badgeText: `Due ${byLabel}`, badgeClass: "due", byLabel, daysLeft, title, showSet: false };
+      }
+
+      return null;
+    }
+
     /* Upcoming Coach Milestones + Weekly Home Maintenance */
     function renderUpcoming() {
       const list = state.upcomingTasks || [];
       const doneCount = list.filter(t => t.done).length;
       const openCount = list.length - doneCount;
+      const soonCount = list.filter(t => {
+        if (t.done) return false;
+        const ws = getUpcomingWindowStatus(t);
+        return ws && (ws.state === "coming_soon" || ws.state === "overdue");
+      }).length;
       const pct = list.length ? Math.round((doneCount / list.length) * 100) : 0;
       const dueMaint = upcomingFilter === "done" ? [] : getWeeklyMaintenanceForMe();
 
+      const soonBit = soonCount ? ` · ${soonCount} coming soon` : "";
       const homeBit = dueMaint.length ? ` · ${dueMaint.length} home` : "";
-      document.getElementById("upcomingStats").textContent = `${openCount} open · ${doneCount} done${homeBit}`;
+      document.getElementById("upcomingStats").textContent = `${openCount} open${soonBit} · ${doneCount} done${homeBit}`;
       document.getElementById("upcomingBar").style.width = `${pct}%`;
 
       const filtered = list.filter(t => {
         if (upcomingFilter === "open") return !t.done;
         if (upcomingFilter === "done") return t.done;
+        if (upcomingFilter === "soon") {
+          if (t.done) return false;
+          const ws = getUpcomingWindowStatus(t);
+          return Boolean(ws && (ws.state === "coming_soon" || ws.state === "overdue"));
+        }
         return true;
       });
 
@@ -1192,14 +1324,19 @@
       });
 
       filtered.forEach(item => {
+        const ws = getUpcomingWindowStatus(item);
         const li = document.createElement("li");
-        li.className = "upcoming-item" + (item.done ? " done" : "");
+        const extraCls = item.done ? " done" : (ws && ws.state === "overdue" ? " overdue" : (ws && ws.state === "coming_soon" ? " coming-soon" : ""));
+        li.className = "upcoming-item" + extraCls;
+        const dueBadgeHtml = ws
+          ? `<span class="badge ${ws.badgeClass}" title="${escapeHtml(ws.title)}">${escapeHtml(ws.badgeText)}</span>${ws.showSet ? `<span class="badge" title="${escapeHtml(ws.title)}">Set ${escapeHtml(ws.setLabel)}</span>` : ""}`
+          : (item.due ? `<span class="badge due">${escapeHtml(item.due)}</span>` : "");
         li.innerHTML = `
           <input type="checkbox" ${item.done ? "checked" : ""} />
           <div class="upcoming-body">
             <div class="upcoming-text">${escapeHtml(item.text)}</div>
             <div class="upcoming-meta">
-              ${item.due ? `<span class="badge due">${escapeHtml(item.due)}</span>` : ""}
+              ${dueBadgeHtml}
               ${item.category ? `<span class="badge">${escapeHtml(item.category)}</span>` : ""}
               ${item.source ? `<span class="badge ${item.source === "Coach" ? "coach" : ""}">${escapeHtml(item.source)}</span>` : ""}
               ${item.done && item.completedAt ? `<span class="badge done-date">Done ${escapeHtml(item.completedAt)}</span>` : ""}
@@ -1227,22 +1364,43 @@
 
     function addUpcomingMilestone() {
       const textEl = document.getElementById("newUpcomingText");
+      const winEl = document.getElementById("newUpcomingWindow");
       const dueEl = document.getElementById("newUpcomingDue");
       const catEl = document.getElementById("newUpcomingCat");
       const text = textEl.value.trim();
       if (!text) return;
-      state.upcomingTasks.unshift({
+      const win = winEl ? winEl.value : "";
+      const todayISO = localDateISO();
+      const rec = {
         id: "u-" + Date.now(),
         text,
-        due: dueEl.value.trim() || "Upcoming",
+        due: "Upcoming",
         category: catEl.value.trim() || "General",
         source: currentMemberName,
         done: false,
-        completedAt: null
-      });
+        completedAt: null,
+        createdAt: todayISO
+      };
+      if (win && UPCOMING_WINDOWS[win]) {
+        const targetISO = computeWindowTargetISO(todayISO, win);
+        const includeYear = targetISO.slice(0, 4) !== todayISO.slice(0, 4);
+        rec.window = win;
+        rec.targetDate = targetISO;
+        rec.due = `${UPCOMING_WINDOWS[win].label} (by ${formatShortWindowDate(targetISO, includeYear)})`;
+      } else if (dueEl.value.trim()) {
+        const dueISO = dueEl.value.trim();
+        const includeYear = dueISO.slice(0, 4) !== todayISO.slice(0, 4);
+        rec.targetDate = dueISO;
+        rec.due = formatShortWindowDate(dueISO, includeYear);
+      }
+      state.upcomingTasks.unshift(rec);
       textEl.value = "";
       dueEl.value = "";
       catEl.value = "";
+      if (winEl) {
+        winEl.value = "";
+        dueEl.style.display = "";
+      }
       saveState("Upcoming milestone added");
       renderUpcoming();
     }
@@ -1412,6 +1570,19 @@
 
     document.getElementById("btnAddUpcoming").onclick = addUpcomingMilestone;
     document.getElementById("newUpcomingText").onkeydown = (e) => { if (e.key === "Enter") addUpcomingMilestone(); };
+    document.getElementById("newUpcomingWindow").onchange = (e) => {
+      const dueEl = document.getElementById("newUpcomingDue");
+      dueEl.style.display = e.target.value ? "none" : "";
+      if (!e.target.value) {
+        try { dueEl.showPicker(); } catch { dueEl.focus(); }
+      }
+    };
+    document.getElementById("newUpcomingDue").onclick = (e) => {
+      if (typeof e.target.showPicker === "function") {
+        e.preventDefault();
+        try { e.target.showPicker(); } catch {}
+      }
+    };
 
     document.getElementById("filterTier").onchange = renderGoals;
     document.getElementById("filterStatus").onchange = renderGoals;
