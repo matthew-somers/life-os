@@ -30,6 +30,8 @@
     "/shopping.html",
     "/house.html",
     "/maintenance.html",
+    "/storage.html",
+    "/vehicles.html",
     "/contacts.html",
     "/family-tree.html",
     "/media.html",
@@ -296,6 +298,7 @@
       { id: "meals", label: "Weekly Meals", href: "/meals.html", enabled: true, status: "active" },
       { id: "shopping", label: "Shopping List", href: "/shopping.html", enabled: true, status: "active" },
       { id: "house", label: "House", href: "/house.html", enabled: true, status: "active" },
+      { id: "vehicles", label: "Vehicles", href: "/vehicles.html", enabled: true, status: "active" },
       { id: "contacts", label: "Contacts", href: "/contacts.html", enabled: true, status: "active" },
       { id: "family-tree", label: "Family Tree", href: "/family-tree.html", enabled: true, status: "active" },
       { id: "media", label: "Media & Books", href: "/media.html", enabled: true, status: "active" },
@@ -755,6 +758,53 @@
         const cad = `every ${mt.intervalValue || 1} ${mt.intervalUnit || "weeks"}${mt.preferredDay ? ` (${mt.preferredDay})` : ""}`;
         maybeAdd(mt.title || "", `${mt.category || "General"} · ${cad} · next ${mt.nextDue || "unscheduled"} · ${mt.notes || ""}`, "maintenance.html", "Home Maintenance");
       }
+    });
+
+    const storage = await dbGet("shared/storage.json", {});
+    const storageLocMap = {};
+    (storage.locations || []).forEach(loc => {
+      if (loc && loc.id) {
+        storageLocMap[String(loc.id)] = String(loc.name || "").trim();
+        const lmeta = [loc.area, loc.notes].filter(Boolean).join(" · ");
+        maybeAdd(`Location: ${loc.name || ""}`, lmeta || "Storage location", "storage.html", "Home Storage");
+      }
+    });
+    (storage.items || []).forEach(si => {
+      if (si) {
+        const locName = storageLocMap[String(si.locationId || "")] || "Unassigned";
+        const qtyS = si.quantity ? `Qty ${si.quantity}` : "";
+        const imeta = [locName, si.category, qtyS, si.notes].filter(Boolean).join(" · ");
+        maybeAdd(si.name || "Storage Item", imeta, "storage.html", "Home Storage");
+      }
+    });
+
+    const vehDoc = await dbGet("shared/vehicles.json", {});
+    (vehDoc.vehicles || []).forEach(vh => {
+      if (!vh) return;
+      const ymm = [vh.year, vh.make, vh.model, vh.trim].filter(Boolean).join(" ");
+      const vtitle = (vh.nickname || "").trim() || ymm || "Vehicle";
+      const vmeta = [
+        vtitle !== ymm ? ymm : "",
+        vh.color,
+        vh.licensePlate ? `Plate ${vh.licensePlate}` : "",
+        vh.vin ? `VIN ${vh.vin}` : "",
+        vh.odometer ? `${vh.odometer} mi` : "",
+        vh.insurance,
+        vh.notes
+      ].filter(Boolean).join(" · ");
+      maybeAdd(vtitle, vmeta, "vehicles.html", "Vehicles");
+      (vh.maintenanceLog || []).forEach(le => {
+        if (!le) return;
+        const lmeta = [
+          le.date,
+          le.category,
+          le.odometer ? `${le.odometer} mi` : "",
+          String(le.cost ?? "").trim() ? `$${le.cost}` : "",
+          le.shop,
+          le.notes
+        ].filter(Boolean).join(" · ");
+        maybeAdd(`${vtitle}: ${le.service || "Service"}`, lmeta, "vehicles.html", "Vehicles");
+      });
     });
 
     const shopping = await dbGet("shared/shopping.json", {});
@@ -1567,6 +1617,18 @@
         page: "/maintenance.html",
         def: () => ({ version: 1, updatedAt: null, notes: "", tasks: [] })
       },
+      "/api/shared/storage": {
+        key: "shared/storage.json",
+        area: "storage",
+        page: "/storage.html",
+        def: () => ({ version: 1, updatedAt: null, notes: "", locations: [], items: [] })
+      },
+      "/api/shared/vehicles": {
+        key: "shared/vehicles.json",
+        area: "vehicles",
+        page: "/vehicles.html",
+        def: () => ({ version: 1, updatedAt: null, notes: "", vehicles: [] })
+      },
       "/api/shared/shopping": {
         key: "shared/shopping.json",
         area: "shopping",
@@ -2144,6 +2206,8 @@
     "/api/shared/shopping",
     "/api/shared/house",
     "/api/shared/maintenance",
+    "/api/shared/storage",
+    "/api/shared/vehicles",
     "/api/shared/contacts",
     "/api/shared/family-tree",
     "/api/shared/media",
@@ -2444,6 +2508,8 @@
       "/api/shared/shopping",
       "/api/shared/house",
       "/api/shared/maintenance",
+      "/api/shared/storage",
+      "/api/shared/vehicles",
       "/api/shared/contacts",
     "/api/shared/family-tree",
       "/api/shared/media",

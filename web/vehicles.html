@@ -1,0 +1,1252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Family Life OS — Vehicles</title>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#0d1117" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Life OS" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <link rel="icon" type="image/png" href="reminder.png" />
+  <script src="lifeos-local.js"></script>
+  <style>
+    :root {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface-2: #1f2630;
+      --border: #2d3540;
+      --border-hover: #445060;
+      --text: #e6edf3;
+      --text-muted: #8b949e;
+      --accent: #58a6ff;
+      --accent-soft: rgba(88, 166, 255, 0.14);
+      --green: #3fb950;
+      --green-soft: rgba(63, 185, 80, 0.14);
+      --yellow: #d29922;
+      --yellow-soft: rgba(210, 153, 34, 0.15);
+      --red: #f85149;
+      --red-soft: rgba(248, 81, 73, 0.14);
+      --purple: #a371f7;
+      --purple-soft: rgba(163, 113, 247, 0.15);
+      --gray-soft: rgba(139, 148, 158, 0.16);
+      --radius: 10px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body.light {
+      --bg: #f6f8fa;
+      --surface: #ffffff;
+      --surface-2: #f0f3f6;
+      --border: #d0d7de;
+      --border-hover: #afb8c1;
+      --text: #1f2328;
+      --text-muted: #57606a;
+      --accent: #0969da;
+      --accent-soft: rgba(9, 105, 218, 0.1);
+      --green: #1a7f37;
+      --green-soft: rgba(26, 127, 55, 0.1);
+      --yellow: #9a6700;
+      --yellow-soft: rgba(154, 103, 0, 0.12);
+      --red: #cf222e;
+      --red-soft: rgba(207, 34, 46, 0.1);
+      --purple: #8250df;
+      --purple-soft: rgba(130, 80, 223, 0.12);
+      --gray-soft: rgba(87, 96, 106, 0.12);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg); color: var(--text); font-family: var(--sans);
+      font-size: 14px; line-height: 1.45; min-height: 100vh; padding: 20px;
+    }
+    .container { max-width: 1280px; margin: 0 auto; }
+
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--border); margin-bottom: 16px;
+    }
+    .title-group h1 { font-size: 20px; font-weight: 650; letter-spacing: -0.02em; }
+    .subtitle-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 3px; font-size: 12px; color: var(--text-muted); }
+    .sync-pill {
+      display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px;
+      border-radius: 99px; font-size: 11px; font-weight: 600; font-family: var(--mono);
+    }
+    .sync-pill.synced { background: var(--green-soft); color: var(--green); }
+    .sync-pill.local { background: var(--yellow-soft); color: var(--yellow); }
+
+    .header-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .reminder-thumb {
+      width: 52px; height: 52px; border-radius: 10px; object-fit: cover; object-position: center 35%;
+      border: 2px solid var(--accent); flex-shrink: 0;
+    }
+
+    button, select, input, textarea {
+      font-family: inherit; font-size: 13px; color: var(--text);
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 6px; padding: 6px 10px; outline: none;
+    }
+    button { cursor: pointer; font-weight: 500; }
+    button:hover, select:hover, input:focus, textarea:focus { border-color: var(--border-hover); }
+    button.primary { background: var(--accent); color: #fff; border-color: transparent; font-weight: 600; }
+    button.primary:hover { filter: brightness(1.08); }
+    button.small { padding: 4px 9px; font-size: 12px; }
+    button.danger { color: var(--red); }
+    button.danger:hover { border-color: var(--red); background: var(--red-soft); }
+
+    .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+    .tab-btn {
+      background: transparent; border: 1px solid transparent; color: var(--text-muted);
+      padding: 7px 14px; border-radius: 7px; font-weight: 600; text-decoration: none;
+      display: inline-flex; align-items: center; gap: 5px; font-size: 13px;
+    }
+    .tab-btn:hover { color: var(--text); border-color: var(--border); }
+    .tab-btn.active { background: var(--surface); border-color: var(--border); color: var(--text); }
+
+    .toolbar {
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between;
+      margin-bottom: 16px;
+    }
+    .toolbar-left { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; flex: 1; min-width: 240px; }
+    .toolbar-left input[type="search"] { flex: 1; min-width: 180px; max-width: 360px; }
+
+    .badge {
+      font-size: 11px; padding: 2px 8px; border-radius: 99px; font-weight: 600;
+      background: var(--gray-soft); color: var(--text-muted); white-space: nowrap;
+      display: inline-flex; align-items: center; gap: 4px;
+    }
+    .badge.green { background: var(--green-soft); color: var(--green); }
+    .badge.accent { background: var(--accent-soft); color: var(--accent); }
+    .badge.yellow { background: var(--yellow-soft); color: var(--yellow); }
+    .badge.red { background: var(--red-soft); color: var(--red); }
+    .badge.purple { background: var(--purple-soft); color: var(--purple); }
+    .badge.mono { font-family: var(--mono); }
+
+    .vehicle-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+      gap: 12px; margin-bottom: 18px;
+    }
+    .vehicle-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 14px 16px; cursor: pointer; transition: border-color 0.15s, box-shadow 0.15s;
+      display: flex; flex-direction: column; gap: 8px; position: relative;
+    }
+    .vehicle-card:hover { border-color: var(--border-hover); }
+    .vehicle-card.selected {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 1px var(--accent);
+    }
+    .vehicle-card.inactive { opacity: 0.72; }
+    .vehicle-card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+    .vehicle-name { font-size: 15.5px; font-weight: 650; line-height: 1.25; }
+    .vehicle-sub { font-size: 12.5px; color: var(--text-muted); }
+    .vehicle-meta-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .vehicle-card-foot {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      padding-top: 8px; border-top: 1px solid var(--border); font-size: 12px; color: var(--text-muted);
+      margin-top: auto;
+    }
+
+    .panel {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 16px; margin-bottom: 16px;
+      display: flex; flex-direction: column; gap: 14px;
+    }
+    .panel-header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start;
+      gap: 10px; padding-bottom: 12px; border-bottom: 1px solid var(--border);
+    }
+    .panel-title-wrap h2 { font-size: 17px; font-weight: 650; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .panel-title-wrap .sub { font-size: 12.5px; color: var(--text-muted); margin-top: 2px; }
+    .panel-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+    .specs-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px;
+    }
+    .spec-item {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+      padding: 9px 11px; display: flex; flex-direction: column; gap: 3px;
+    }
+    .spec-label {
+      font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
+      color: var(--text-muted);
+    }
+    .spec-val {
+      font-size: 13.5px; font-weight: 550; word-break: break-word;
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    }
+    .spec-val.mono { font-family: var(--mono); font-size: 12.5px; }
+    .spec-sub { font-size: 11px; color: var(--text-muted); }
+
+    .notes-box {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+      padding: 10px 12px; font-size: 13px; white-space: pre-wrap; color: var(--text);
+    }
+
+    .alert-strip {
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+      padding: 10px 12px; border-radius: 8px; font-size: 12.5px;
+      background: var(--yellow-soft); border: 1px solid rgba(210, 153, 34, 0.35); color: var(--text);
+    }
+    .alert-strip.overdue {
+      background: var(--red-soft); border-color: rgba(248, 81, 73, 0.35);
+    }
+
+    .log-toolbar {
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between;
+    }
+    .log-stats { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+    .log-list { display: flex; flex-direction: column; gap: 8px; }
+    .log-entry {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+      padding: 12px 14px; display: flex; flex-direction: column; gap: 6px;
+      transition: border-color 0.15s;
+    }
+    .log-entry:hover { border-color: var(--border-hover); }
+    .log-entry-top {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 8px;
+    }
+    .log-entry-left { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .log-date {
+      font-family: var(--mono); font-size: 12px; font-weight: 650;
+      padding: 2px 7px; border-radius: 6px; background: var(--accent-soft); color: var(--accent);
+    }
+    .log-service { font-size: 14.5px; font-weight: 650; }
+    .log-meta {
+      display: flex; flex-wrap: wrap; gap: 10px; font-size: 12.5px; color: var(--text-muted);
+    }
+    .log-meta strong { color: var(--text); font-weight: 600; }
+    .log-notes { font-size: 13px; color: var(--text); white-space: pre-wrap; margin-top: 2px; }
+    .log-actions { display: flex; gap: 6px; align-items: center; }
+
+    .empty-state {
+      color: var(--text-muted); font-size: 13px; padding: 28px 16px; text-align: center;
+      border: 1px dashed var(--border); border-radius: 8px; background: var(--surface);
+    }
+    .empty-state p { margin-top: 6px; }
+
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.65);
+      display: none; align-items: center; justify-content: center; padding: 16px; z-index: 100;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 18px; width: 100%; max-width: 600px; max-height: 92vh; overflow-y: auto;
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .modal h3 { font-size: 16px; font-weight: 650; }
+    .field-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    .field-grid.cols-3 { grid-template-columns: repeat(3, 1fr); }
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    .field.span-2 { grid-column: span 2; }
+    .field.span-3 { grid-column: span 3; }
+    .field label {
+      font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em;
+      color: var(--text-muted); font-weight: 600;
+    }
+    .field input, .field select, .field textarea { width: 100%; }
+    .field textarea { min-height: 70px; resize: vertical; }
+    .checkbox-row {
+      display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text-muted);
+      cursor: pointer; user-select: none;
+    }
+    .checkbox-row input[type="checkbox"] { width: auto; accent-color: var(--accent); }
+    .modal-actions {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      padding-top: 10px; border-top: 1px solid var(--border);
+    }
+    .modal-actions-right { display: flex; gap: 8px; margin-left: auto; }
+
+    .toast {
+      position: fixed; bottom: 20px; right: 20px; background: var(--surface-2); border: 1px solid var(--accent);
+      color: var(--text); padding: 9px 14px; border-radius: 8px; font-size: 12.5px; font-weight: 600;
+      opacity: 0; pointer-events: none; transition: opacity 0.2s; z-index: 200;
+    }
+    .toast.show { opacity: 1; }
+
+    @media (max-width: 640px) {
+      body { padding: 14px; }
+      .field-grid, .field-grid.cols-3 { grid-template-columns: 1fr; }
+      .field.span-2, .field.span-3 { grid-column: span 1; }
+      input, select, textarea { font-size: 16px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="title-group">
+        <h1 id="pageTitle">Vehicles</h1>
+        <div class="subtitle-row">
+          <span class="sync-pill local" id="syncPill">○ Connecting...</span>
+          <span id="updatedAtText">Shared file: vehicles.json</span>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="btnReload">Reload Disk</button>
+        <button id="btnTheme">Light / Dark</button>
+        <a href="reminder.png" target="_blank"><img src="reminder.png" alt="Reminder" class="reminder-thumb" onerror="this.style.display='none'" /></a>
+      </div>
+    </header>
+
+    <nav class="tabs" data-lifeos-nav="shared"></nav>
+
+    <div class="toolbar">
+      <div class="toolbar-left">
+        <input type="search" id="searchInput" placeholder="Search vehicles, plates, VIN, or service logs…" />
+        <select id="statusFilter" aria-label="Filter vehicle status">
+          <option value="active">Active Vehicles</option>
+          <option value="inactive">Sold / Archived</option>
+          <option value="all">All Vehicles</option>
+        </select>
+      </div>
+      <button class="primary" id="btnAddVehicle">+ Add Vehicle</button>
+    </div>
+
+    <div id="vehicleGrid" class="vehicle-grid"></div>
+
+    <div id="vehicleDetailHost"></div>
+  </div>
+
+  <!-- Add / Edit Vehicle Modal -->
+  <div class="modal-backdrop" id="vehicleModal">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="vehicleModalTitle">
+      <h3 id="vehicleModalTitle">Add Vehicle</h3>
+      <form id="vehicleForm">
+        <div class="field-grid cols-3" style="margin-bottom:10px">
+          <div class="field span-2">
+            <label for="vNickname">Nickname (optional)</label>
+            <input id="vNickname" placeholder="e.g. Family SUV, Commuter" />
+          </div>
+          <div class="field">
+            <label for="vStatus">Status</label>
+            <select id="vStatus">
+              <option value="active">Active</option>
+              <option value="sold">Sold</option>
+              <option value="archived">Archived</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="vYear">Year</label>
+            <input id="vYear" type="number" min="1900" max="2100" placeholder="2022" />
+          </div>
+          <div class="field">
+            <label for="vMake">Make *</label>
+            <input id="vMake" required placeholder="e.g. Toyota" />
+          </div>
+          <div class="field">
+            <label for="vModel">Model *</label>
+            <input id="vModel" required placeholder="e.g. RAV4" />
+          </div>
+          <div class="field">
+            <label for="vTrim">Trim</label>
+            <input id="vTrim" placeholder="e.g. XLE Hybrid" />
+          </div>
+          <div class="field">
+            <label for="vColor">Color</label>
+            <input id="vColor" placeholder="e.g. Silver" />
+          </div>
+          <div class="field">
+            <label for="vDriver">Primary Driver</label>
+            <select id="vDriver"></select>
+          </div>
+        </div>
+
+        <div class="field-grid" style="margin-bottom:10px">
+          <div class="field">
+            <label for="vPlate">License Plate</label>
+            <input id="vPlate" placeholder="e.g. 8ABC123" />
+          </div>
+          <div class="field">
+            <label for="vVin">VIN</label>
+            <input id="vVin" placeholder="17-character VIN" />
+          </div>
+          <div class="field">
+            <label for="vOdometer">Current Odometer (mi)</label>
+            <input id="vOdometer" type="number" min="0" step="1" placeholder="e.g. 42500" />
+          </div>
+          <div class="field">
+            <label for="vOdometerDate">Odometer As Of</label>
+            <input id="vOdometerDate" type="date" />
+          </div>
+          <div class="field">
+            <label for="vFuelType">Fuel / Powertrain</label>
+            <select id="vFuelType">
+              <option value="">—</option>
+              <option value="Gasoline">Gasoline</option>
+              <option value="Hybrid">Hybrid</option>
+              <option value="Plug-in Hybrid">Plug-in Hybrid</option>
+              <option value="Electric">Electric</option>
+              <option value="Diesel">Diesel</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="vOilType">Oil Type / Spec</label>
+            <input id="vOilType" placeholder="e.g. 0W-16 Full Synthetic" />
+          </div>
+          <div class="field">
+            <label for="vTireSize">Tire Size / PSI</label>
+            <input id="vTireSize" placeholder="e.g. 225/65R17 · 35 PSI" />
+          </div>
+          <div class="field">
+            <label for="vInsurance">Insurance / Policy</label>
+            <input id="vInsurance" placeholder="Carrier / policy # / notes" />
+          </div>
+          <div class="field">
+            <label for="vRegExp">Registration Expires</label>
+            <input id="vRegExp" type="date" />
+          </div>
+          <div class="field">
+            <label for="vInspExp">Inspection / Smog Due</label>
+            <input id="vInspExp" type="date" />
+          </div>
+          <div class="field">
+            <label for="vPurchaseDate">Purchase Date</label>
+            <input id="vPurchaseDate" type="date" />
+          </div>
+          <div class="field span-2">
+            <label for="vNotes">Notes</label>
+            <textarea id="vNotes" placeholder="Key fob battery, warranty details, preferred shop, roof rack specs…"></textarea>
+          </div>
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" class="danger" id="btnDeleteVehicleModal" style="display:none">Delete Vehicle</button>
+          <div class="modal-actions-right">
+            <button type="button" id="btnCancelVehicle">Cancel</button>
+            <button type="submit" class="primary">Save Vehicle</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Add / Edit Maintenance Log Modal -->
+  <div class="modal-backdrop" id="logModal">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="logModalTitle">
+      <h3 id="logModalTitle">Log Maintenance</h3>
+      <form id="logForm">
+        <div class="field-grid" style="margin-bottom:10px">
+          <div class="field">
+            <label for="lDate">Date *</label>
+            <input id="lDate" type="date" required />
+          </div>
+          <div class="field">
+            <label for="lCategory">Category</label>
+            <select id="lCategory">
+              <option value="Oil & Fluids">Oil &amp; Fluids</option>
+              <option value="Tires & Brakes">Tires &amp; Brakes</option>
+              <option value="Filters & Wipers">Filters &amp; Wipers</option>
+              <option value="Inspection / Smog">Inspection / Smog</option>
+              <option value="Battery & Electrical">Battery &amp; Electrical</option>
+              <option value="Repair">Repair</option>
+              <option value="Recall">Recall</option>
+              <option value="Detailing">Detailing</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+          <div class="field span-2">
+            <label for="lService">Service / Work Done *</label>
+            <input id="lService" list="serviceSuggestions" required placeholder="e.g. Oil & Filter Change, Tire Rotation" />
+            <datalist id="serviceSuggestions">
+              <option value="Oil & Filter Change"></option>
+              <option value="Tire Rotation"></option>
+              <option value="New Tires"></option>
+              <option value="Brake Pads & Rotors"></option>
+              <option value="Cabin Air Filter"></option>
+              <option value="Engine Air Filter"></option>
+              <option value="Wiper Blades"></option>
+              <option value="12V Battery Replacement"></option>
+              <option value="Smog / Emissions Inspection"></option>
+              <option value="State Registration Renewal"></option>
+              <option value="Wheel Alignment & Balance"></option>
+              <option value="Transmission Fluid"></option>
+              <option value="Coolant Flush"></option>
+              <option value="Spark Plugs"></option>
+            </datalist>
+          </div>
+          <div class="field">
+            <label for="lOdometer">Odometer (mi)</label>
+            <input id="lOdometer" type="number" min="0" step="1" placeholder="e.g. 42500" />
+          </div>
+          <div class="field">
+            <label for="lCost">Cost ($)</label>
+            <input id="lCost" type="number" min="0" step="0.01" placeholder="e.g. 89.50" />
+          </div>
+          <div class="field span-2">
+            <label for="lShop">Shop / Performed By</label>
+            <input id="lShop" placeholder="e.g. Local Garage, Dealership, DIY" />
+          </div>
+          <div class="field">
+            <label for="lNextDate">Next Due Date (optional)</label>
+            <input id="lNextDate" type="date" />
+          </div>
+          <div class="field">
+            <label for="lNextMiles">Next Due Miles (optional)</label>
+            <input id="lNextMiles" type="number" min="0" step="1" placeholder="e.g. 47500" />
+          </div>
+          <div class="field span-2">
+            <label for="lNotes">Notes / Parts Used</label>
+            <textarea id="lNotes" placeholder="Part numbers, warranty, technician notes…"></textarea>
+          </div>
+          <div class="field span-2" id="syncOdoWrap">
+            <label class="checkbox-row">
+              <input type="checkbox" id="lSyncOdometer" checked />
+              Also update vehicle's current odometer if this reading is higher
+            </label>
+          </div>
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" class="danger" id="btnDeleteLogModal" style="display:none">Delete Entry</button>
+          <div class="modal-actions-right">
+            <button type="button" id="btnCancelLog">Cancel</button>
+            <button type="submit" class="primary">Save Entry</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Quick Odometer Modal -->
+  <div class="modal-backdrop" id="odoModal">
+    <div class="modal" style="max-width:380px" role="dialog" aria-modal="true" aria-labelledby="odoModalTitle">
+      <h3 id="odoModalTitle">Update Odometer</h3>
+      <form id="odoForm">
+        <div class="field" style="margin-bottom:10px">
+          <label for="qOdometer">Odometer (mi)</label>
+          <input id="qOdometer" type="number" min="0" step="1" required />
+        </div>
+        <div class="field" style="margin-bottom:12px">
+          <label for="qOdometerDate">Date</label>
+          <input id="qOdometerDate" type="date" required />
+        </div>
+        <div class="modal-actions">
+          <div class="modal-actions-right">
+            <button type="button" id="btnCancelOdo">Cancel</button>
+            <button type="submit" class="primary">Update</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    (function () {
+      const $ = (id) => document.getElementById(id);
+      let household = { householdName: "Family Life OS", members: [] };
+      let me = { user: "", displayName: "", role: "" };
+      let doc = { version: 1, updatedAt: null, notes: "", vehicles: [] };
+      let selectedVehicleId = null;
+      let editingVehicleId = null;
+      let editingLogId = null;
+      let activeCategoryFilter = "all";
+
+      function esc(s) {
+        return String(s ?? "").replace(/[&<>"']/g, (c) => ({
+          "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+        }[c]));
+      }
+
+      function todayLocal() {
+        const d = new Date();
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, "0");
+        const day = String(d.getDate()).padStart(2, "0");
+        return `${y}-${m}-${day}`;
+      }
+
+      function makeId(prefix) {
+        return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+      }
+
+      let toastTimer = null;
+      function showToast(msg) {
+        const el = $("toast");
+        el.textContent = msg;
+        el.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.remove("show"), 2600);
+      }
+
+      function setSyncStatus(ok, text) {
+        const pill = $("syncPill");
+        pill.className = "sync-pill " + (ok ? "synced" : "local");
+        pill.textContent = (ok ? "● " : "○ ") + text;
+      }
+
+      function fmtNumber(val) {
+        const n = Number(val);
+        if (!Number.isFinite(n) || val === "" || val === null || val === undefined) return "";
+        return n.toLocaleString();
+      }
+
+      function fmtCurrency(val) {
+        const n = Number(val);
+        if (!Number.isFinite(n) || val === "" || val === null || val === undefined) return "";
+        return "$" + n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      }
+
+      function vehicleTitle(v) {
+        const nick = String(v.nickname || "").trim();
+        const ymm = [v.year, v.make, v.model].filter((x) => String(x || "").trim()).join(" ");
+        return nick || ymm || "Untitled Vehicle";
+      }
+
+      function vehicleSubtitle(v) {
+        const ymm = [v.year, v.make, v.model, v.trim].filter((x) => String(x || "").trim()).join(" ");
+        const bits = [];
+        if (String(v.nickname || "").trim() && ymm) bits.push(ymm);
+        else if (v.trim) bits.push(v.trim);
+        if (v.color) bits.push(v.color);
+        return bits.join(" · ");
+      }
+
+      function memberDisplayName(id) {
+        if (!id) return "Shared";
+        const m = (household.members || []).find((x) => x.id === id);
+        return m ? (m.displayName || m.id) : id;
+      }
+
+      function daysUntil(dateStr) {
+        if (!dateStr) return null;
+        const today = new Date(todayLocal() + "T00:00:00");
+        const target = new Date(dateStr + "T00:00:00");
+        if (isNaN(target.getTime())) return null;
+        return Math.round((target - today) / (1000 * 60 * 60 * 24));
+      }
+
+      function getVehicleAlerts(v) {
+        const alerts = [];
+        const checkDate = (label, dStr) => {
+          const days = daysUntil(dStr);
+          if (days === null) return;
+          if (days < 0) alerts.push({ level: "red", text: `${label} overdue (${dStr})` });
+          else if (days <= 30) alerts.push({ level: "yellow", text: `${label} due in ${days}d (${dStr})` });
+        };
+        checkDate("Registration", v.registrationExpires);
+        checkDate("Inspection", v.inspectionExpires);
+
+        const curMiles = Number(v.odometer);
+        const hasMiles = Number.isFinite(curMiles) && String(v.odometer || "").trim() !== "";
+        const logs = Array.isArray(v.maintenanceLog) ? v.maintenanceLog : [];
+        // Check latest entry per service name for nextDueDate / nextDueMiles so old superseded logs don't spam
+        const latestByService = new Map();
+        [...logs]
+          .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")))
+          .forEach((le) => {
+            const key = String(le.service || "").trim().toLowerCase();
+            if (key && !latestByService.has(key)) latestByService.set(key, le);
+          });
+        latestByService.forEach((le) => {
+          if (le.nextDueDate) checkDate(le.service || "Service", le.nextDueDate);
+          const nextM = Number(le.nextDueMiles);
+          if (hasMiles && Number.isFinite(nextM) && String(le.nextDueMiles || "").trim() !== "") {
+            const diff = nextM - curMiles;
+            if (diff <= 0) alerts.push({ level: "red", text: `${le.service || "Service"} due at ${fmtNumber(nextM)} mi` });
+            else if (diff <= 500) alerts.push({ level: "yellow", text: `${le.service || "Service"} due in ${fmtNumber(diff)} mi` });
+          }
+        });
+        return alerts;
+      }
+
+      function populateDriverSelect() {
+        const sel = $("vDriver");
+        const opts = ['<option value="">Shared / Everyone</option>'];
+        (household.members || []).forEach((m) => {
+          opts.push(`<option value="${esc(m.id)}">${esc(m.displayName || m.id)}</option>`);
+        });
+        sel.innerHTML = opts.join("");
+      }
+
+      async function saveDoc(toastMsg) {
+        try {
+          setSyncStatus(false, "Saving...");
+          const res = await fetch("/api/shared/vehicles", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(doc)
+          });
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          const nowStr = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+          $("updatedAtText").textContent = `Saved ${nowStr}`;
+          setSyncStatus(true, "Synced");
+          if (toastMsg) showToast(toastMsg);
+        } catch (err) {
+          setSyncStatus(false, "Save failed");
+          showToast("Failed to save: " + err.message);
+        }
+      }
+
+      function matchesQuery(v, q) {
+        if (!q) return true;
+        const fields = [
+          v.nickname, v.year, v.make, v.model, v.trim, v.color,
+          v.licensePlate, v.vin, v.fuelType, v.oilType, v.tireSize,
+          v.insurance, v.notes, memberDisplayName(v.primaryDriver)
+        ];
+        if (fields.some((f) => String(f || "").toLowerCase().includes(q))) return true;
+        return (v.maintenanceLog || []).some((le) =>
+          [le.date, le.service, le.category, le.shop, le.notes]
+            .some((f) => String(f || "").toLowerCase().includes(q))
+        );
+      }
+
+      function getFilteredVehicles() {
+        const status = $("statusFilter").value;
+        const q = $("searchInput").value.trim().toLowerCase();
+        return (doc.vehicles || []).filter((v) => {
+          const st = v.status || "active";
+          if (status === "active" && st !== "active") return false;
+          if (status === "inactive" && st === "active") return false;
+          return matchesQuery(v, q);
+        });
+      }
+
+      function render() {
+        const vehicles = getFilteredVehicles();
+        const grid = $("vehicleGrid");
+
+        if (!vehicles.length) {
+          grid.innerHTML = "";
+          $("vehicleDetailHost").innerHTML = `
+            <div class="empty-state">
+              <strong>No vehicles to show</strong>
+              <p>${(doc.vehicles || []).length ? "Try clearing your search or changing the status filter." : "Click “+ Add Vehicle” to add your first car and start tracking its specs and maintenance history."}</p>
+            </div>
+          `;
+          return;
+        }
+
+        if (!selectedVehicleId || !vehicles.some((v) => v.id === selectedVehicleId)) {
+          selectedVehicleId = vehicles[0].id;
+        }
+
+        grid.innerHTML = vehicles.map((v) => {
+          const isSel = v.id === selectedVehicleId;
+          const st = v.status || "active";
+          const logs = Array.isArray(v.maintenanceLog) ? v.maintenanceLog : [];
+          const latestLog = [...logs].sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")))[0];
+          const alerts = st === "active" ? getVehicleAlerts(v) : [];
+          const hasRed = alerts.some((a) => a.level === "red");
+          const hasYellow = alerts.some((a) => a.level === "yellow");
+
+          return `
+            <div class="vehicle-card ${isSel ? "selected" : ""} ${st !== "active" ? "inactive" : ""}" data-select-vehicle="${esc(v.id)}">
+              <div class="vehicle-card-top">
+                <div>
+                  <div class="vehicle-name">${esc(vehicleTitle(v))}</div>
+                  ${vehicleSubtitle(v) ? `<div class="vehicle-sub">${esc(vehicleSubtitle(v))}</div>` : ""}
+                </div>
+                ${v.licensePlate ? `<span class="badge mono accent">${esc(v.licensePlate)}</span>` : ""}
+              </div>
+              <div class="vehicle-meta-row">
+                <span class="badge">${esc(memberDisplayName(v.primaryDriver))}</span>
+                ${v.odometer ? `<span class="badge mono">${esc(fmtNumber(v.odometer))} mi</span>` : ""}
+                ${st !== "active" ? `<span class="badge yellow">${esc(st)}</span>` : ""}
+                ${hasRed ? `<span class="badge red">${alerts.filter(a => a.level === "red").length} overdue</span>` : (hasYellow ? `<span class="badge yellow">${alerts.length} due soon</span>` : "")}
+              </div>
+              <div class="vehicle-card-foot">
+                <span>${logs.length} service ${logs.length === 1 ? "entry" : "entries"}</span>
+                <span>${latestLog && latestLog.date ? `Last: ${esc(latestLog.date)}` : "No logs yet"}</span>
+              </div>
+            </div>
+          `;
+        }).join("");
+
+        grid.querySelectorAll("[data-select-vehicle]").forEach((el) => {
+          el.addEventListener("click", () => {
+            selectedVehicleId = el.getAttribute("data-select-vehicle");
+            activeCategoryFilter = "all";
+            render();
+          });
+        });
+
+        const selected = vehicles.find((v) => v.id === selectedVehicleId);
+        if (selected) renderDetail(selected);
+      }
+
+      function expiryBadgeHtml(dateStr) {
+        if (!dateStr) return `<span style="color:var(--text-muted)">—</span>`;
+        const d = daysUntil(dateStr);
+        let cls = "";
+        let suffix = "";
+        if (d !== null && d < 0) { cls = "red"; suffix = " · overdue"; }
+        else if (d !== null && d <= 30) { cls = "yellow"; suffix = ` · ${d}d`; }
+        else { cls = "green"; }
+        return `<span class="badge mono ${cls}">${esc(dateStr)}${esc(suffix)}</span>`;
+      }
+
+      function renderDetail(v) {
+        const host = $("vehicleDetailHost");
+        const st = v.status || "active";
+        const alerts = st === "active" ? getVehicleAlerts(v) : [];
+        const logs = Array.isArray(v.maintenanceLog) ? [...v.maintenanceLog] : [];
+        logs.sort((a, b) => {
+          const dc = String(b.date || "").localeCompare(String(a.date || ""));
+          if (dc !== 0) return dc;
+          return (Number(b.odometer) || 0) - (Number(a.odometer) || 0);
+        });
+
+        const q = $("searchInput").value.trim().toLowerCase();
+        const filteredLogs = logs.filter((le) => {
+          if (activeCategoryFilter !== "all" && (le.category || "Other") !== activeCategoryFilter) return false;
+          if (!q) return true;
+          const vMatch = [v.nickname, v.year, v.make, v.model, v.licensePlate, v.vin].some((f) => String(f || "").toLowerCase().includes(q));
+          if (vMatch) return true;
+          return [le.date, le.service, le.category, le.shop, le.notes].some((f) => String(f || "").toLowerCase().includes(q));
+        });
+
+        const totalSpend = logs.reduce((acc, le) => {
+          const c = Number(le.cost);
+          return Number.isFinite(c) ? acc + c : acc;
+        }, 0);
+
+        const categories = Array.from(new Set(logs.map((le) => le.category || "Other"))).sort();
+
+        const alertsHtml = alerts.length ? `
+          <div class="alert-strip ${alerts.some((a) => a.level === "red") ? "overdue" : ""}">
+            <strong>Upcoming / Attention:</strong>
+            ${alerts.map((a) => `<span class="badge ${a.level}">${esc(a.text)}</span>`).join("")}
+          </div>
+        ` : "";
+
+        host.innerHTML = `
+          <section class="panel">
+            <div class="panel-header">
+              <div class="panel-title-wrap">
+                <h2>
+                  ${esc(vehicleTitle(v))}
+                  ${st !== "active" ? `<span class="badge yellow">${esc(st)}</span>` : ""}
+                </h2>
+                ${vehicleSubtitle(v) ? `<div class="sub">${esc(vehicleSubtitle(v))}</div>` : ""}
+              </div>
+              <div class="panel-actions">
+                <button class="primary" id="btnLogService">+ Log Service</button>
+                <button id="btnQuickOdo">Update Odometer</button>
+                <button id="btnEditVehicle">Edit Vehicle</button>
+              </div>
+            </div>
+
+            ${alertsHtml}
+
+            <div class="specs-grid">
+              <div class="spec-item">
+                <span class="spec-label">License Plate</span>
+                <span class="spec-val mono">${v.licensePlate ? esc(v.licensePlate) : '<span style="color:var(--text-muted)">—</span>'}</span>
+              </div>
+              <div class="spec-item">
+                <span class="spec-label">VIN</span>
+                <span class="spec-val mono">
+                  <span>${v.vin ? esc(v.vin) : '<span style="color:var(--text-muted)">—</span>'}</span>
+                  ${v.vin ? `<button class="small" id="btnCopyVin" title="Copy VIN">Copy</button>` : ""}
+                </span>
+              </div>
+              <div class="spec-item">
+                <span class="spec-label">Odometer</span>
+                <span class="spec-val mono">${v.odometer ? `${esc(fmtNumber(v.odometer))} mi` : '<span style="color:var(--text-muted)">—</span>'}</span>
+                ${v.odometerDate ? `<span class="spec-sub">as of ${esc(v.odometerDate)}</span>` : ""}
+              </div>
+              <div class="spec-item">
+                <span class="spec-label">Primary Driver</span>
+                <span class="spec-val">${esc(memberDisplayName(v.primaryDriver))}</span>
+              </div>
+              <div class="spec-item">
+                <span class="spec-label">Fuel / Powertrain</span>
+                <span class="spec-val">${v.fuelType ? esc(v.fuelType) : '<span style="color:var(--text-muted)">—</span>'}</span>
+              </div>
+              <div class="spec-item">
+                <span class="spec-label">Oil Type</span>
+                <span class="spec-val">${v.oilType ? esc(v.oilType) : '<span style="color:var(--text-muted)">—</span>'}</span>
+              </div>
+              <div class="spec-item">
+                <span class="spec-label">Tire Size / PSI</span>
+                <span class="spec-val">${v.tireSize ? esc(v.tireSize) : '<span style="color:var(--text-muted)">—</span>'}</span>
+              </div>
+              <div class="spec-item">
+                <span class="spec-label">Registration Expires</span>
+                <span class="spec-val">${expiryBadgeHtml(v.registrationExpires)}</span>
+              </div>
+              <div class="spec-item">
+                <span class="spec-label">Inspection / Smog</span>
+                <span class="spec-val">${expiryBadgeHtml(v.inspectionExpires)}</span>
+              </div>
+              <div class="spec-item">
+                <span class="spec-label">Insurance / Policy</span>
+                <span class="spec-val">${v.insurance ? esc(v.insurance) : '<span style="color:var(--text-muted)">—</span>'}</span>
+              </div>
+              <div class="spec-item">
+                <span class="spec-label">Purchase Date</span>
+                <span class="spec-val mono">${v.purchaseDate ? esc(v.purchaseDate) : '<span style="color:var(--text-muted)">—</span>'}</span>
+              </div>
+            </div>
+
+            ${v.notes ? `<div class="notes-box">${esc(v.notes)}</div>` : ""}
+          </section>
+
+          <section class="panel">
+            <div class="log-toolbar">
+              <div class="log-stats">
+                <h2 style="font-size:15.5px;font-weight:650">Maintenance Log</h2>
+                <span class="badge">${logs.length} ${logs.length === 1 ? "entry" : "entries"}</span>
+                ${totalSpend > 0 ? `<span class="badge green mono">Total: ${esc(fmtCurrency(totalSpend))}</span>` : ""}
+              </div>
+              <div class="panel-actions">
+                <select id="logCategoryFilter" aria-label="Filter log category">
+                  <option value="all">All Categories</option>
+                  ${categories.map((c) => `<option value="${esc(c)}" ${activeCategoryFilter === c ? "selected" : ""}>${esc(c)}</option>`).join("")}
+                </select>
+                <button class="primary small" id="btnLogService2">+ Log Service</button>
+              </div>
+            </div>
+
+            ${filteredLogs.length ? `
+              <div class="log-list">
+                ${filteredLogs.map((le) => {
+                  const nextBits = [];
+                  if (le.nextDueDate) nextBits.push(le.nextDueDate);
+                  if (le.nextDueMiles) nextBits.push(`${fmtNumber(le.nextDueMiles)} mi`);
+                  return `
+                    <div class="log-entry">
+                      <div class="log-entry-top">
+                        <div class="log-entry-left">
+                          <span class="log-date">${esc(le.date || "No date")}</span>
+                          <span class="log-service">${esc(le.service || "Service")}</span>
+                          ${le.category ? `<span class="badge">${esc(le.category)}</span>` : ""}
+                        </div>
+                        <div class="log-actions">
+                          <button class="small" data-edit-log="${esc(le.id)}">Edit</button>
+                          <button class="small danger" data-del-log="${esc(le.id)}">Delete</button>
+                        </div>
+                      </div>
+                      <div class="log-meta">
+                        ${le.odometer ? `<span>Odometer: <strong>${esc(fmtNumber(le.odometer))} mi</strong></span>` : ""}
+                        ${String(le.cost ?? "").trim() !== "" ? `<span>Cost: <strong>${esc(fmtCurrency(le.cost))}</strong></span>` : ""}
+                        ${le.shop ? `<span>Shop: <strong>${esc(le.shop)}</strong></span>` : ""}
+                        ${nextBits.length ? `<span>Next Due: <strong>${esc(nextBits.join(" / "))}</strong></span>` : ""}
+                      </div>
+                      ${le.notes ? `<div class="log-notes">${esc(le.notes)}</div>` : ""}
+                    </div>
+                  `;
+                }).join("")}
+              </div>
+            ` : `
+              <div class="empty-state">
+                <strong>No maintenance entries ${activeCategoryFilter !== "all" ? `in "${esc(activeCategoryFilter)}"` : "yet"}</strong>
+                <p>Click “+ Log Service” to record oil changes, tire rotations, inspections, or repairs.</p>
+              </div>
+            `}
+          </section>
+        `;
+
+        $("btnLogService").addEventListener("click", () => openLogModal(null));
+        $("btnLogService2").addEventListener("click", () => openLogModal(null));
+        $("btnEditVehicle").addEventListener("click", () => openVehicleModal(v));
+        $("btnQuickOdo").addEventListener("click", () => openOdoModal(v));
+        const copyBtn = $("btnCopyVin");
+        if (copyBtn) {
+          copyBtn.addEventListener("click", async () => {
+            try {
+              await navigator.clipboard.writeText(v.vin);
+              showToast("VIN copied to clipboard");
+            } catch {
+              showToast("VIN: " + v.vin);
+            }
+          });
+        }
+        $("logCategoryFilter").addEventListener("change", (e) => {
+          activeCategoryFilter = e.target.value;
+          renderDetail(v);
+        });
+        host.querySelectorAll("[data-edit-log]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const lid = btn.getAttribute("data-edit-log");
+            const entry = (v.maintenanceLog || []).find((x) => x.id === lid);
+            if (entry) openLogModal(entry);
+          });
+        });
+        host.querySelectorAll("[data-del-log]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const lid = btn.getAttribute("data-del-log");
+            const entry = (v.maintenanceLog || []).find((x) => x.id === lid);
+            if (!entry) return;
+            if (!confirm(`Delete maintenance entry "${entry.service || "Service"}" (${entry.date || ""})?`)) return;
+            v.maintenanceLog = (v.maintenanceLog || []).filter((x) => x.id !== lid);
+            render();
+            await saveDoc("Deleted maintenance entry");
+          });
+        });
+      }
+
+      /* ---------------- Vehicle Modal ---------------- */
+      function openVehicleModal(v) {
+        editingVehicleId = v ? v.id : null;
+        $("vehicleModalTitle").textContent = v ? `Edit ${vehicleTitle(v)}` : "Add Vehicle";
+        $("vNickname").value = v?.nickname || "";
+        $("vStatus").value = v?.status || "active";
+        $("vYear").value = v?.year || "";
+        $("vMake").value = v?.make || "";
+        $("vModel").value = v?.model || "";
+        $("vTrim").value = v?.trim || "";
+        $("vColor").value = v?.color || "";
+        $("vDriver").value = v?.primaryDriver || "";
+        $("vPlate").value = v?.licensePlate || "";
+        $("vVin").value = v?.vin || "";
+        $("vOdometer").value = v?.odometer ?? "";
+        $("vOdometerDate").value = v?.odometerDate || (v?.odometer ? todayLocal() : "");
+        $("vFuelType").value = v?.fuelType || "";
+        $("vOilType").value = v?.oilType || "";
+        $("vTireSize").value = v?.tireSize || "";
+        $("vInsurance").value = v?.insurance || "";
+        $("vRegExp").value = v?.registrationExpires || "";
+        $("vInspExp").value = v?.inspectionExpires || "";
+        $("vPurchaseDate").value = v?.purchaseDate || "";
+        $("vNotes").value = v?.notes || "";
+        $("btnDeleteVehicleModal").style.display = v ? "inline-block" : "none";
+        $("vehicleModal").classList.add("open");
+        $("vMake").focus();
+      }
+
+      function closeVehicleModal() {
+        $("vehicleModal").classList.remove("open");
+        editingVehicleId = null;
+      }
+
+      $("vehicleForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const odoVal = $("vOdometer").value.trim();
+        const payload = {
+          nickname: $("vNickname").value.trim(),
+          status: $("vStatus").value || "active",
+          year: $("vYear").value.trim(),
+          make: $("vMake").value.trim(),
+          model: $("vModel").value.trim(),
+          trim: $("vTrim").value.trim(),
+          color: $("vColor").value.trim(),
+          primaryDriver: $("vDriver").value,
+          licensePlate: $("vPlate").value.trim().toUpperCase(),
+          vin: $("vVin").value.trim().toUpperCase(),
+          odometer: odoVal ? Number(odoVal) : "",
+          odometerDate: odoVal ? ($("vOdometerDate").value || todayLocal()) : "",
+          fuelType: $("vFuelType").value,
+          oilType: $("vOilType").value.trim(),
+          tireSize: $("vTireSize").value.trim(),
+          insurance: $("vInsurance").value.trim(),
+          registrationExpires: $("vRegExp").value,
+          inspectionExpires: $("vInspExp").value,
+          purchaseDate: $("vPurchaseDate").value,
+          notes: $("vNotes").value.trim()
+        };
+
+        if (!Array.isArray(doc.vehicles)) doc.vehicles = [];
+        if (editingVehicleId) {
+          const idx = doc.vehicles.findIndex((x) => x.id === editingVehicleId);
+          if (idx >= 0) {
+            doc.vehicles[idx] = { ...doc.vehicles[idx], ...payload };
+            selectedVehicleId = editingVehicleId;
+          }
+        } else {
+          const newV = { id: makeId("veh"), ...payload, maintenanceLog: [] };
+          doc.vehicles.push(newV);
+          selectedVehicleId = newV.id;
+        }
+        const wasEdit = Boolean(editingVehicleId);
+        closeVehicleModal();
+        render();
+        await saveDoc(wasEdit ? "Updated vehicle" : "Added vehicle");
+      });
+
+      $("btnDeleteVehicleModal").addEventListener("click", async () => {
+        if (!editingVehicleId) return;
+        const v = (doc.vehicles || []).find((x) => x.id === editingVehicleId);
+        if (!v) return;
+        const logCount = (v.maintenanceLog || []).length;
+        const msg = `Delete "${vehicleTitle(v)}"${logCount ? ` and its ${logCount} maintenance log entries` : ""}?`;
+        if (!confirm(msg)) return;
+        doc.vehicles = (doc.vehicles || []).filter((x) => x.id !== editingVehicleId);
+        if (selectedVehicleId === editingVehicleId) selectedVehicleId = null;
+        closeVehicleModal();
+        render();
+        await saveDoc("Deleted vehicle");
+      });
+
+      /* ---------------- Maintenance Log Modal ---------------- */
+      function openLogModal(entry) {
+        const v = (doc.vehicles || []).find((x) => x.id === selectedVehicleId);
+        if (!v) return;
+        editingLogId = entry ? entry.id : null;
+        $("logModalTitle").textContent = entry ? `Edit Maintenance — ${vehicleTitle(v)}` : `Log Maintenance — ${vehicleTitle(v)}`;
+        $("lDate").value = entry?.date || todayLocal();
+        $("lCategory").value = entry?.category || "Oil & Fluids";
+        $("lService").value = entry?.service || "";
+        $("lOdometer").value = entry?.odometer ?? (entry ? "" : (v.odometer ?? ""));
+        $("lCost").value = entry?.cost ?? "";
+        $("lShop").value = entry?.shop || "";
+        $("lNextDate").value = entry?.nextDueDate || "";
+        $("lNextMiles").value = entry?.nextDueMiles ?? "";
+        $("lNotes").value = entry?.notes || "";
+        $("lSyncOdometer").checked = !entry;
+        $("btnDeleteLogModal").style.display = entry ? "inline-block" : "none";
+        $("logModal").classList.add("open");
+        $("lService").focus();
+      }
+
+      function closeLogModal() {
+        $("logModal").classList.remove("open");
+        editingLogId = null;
+      }
+
+      $("logForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const v = (doc.vehicles || []).find((x) => x.id === selectedVehicleId);
+        if (!v) return;
+        if (!Array.isArray(v.maintenanceLog)) v.maintenanceLog = [];
+
+        const odoRaw = $("lOdometer").value.trim();
+        const costRaw = $("lCost").value.trim();
+        const nextMilesRaw = $("lNextMiles").value.trim();
+        const entryData = {
+          date: $("lDate").value || todayLocal(),
+          category: $("lCategory").value || "Other",
+          service: $("lService").value.trim(),
+          odometer: odoRaw !== "" ? Number(odoRaw) : "",
+          cost: costRaw !== "" ? Number(costRaw) : "",
+          shop: $("lShop").value.trim(),
+          nextDueDate: $("lNextDate").value,
+          nextDueMiles: nextMilesRaw !== "" ? Number(nextMilesRaw) : "",
+          notes: $("lNotes").value.trim()
+        };
+
+        if (editingLogId) {
+          const idx = v.maintenanceLog.findIndex((x) => x.id === editingLogId);
+          if (idx >= 0) v.maintenanceLog[idx] = { ...v.maintenanceLog[idx], ...entryData };
+        } else {
+          v.maintenanceLog.push({ id: makeId("mlog"), ...entryData });
+        }
+
+        if ($("lSyncOdometer").checked && entryData.odometer !== "") {
+          const cur = Number(v.odometer) || 0;
+          if (entryData.odometer >= cur) {
+            v.odometer = entryData.odometer;
+            v.odometerDate = entryData.date;
+          }
+        }
+
+        const wasEdit = Boolean(editingLogId);
+        closeLogModal();
+        render();
+        await saveDoc(wasEdit ? "Updated maintenance entry" : "Logged maintenance entry");
+      });
+
+      $("btnDeleteLogModal").addEventListener("click", async () => {
+        if (!editingLogId) return;
+        const v = (doc.vehicles || []).find((x) => x.id === selectedVehicleId);
+        if (!v) return;
+        if (!confirm("Delete this maintenance entry?")) return;
+        v.maintenanceLog = (v.maintenanceLog || []).filter((x) => x.id !== editingLogId);
+        closeLogModal();
+        render();
+        await saveDoc("Deleted maintenance entry");
+      });
+
+      /* ---------------- Quick Odometer Modal ---------------- */
+      function openOdoModal(v) {
+        $("odoModalTitle").textContent = `Update Odometer — ${vehicleTitle(v)}`;
+        $("qOdometer").value = v.odometer ?? "";
+        $("qOdometerDate").value = todayLocal();
+        $("odoModal").classList.add("open");
+        $("qOdometer").focus();
+      }
+
+      function closeOdoModal() {
+        $("odoModal").classList.remove("open");
+      }
+
+      $("odoForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const v = (doc.vehicles || []).find((x) => x.id === selectedVehicleId);
+        if (!v) return;
+        v.odometer = Number($("qOdometer").value);
+        v.odometerDate = $("qOdometerDate").value || todayLocal();
+        closeOdoModal();
+        render();
+        await saveDoc("Updated odometer");
+      });
+
+      /* ---------------- Backdrop / Escape Close ---------------- */
+      [
+        ["vehicleModal", closeVehicleModal],
+        ["logModal", closeLogModal],
+        ["odoModal", closeOdoModal]
+      ].forEach(([id, fn]) => {
+        $(id).addEventListener("click", (e) => { if (e.target === $(id)) fn(); });
+      });
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") {
+          closeVehicleModal();
+          closeLogModal();
+          closeOdoModal();
+        }
+      });
+
+      $("btnCancelVehicle").addEventListener("click", closeVehicleModal);
+      $("btnCancelLog").addEventListener("click", closeLogModal);
+      $("btnCancelOdo").addEventListener("click", closeOdoModal);
+      $("btnAddVehicle").addEventListener("click", () => openVehicleModal(null));
+      $("searchInput").addEventListener("input", render);
+      $("statusFilter").addEventListener("change", render);
+
+      // Theme toggle
+      try {
+        if (localStorage.getItem("lifeos_theme") === "light") document.body.classList.add("light");
+      } catch {}
+      $("btnTheme").addEventListener("click", () => {
+        document.body.classList.toggle("light");
+        try {
+          localStorage.setItem("lifeos_theme", document.body.classList.contains("light") ? "light" : "dark");
+        } catch {}
+      });
+
+      async function loadAll() {
+        try {
+          setSyncStatus(false, "Loading...");
+          const [meRes, hhRes, vRes] = await Promise.all([
+            fetch("/api/auth/me"),
+            fetch("/api/household"),
+            fetch("/api/shared/vehicles")
+          ]);
+          if (meRes.ok) me = await meRes.json();
+          if (hhRes.ok) household = await hhRes.json();
+          if (!vRes.ok) throw new Error("HTTP " + vRes.status);
+          doc = await vRes.json();
+          if (!Array.isArray(doc.vehicles)) doc.vehicles = [];
+
+          $("pageTitle").textContent = `${household.householdName || "Family"} — Vehicles`;
+          populateDriverSelect();
+          if (doc.updatedAt) {
+            $("updatedAtText").textContent = `Updated ${new Date(doc.updatedAt).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}`;
+          }
+          setSyncStatus(true, "Synced");
+          render();
+        } catch (err) {
+          setSyncStatus(false, "Offline");
+          showToast("Failed to load vehicles: " + err.message);
+        }
+      }
+
+      $("btnReload").addEventListener("click", loadAll);
+      loadAll();
+    })();
+  </script>
+  <script src="lifeos-session.js"></script>
+</body>
+</html>

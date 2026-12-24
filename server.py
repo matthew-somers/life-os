@@ -61,6 +61,8 @@ INTERSTITIAL_FILE = DATA_DIR / "shared" / "interstitial.json"
 FINANCES_FILE = DATA_DIR / "shared" / "finances.json"
 HOUSE_FILE = DATA_DIR / "shared" / "house.json"
 MAINTENANCE_FILE = DATA_DIR / "shared" / "maintenance.json"
+STORAGE_FILE = DATA_DIR / "shared" / "storage.json"
+VEHICLES_FILE = DATA_DIR / "shared" / "vehicles.json"
 CONTACTS_FILE = DATA_DIR / "shared" / "contacts.json"
 FAMILY_TREE_FILE = DATA_DIR / "shared" / "family_tree.json"
 MEDIA_FILE = DATA_DIR / "shared" / "media.json"
@@ -102,6 +104,8 @@ SHARED_PAGES = {
     "/shopping.html",
     "/house.html",
     "/maintenance.html",
+    "/storage.html",
+    "/vehicles.html",
     "/contacts.html",
     "/family-tree.html",
     "/media.html",
@@ -138,6 +142,8 @@ SHARED_API_PAGE_MAP = {
     "/api/shared/finances": "/finances.html",
     "/api/shared/house": "/house.html",
     "/api/shared/maintenance": "/maintenance.html",
+    "/api/shared/storage": "/storage.html",
+    "/api/shared/vehicles": "/vehicles.html",
     "/api/shared/contacts": "/contacts.html",
     "/api/shared/family-tree": "/family-tree.html",
     "/api/shared/media": "/media.html",
@@ -646,6 +652,7 @@ def _default_household() -> dict:
                 {"id": "meals", "label": "Weekly Meals", "href": "/meals.html", "enabled": True, "status": "active"},
                 {"id": "shopping", "label": "Shopping List", "href": "/shopping.html", "enabled": True, "status": "active"},
                 {"id": "house", "label": "House", "href": "/house.html", "enabled": True, "status": "active"},
+                {"id": "vehicles", "label": "Vehicles", "href": "/vehicles.html", "enabled": True, "status": "active"},
                 {"id": "contacts", "label": "Contacts", "href": "/contacts.html", "enabled": True, "status": "active"},
                 {"id": "family-tree", "label": "Family Tree", "href": "/family-tree.html", "enabled": True, "status": "active"},
                 {"id": "media", "label": "Media & Books", "href": "/media.html", "enabled": True, "status": "active"},
@@ -873,6 +880,8 @@ MODULE_AI_CONSENT_PAGES: dict[str, tuple[str, ...]] = {
     "finances": ("/finances.html",),
     "house": ("/house.html",),
     "maintenance": ("/maintenance.html",),
+    "storage": ("/storage.html",),
+    "vehicles": ("/vehicles.html",),
     "contacts": ("/contacts.html",),
     "family-tree": ("/family-tree.html",),
     "media": ("/media.html",),
@@ -1695,6 +1704,83 @@ def summarize_shared_change(hh: dict, area: str, old_data: dict, new_data: dict)
             if tid not in new_t:
                 details.append(f"Removed maintenance task: {_trunc(item.get('title'), 55)}")
         summary = details[0] if len(details) == 1 else f"Updated Home Maintenance ({len(details) or 1} changes)"
+        return summary, details
+
+    if area == "storage":
+        old_locs = {str(l.get("id")): l for l in (old_data.get("locations") or []) if isinstance(l, dict) and l.get("id")}
+        new_locs = {str(l.get("id")): l for l in (new_data.get("locations") or []) if isinstance(l, dict) and l.get("id")}
+        loc_names = {lid: _trunc(loc.get("name") or "Location", 40) for lid, loc in new_locs.items()}
+        for lid, loc in new_locs.items():
+            lname = _trunc(loc.get("name"), 45)
+            if lid not in old_locs:
+                details.append(f"Added storage location: {lname}")
+            elif _strip_meta(old_locs[lid]) != _strip_meta(loc):
+                details.append(f"Updated storage location: {lname}")
+        for lid, loc in old_locs.items():
+            if lid not in new_locs:
+                details.append(f"Removed storage location: {_trunc(loc.get('name'), 45)}")
+
+        old_items = {str(it.get("id")): it for it in (old_data.get("items") or []) if isinstance(it, dict) and it.get("id")}
+        new_items = {str(it.get("id")): it for it in (new_data.get("items") or []) if isinstance(it, dict) and it.get("id")}
+        for iid, item in new_items.items():
+            iname = _trunc(item.get("name"), 50)
+            loc_label = loc_names.get(str(item.get("locationId") or ""), "")
+            loc_suffix = f" ({loc_label})" if loc_label else ""
+            if iid not in old_items:
+                details.append(f"Added storage item: {iname}{loc_suffix}")
+            elif _strip_meta(old_items[iid]) != _strip_meta(item):
+                if str(old_items[iid].get("locationId") or "") != str(item.get("locationId") or "") and loc_label:
+                    details.append(f"Moved storage item '{iname}' to {loc_label}")
+                else:
+                    details.append(f"Updated storage item: {iname}")
+        for iid, item in old_items.items():
+            if iid not in new_items:
+                details.append(f"Removed storage item: {_trunc(item.get('name'), 50)}")
+        summary = details[0] if len(details) == 1 else f"Updated Home Storage ({len(details) or 1} changes)"
+        return summary, details
+
+    if area == "vehicles":
+        def _veh_label(v: dict) -> str:
+            nick = str(v.get("nickname") or "").strip()
+            ymm = " ".join(str(v.get(k) or "").strip() for k in ("year", "make", "model") if str(v.get(k) or "").strip())
+            return _trunc(nick or ymm or "Vehicle", 50)
+
+        old_v = {str(v.get("id")): v for v in (old_data.get("vehicles") or []) if isinstance(v, dict) and v.get("id")}
+        new_v = {str(v.get("id")): v for v in (new_data.get("vehicles") or []) if isinstance(v, dict) and v.get("id")}
+        for vid, item in new_v.items():
+            label = _veh_label(item)
+            if vid not in old_v:
+                details.append(f"Added vehicle: {label}")
+            else:
+                ov = old_v[vid]
+                old_logs = {str(e.get("id")): e for e in (ov.get("maintenanceLog") or []) if isinstance(e, dict) and e.get("id")}
+                new_logs = {str(e.get("id")): e for e in (item.get("maintenanceLog") or []) if isinstance(e, dict) and e.get("id")}
+                log_changed = False
+                for lid, le in new_logs.items():
+                    svc = _trunc(le.get("service") or "service", 45)
+                    if lid not in old_logs:
+                        details.append(f"{label}: logged {svc} ({le.get('date') or 'no date'})")
+                        log_changed = True
+                    elif _strip_meta(old_logs[lid]) != _strip_meta(le):
+                        details.append(f"{label}: updated log '{svc}'")
+                        log_changed = True
+                for lid, le in old_logs.items():
+                    if lid not in new_logs:
+                        details.append(f"{label}: removed log '{_trunc(le.get('service') or 'service', 45)}'")
+                        log_changed = True
+                ov_no_logs = {k: v for k, v in _strip_meta(ov).items() if k != "maintenanceLog"}
+                nv_no_logs = {k: v for k, v in _strip_meta(item).items() if k != "maintenanceLog"}
+                if ov_no_logs != nv_no_logs:
+                    if str(ov.get("odometer") or "") != str(item.get("odometer") or "") and not log_changed and len(
+                        [k for k in nv_no_logs if nv_no_logs.get(k) != ov_no_logs.get(k) and k != "odometerDate"]
+                    ) == 1:
+                        details.append(f"{label}: updated odometer to {item.get('odometer')}")
+                    else:
+                        details.append(f"Updated vehicle info: {label}")
+        for vid, item in old_v.items():
+            if vid not in new_v:
+                details.append(f"Removed vehicle: {_veh_label(item)}")
+        summary = details[0] if len(details) == 1 else f"Updated Vehicles ({len(details) or 1} changes)"
         return summary, details
 
     if area == "shopping":
@@ -2556,6 +2642,25 @@ def default_maintenance_data() -> dict:
     }
 
 
+def default_storage_data() -> dict:
+    return {
+        "version": 1,
+        "updatedAt": None,
+        "notes": "",
+        "locations": [],
+        "items": [],
+    }
+
+
+def default_vehicles_data() -> dict:
+    return {
+        "version": 1,
+        "updatedAt": None,
+        "notes": "",
+        "vehicles": [],
+    }
+
+
 def default_shopping_data() -> dict:
     return {
         "version": 1,
@@ -2887,6 +2992,77 @@ def run_global_search(hh: dict, user: str, member: dict | None, query: str, limi
                 "Home Maintenance",
             )
 
+    # Shared: Home Storage Inventory
+    storage_doc = load_json(STORAGE_FILE, {})
+    storage_loc_map = {}
+    for loc in (storage_doc.get("locations") or []):
+        if isinstance(loc, dict) and loc.get("id"):
+            storage_loc_map[str(loc["id"])] = str(loc.get("name") or "").strip()
+            lmeta = " · ".join(
+                str(x).strip()
+                for x in (loc.get("area"), loc.get("notes"))
+                if str(x or "").strip()
+            )
+            maybe_add(
+                f"Location: {loc.get('name', '')}",
+                lmeta or "Storage location",
+                "storage.html",
+                "Home Storage",
+            )
+    for si in (storage_doc.get("items") or []):
+        if isinstance(si, dict):
+            loc_name = storage_loc_map.get(str(si.get("locationId") or ""), "Unassigned")
+            qty_s = f"Qty {si['quantity']}" if str(si.get("quantity") or "").strip() else ""
+            imeta = " · ".join(
+                str(x).strip()
+                for x in (loc_name, si.get("category"), qty_s, si.get("notes"))
+                if str(x or "").strip()
+            )
+            maybe_add(
+                si.get("name") or "Storage Item",
+                imeta,
+                "storage.html",
+                "Home Storage",
+            )
+
+    # Shared: Vehicles
+    vehicles_doc = load_json(VEHICLES_FILE, {})
+    for vh in (vehicles_doc.get("vehicles") or []):
+        if not isinstance(vh, dict):
+            continue
+        ymm = " ".join(str(vh.get(k) or "").strip() for k in ("year", "make", "model", "trim") if str(vh.get(k) or "").strip())
+        vtitle = str(vh.get("nickname") or "").strip() or ymm or "Vehicle"
+        vmeta = " · ".join(
+            str(x).strip()
+            for x in (
+                ymm if vtitle != ymm else "",
+                vh.get("color"),
+                f"Plate {vh['licensePlate']}" if vh.get("licensePlate") else "",
+                f"VIN {vh['vin']}" if vh.get("vin") else "",
+                f"{vh['odometer']} mi" if vh.get("odometer") else "",
+                vh.get("insurance"),
+                vh.get("notes"),
+            )
+            if str(x or "").strip()
+        )
+        maybe_add(vtitle, vmeta, "vehicles.html", "Vehicles")
+        for le in (vh.get("maintenanceLog") or []):
+            if not isinstance(le, dict):
+                continue
+            lmeta = " · ".join(
+                str(x).strip()
+                for x in (
+                    le.get("date"),
+                    le.get("category"),
+                    f"{le['odometer']} mi" if le.get("odometer") else "",
+                    f"${le['cost']}" if str(le.get("cost") or "").strip() else "",
+                    le.get("shop"),
+                    le.get("notes"),
+                )
+                if str(x or "").strip()
+            )
+            maybe_add(f"{vtitle}: {le.get('service') or 'Service'}", lmeta, "vehicles.html", "Vehicles")
+
     # Shared: Shopping List
     shopping = load_json(SHOPPING_FILE, {})
     for si in (shopping.get("items") or []):
@@ -3166,6 +3342,13 @@ def _merge_sync_json(rel_key: str, existing: dict, incoming: dict) -> dict:
         ],
         "maintenance.json": [
             ("tasks", ("id", "title")),
+        ],
+        "storage.json": [
+            ("locations", ("id", "name")),
+            ("items", ("id", "name")),
+        ],
+        "vehicles.json": [
+            ("vehicles", ("id", "vin", "licensePlate", "nickname")),
         ],
         "shopping.json": [
             ("items", ("id", "name")),
@@ -4951,6 +5134,24 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 self._send_json(500, {"error": str(exc)})
             return
 
+        if path == "/api/shared/storage":
+            if not self._require_access(hh, get_allowed_profiles_for_shared_page(hh, "/storage.html"), is_api=True):
+                return
+            try:
+                self._send_json(200, load_json(STORAGE_FILE, default_storage_data()))
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/shared/vehicles":
+            if not self._require_access(hh, get_allowed_profiles_for_shared_page(hh, "/vehicles.html"), is_api=True):
+                return
+            try:
+                self._send_json(200, load_json(VEHICLES_FILE, default_vehicles_data()))
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
         if path == "/api/shared/shopping":
             if not self._require_access(hh, get_allowed_profiles_for_shared_page(hh, "/shopping.html"), is_api=True):
                 return
@@ -6533,6 +6734,8 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             "/api/shared/finances",
             "/api/shared/house",
             "/api/shared/maintenance",
+            "/api/shared/storage",
+            "/api/shared/vehicles",
             "/api/shared/contacts",
             "/api/shared/family-tree",
             "/api/shared/media",
@@ -6554,6 +6757,8 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 "/api/shared/finances": (FINANCES_FILE, "finances", "/finances.html"),
                 "/api/shared/house": (HOUSE_FILE, "house", "/house.html"),
                 "/api/shared/maintenance": (MAINTENANCE_FILE, "maintenance", "/maintenance.html"),
+                "/api/shared/storage": (STORAGE_FILE, "storage", "/storage.html"),
+                "/api/shared/vehicles": (VEHICLES_FILE, "vehicles", "/vehicles.html"),
                 "/api/shared/contacts": (CONTACTS_FILE, "contacts", "/contacts.html"),
                 "/api/shared/family-tree": (FAMILY_TREE_FILE, "family-tree", "/family-tree.html"),
                 "/api/shared/media": (MEDIA_FILE, "media", "/media.html"),

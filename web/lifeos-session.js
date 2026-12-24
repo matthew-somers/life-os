@@ -7,6 +7,8 @@
     "/shopping.html",
     "/house.html",
     "/maintenance.html",
+    "/storage.html",
+    "/vehicles.html",
     "/contacts.html",
     "/family-tree.html",
     "/media.html",
@@ -23,6 +25,7 @@
 
   const TOP_NAV_EXCLUDED_PATHS = new Set([
     "/maintenance.html",
+    "/storage.html",
     "/housing.html",
     "/history.html",
     "/admin.html",
@@ -31,6 +34,7 @@
 
   const NAV_PARENT_MAP = {
     "/maintenance.html": "/house.html",
+    "/storage.html": "/house.html",
     "/housing.html": "/house.html"
   };
 
@@ -1563,7 +1567,10 @@
       });
     } else {
       enabledSharedPaths = new Set(modules.map(m => normPath(m.href)).filter(Boolean));
-      if (enabledSharedPaths.has("/house.html")) enabledSharedPaths.add("/maintenance.html");
+      if (enabledSharedPaths.has("/house.html")) {
+        enabledSharedPaths.add("/maintenance.html");
+        enabledSharedPaths.add("/storage.html");
+      }
       enabledSharedPaths.add("/history.html");
       enabledSharedPaths.add("/goal-page.html");
       enabledSharedPaths.add("/admin.html");
@@ -1805,6 +1812,7 @@
     });
     if (!isChild) {
       pushJump("/maintenance.html", "Home Maintenance", "House Sub-page");
+      pushJump("/storage.html", "Home Storage Inventory", "House Sub-page");
       pushJump("/history.html", "History & Audit", "Top Menu");
       pushJump("/dashboard-settings.html", "Dashboard Settings", "Top Menu");
       pushJump("/admin.html", "Admin Settings", "Top Menu");
@@ -2051,6 +2059,8 @@
         finances: "Financial Health",
         house: "House",
         maintenance: "Home Maintenance",
+        storage: "Home Storage",
+        vehicles: "Vehicles",
         meals: "Meals",
         sync: "Weekly Sync",
         conflicts: "Conflicts",

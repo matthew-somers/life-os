@@ -330,6 +330,42 @@ def _build_brief_data(hh: dict, pid: str, member: dict | None, days: int, mark_s
             ],
         }
 
+    if not _is_mod_restricted("vehicles"):
+        vdoc = srv.load_json(srv.VEHICLES_FILE, {})
+        soon_v = (datetime.now().astimezone().date() + timedelta(days=30)).isoformat()
+        veh_alerts = []
+        active_vehicles = [
+            v for v in (vdoc.get("vehicles") or [])
+            if isinstance(v, dict) and str(v.get("status") or "active") == "active"
+        ]
+        for v in active_vehicles:
+            ymm = " ".join(str(v.get(k) or "").strip() for k in ("year", "make", "model") if str(v.get(k) or "").strip())
+            vname = str(v.get("nickname") or "").strip() or ymm or "Vehicle"
+            for label, field in (("Registration", "registrationExpires"), ("Inspection", "inspectionExpires")):
+                ds = str(v.get(field) or "").strip()
+                if ds and ds <= soon_v:
+                    veh_alerts.append({"vehicle": vname, "item": label, "due": ds})
+            seen_svc = set()
+            logs_sorted = sorted(
+                [le for le in (v.get("maintenanceLog") or []) if isinstance(le, dict)],
+                key=lambda x: str(x.get("date") or ""),
+                reverse=True,
+            )
+            for le in logs_sorted:
+                svc = str(le.get("service") or "").strip()
+                sk = svc.lower()
+                if not sk or sk in seen_svc:
+                    continue
+                seen_svc.add(sk)
+                nd = str(le.get("nextDueDate") or "").strip()
+                if nd and nd <= soon_v:
+                    veh_alerts.append({"vehicle": vname, "item": srv._trunc(svc, 40), "due": nd})
+        veh_alerts.sort(key=lambda x: str(x.get("due") or "9999-99-99"))
+        brief["vehicles"] = {
+            "activeCount": len(active_vehicles),
+            "dueSoon": veh_alerts[:5],
+        }
+
     if not _is_mod_restricted("conflicts"):
         conflicts = srv.load_json(srv.CONFLICTS_FILE, {}).get("conflicts") or []
         open_conflicts = [
@@ -556,6 +592,11 @@ def _render_brief_md(b: dict) -> str:
     if hm.get("dueSoon"):
         items = "; ".join(f"{t['title']} ({t['nextDue']})" for t in hm["dueSoon"])
         lines.append(f"- **Home Maintenance Due Soon ({hm.get('dueCount', len(hm['dueSoon']))}):** {items}")
+
+    vh = b.get("vehicles") or {}
+    if vh.get("dueSoon"):
+        items = "; ".join(f"{x['vehicle']} {x['item']} ({x['due']})" for x in vh["dueSoon"])
+        lines.append(f"- **Vehicles Due Soon ({len(vh['dueSoon'])}):** {items}")
 
     sy = b.get("sync") or {}
     if sy.get("openAgenda"):
@@ -829,6 +870,35 @@ def cmd_read(args: argparse.Namespace) -> int:
             tasks = [t for t in tasks if not t.get("paused")]
         tasks.sort(key=lambda t: (bool(t.get("paused")), str(t.get("nextDue") or "9999-99-99")))
         result = {"updatedAt": hm.get("updatedAt"), "count": len(tasks), "tasks": tasks}
+
+    elif mod == "storage":
+        st = srv.load_json(srv.STORAGE_FILE, srv.default_storage_data())
+        locs = [l for l in (st.get("locations") or []) if isinstance(l, dict)]
+        items = [it for it in (st.get("items") or []) if isinstance(it, dict)]
+        result = {
+            "updatedAt": st.get("updatedAt"),
+            "locationCount": len(locs),
+            "itemCount": len(items),
+            "locations": locs,
+            "items": items,
+        }
+
+    elif mod == "vehicles":
+        vd = srv.load_json(srv.VEHICLES_FILE, srv.default_vehicles_data())
+        vehs = [v for v in (vd.get("vehicles") or []) if isinstance(v, dict)]
+        if not show_all:
+            vehs = [v for v in vehs if str(v.get("status") or "active") == "active"]
+        out_vehs = []
+        for v in vehs:
+            item = dict(v)
+            logs = sorted(
+                [le for le in (v.get("maintenanceLog") or []) if isinstance(le, dict)],
+                key=lambda x: str(x.get("date") or ""),
+                reverse=True,
+            )
+            item["maintenanceLog"] = logs if show_all else logs[:limit]
+            out_vehs.append(item)
+        result = {"updatedAt": vd.get("updatedAt"), "count": len(out_vehs), "vehicles": out_vehs}
 
     elif mod == "shopping":
         sh = srv.load_json(srv.SHOPPING_FILE, srv.default_shopping_data())
@@ -1150,6 +1220,92 @@ def _render_module_md(mod: str, data: dict, show_all: bool = False) -> str:
             last_s = f" · last {t['lastCompleted']}" if t.get("lastCompleted") else ""
             note_s = f" — {t['notes']}" if t.get("notes") else ""
             lines.append(f"- `{t.get('id', '')}` **{t.get('title', '')}**{who}{status} — {cad} · next `{t.get('nextDue') or 'unscheduled'}`{last_s}{note_s}")
+        return "\n".join(lines) + "\n"
+
+    if mod == "storage":
+        locs = [l for l in (data.get("locations") or []) if isinstance(l, dict)]
+        items = [it for it in (data.get("items") or []) if isinstance(it, dict)]
+        lines.append(f"# Home Storage Inventory ({len(locs)} locations · {len(items)} items)")
+        if not locs and not items:
+            lines.append("\nNo storage locations or items logged.")
+            return "\n".join(lines) + "\n"
+        loc_map = {str(l.get("id") or ""): l for l in locs if l.get("id")}
+        by_loc: dict[str, list[dict]] = {lid: [] for lid in loc_map}
+        unassigned: list[dict] = []
+        for it in items:
+            lid = str(it.get("locationId") or "")
+            if lid in by_loc:
+                by_loc[lid].append(it)
+            else:
+                unassigned.append(it)
+        for l in locs:
+            lid = str(l.get("id") or "")
+            area_s = f" [{l['area']}]" if str(l.get("area") or "").strip() else ""
+            lines.append(f"\n## {l.get('name', 'Unnamed')}{area_s} (`{lid}`)")
+            if str(l.get("notes") or "").strip():
+                lines.append(f"_{l['notes']}_")
+            litems = by_loc.get(lid) or []
+            if not litems:
+                lines.append("- _(empty)_")
+            for it in litems:
+                bits = [x for x in (f"Qty {it['quantity']}" if it.get("quantity") else "", it.get("category") or "") if x]
+                meta_s = f" ({' · '.join(bits)})" if bits else ""
+                note_s = f" — {it['notes']}" if str(it.get("notes") or "").strip() else ""
+                lines.append(f"- `{it.get('id', '')}` **{it.get('name', '')}**{meta_s}{note_s}")
+        if unassigned:
+            lines.append("\n## Unassigned")
+            for it in unassigned:
+                bits = [x for x in (f"Qty {it['quantity']}" if it.get("quantity") else "", it.get("category") or "") if x]
+                meta_s = f" ({' · '.join(bits)})" if bits else ""
+                note_s = f" — {it['notes']}" if str(it.get("notes") or "").strip() else ""
+                lines.append(f"- `{it.get('id', '')}` **{it.get('name', '')}**{meta_s}{note_s}")
+        return "\n".join(lines) + "\n"
+
+    if mod == "vehicles":
+        vehs = data.get("vehicles") or []
+        lines.append(f"# Vehicles ({len(vehs)} {'all' if show_all else 'active'})")
+        if not vehs:
+            lines.append("\nNo vehicles recorded.")
+        for v in vehs:
+            if not isinstance(v, dict):
+                continue
+            ymm = " ".join(str(v.get(k) or "").strip() for k in ("year", "make", "model", "trim") if str(v.get(k) or "").strip())
+            title = str(v.get("nickname") or "").strip() or ymm or "Vehicle"
+            sub = f" ({ymm})" if title != ymm and ymm else ""
+            st = f" [{v.get('status')}]" if v.get("status") and v.get("status") != "active" else ""
+            bits = []
+            if v.get("licensePlate"):
+                bits.append(f"Plate `{v['licensePlate']}`")
+            if v.get("odometer"):
+                bits.append(f"{v['odometer']} mi")
+            if v.get("registrationExpires"):
+                bits.append(f"Reg exp {v['registrationExpires']}")
+            if v.get("inspectionExpires"):
+                bits.append(f"Insp due {v['inspectionExpires']}")
+            lines.append(f"\n## `{v.get('id', '')}` {title}{sub}{st}")
+            if bits:
+                lines.append("- " + " · ".join(bits))
+            if v.get("vin"):
+                lines.append(f"- VIN: `{v['vin']}`")
+            logs = v.get("maintenanceLog") or []
+            if logs:
+                lines.append(f"- Maintenance Log ({len(logs)} shown):")
+                for le in logs:
+                    if not isinstance(le, dict):
+                        continue
+                    mbits = []
+                    if le.get("category"):
+                        mbits.append(le["category"])
+                    if le.get("odometer"):
+                        mbits.append(f"{le['odometer']} mi")
+                    if str(le.get("cost") or "").strip():
+                        mbits.append(f"${le['cost']}")
+                    if le.get("shop"):
+                        mbits.append(le["shop"])
+                    tail = f" ({' · '.join(mbits)})" if mbits else ""
+                    lines.append(f"  - `{le.get('date') or 'no-date'}` **{le.get('service') or 'Service'}**{tail}")
+            else:
+                lines.append("- Maintenance Log: none")
         return "\n".join(lines) + "\n"
 
     if mod == "shopping":
@@ -1909,6 +2065,77 @@ def cmd_maintenance_add(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_storage_location_add(args: argparse.Namespace) -> int:
+    hh = _require_enrolled()
+    pid, _ = _resolve_profile(hh, args.profile)
+    old_data = srv.load_json(srv.STORAGE_FILE, srv.default_storage_data())
+    new_data = json.loads(json.dumps(old_data))
+    now = srv.now_iso()
+    lid = f"loc-{secrets.token_hex(3)}"
+    rec = {
+        "id": lid,
+        "name": args.name.strip(),
+        "area": args.area.strip(),
+        "notes": args.notes.strip(),
+        "createdAt": now,
+        "updatedAt": now,
+    }
+    new_data.setdefault("locations", []).append(rec)
+    new_data["updatedAt"] = now
+    srv.atomic_write_json(srv.STORAGE_FILE, new_data)
+    summary, details = srv.summarize_shared_change(hh, "storage", old_data, new_data)
+    if summary:
+        srv.append_activity(hh, pid, args.source, "storage", "/storage.html", summary, details)
+    print(f"Added storage location `{lid}`: {rec['name']}")
+    return 0
+
+
+def cmd_storage_item_add(args: argparse.Namespace) -> int:
+    hh = _require_enrolled()
+    pid, _ = _resolve_profile(hh, args.profile)
+    old_data = srv.load_json(srv.STORAGE_FILE, srv.default_storage_data())
+    new_data = json.loads(json.dumps(old_data))
+    now = srv.now_iso()
+    loc_id = ""
+    raw_loc = (args.location or "").strip()
+    if raw_loc:
+        for l in (new_data.get("locations") or []):
+            if not isinstance(l, dict):
+                continue
+            if raw_loc.lower() in (str(l.get("id") or "").lower(), str(l.get("name") or "").lower()):
+                loc_id = str(l.get("id") or "")
+                break
+        if not loc_id:
+            loc_id = f"loc-{secrets.token_hex(3)}"
+            new_data.setdefault("locations", []).append({
+                "id": loc_id,
+                "name": raw_loc,
+                "area": "",
+                "notes": "",
+                "createdAt": now,
+                "updatedAt": now,
+            })
+    iid = f"itm-{secrets.token_hex(3)}"
+    rec = {
+        "id": iid,
+        "name": args.name.strip(),
+        "locationId": loc_id,
+        "quantity": args.qty.strip(),
+        "category": args.category.strip(),
+        "notes": args.notes.strip(),
+        "createdAt": now,
+        "updatedAt": now,
+    }
+    new_data.setdefault("items", []).append(rec)
+    new_data["updatedAt"] = now
+    srv.atomic_write_json(srv.STORAGE_FILE, new_data)
+    summary, details = srv.summarize_shared_change(hh, "storage", old_data, new_data)
+    if summary:
+        srv.append_activity(hh, pid, args.source, "storage", "/storage.html", summary, details)
+    print(f"Added storage item `{iid}`: {rec['name']}")
+    return 0
+
+
 def cmd_maintenance_done(args: argparse.Namespace) -> int:
     hh = _require_enrolled()
     pid, member = _resolve_profile(hh, args.profile)
@@ -1940,6 +2167,97 @@ def cmd_maintenance_done(args: argparse.Namespace) -> int:
     if summary:
         srv.append_activity(hh, pid, args.source, "maintenance", "/maintenance.html", summary, details)
     print(f"Completed '{found['title']}' on {done_date} · next due: {found['nextDue']}")
+    return 0
+
+
+def cmd_vehicle_add(args: argparse.Namespace) -> int:
+    hh = _require_enrolled()
+    pid, _ = _resolve_profile(hh, args.profile)
+    old_data = srv.load_json(srv.VEHICLES_FILE, srv.default_vehicles_data())
+    new_data = json.loads(json.dumps(old_data))
+    vid = f"veh-{secrets.token_hex(3)}"
+    rec = {
+        "id": vid,
+        "nickname": args.nickname.strip(),
+        "year": str(args.year or "").strip(),
+        "make": args.make.strip(),
+        "model": args.model.strip(),
+        "trim": args.trim.strip(),
+        "color": args.color.strip(),
+        "licensePlate": args.plate.strip().upper(),
+        "vin": args.vin.strip().upper(),
+        "odometer": args.odometer if args.odometer is not None else "",
+        "odometerDate": srv.today_local() if args.odometer is not None else "",
+        "primaryDriver": args.driver.strip(),
+        "fuelType": args.fuel.strip(),
+        "tireSize": args.tire_size.strip(),
+        "oilType": args.oil_type.strip(),
+        "insurance": args.insurance.strip(),
+        "registrationExpires": args.reg_exp.strip(),
+        "inspectionExpires": args.insp_exp.strip(),
+        "purchaseDate": args.purchase_date.strip(),
+        "status": args.status,
+        "notes": args.notes.strip(),
+        "maintenanceLog": [],
+    }
+    new_data.setdefault("vehicles", []).append(rec)
+    new_data["updatedAt"] = srv.now_iso()
+    srv.atomic_write_json(srv.VEHICLES_FILE, new_data)
+    summary, details = srv.summarize_shared_change(hh, "vehicles", old_data, new_data)
+    if summary:
+        srv.append_activity(hh, pid, args.source, "vehicles", "/vehicles.html", summary, details)
+    label = rec["nickname"] or " ".join(x for x in (rec["year"], rec["make"], rec["model"]) if x)
+    print(f"Added vehicle `{vid}`: {label}")
+    return 0
+
+
+def cmd_vehicle_log(args: argparse.Namespace) -> int:
+    hh = _require_enrolled()
+    pid, _ = _resolve_profile(hh, args.profile)
+    old_data = srv.load_json(srv.VEHICLES_FILE, srv.default_vehicles_data())
+    new_data = json.loads(json.dumps(old_data))
+    needle = args.vehicle.strip().lower()
+    target = None
+    for v in (new_data.get("vehicles") or []):
+        if not isinstance(v, dict):
+            continue
+        hay = " ".join(
+            str(v.get(k) or "") for k in ("id", "nickname", "year", "make", "model", "licensePlate", "vin")
+        ).lower()
+        if str(v.get("id") or "").lower() == needle or needle in hay:
+            target = v
+            break
+    if not target:
+        _die(f"No vehicle matched '{args.vehicle}'.", code=1)
+    log_date = args.date.strip() or srv.today_local()
+    entry = {
+        "id": f"mlog-{secrets.token_hex(3)}",
+        "date": log_date,
+        "service": args.service.strip(),
+        "category": args.category.strip() or "Other",
+        "odometer": args.odometer if args.odometer is not None else "",
+        "cost": args.cost if args.cost is not None else "",
+        "shop": args.shop.strip(),
+        "nextDueDate": args.next_due_date.strip(),
+        "nextDueMiles": args.next_due_miles if args.next_due_miles is not None else "",
+        "notes": args.notes.strip(),
+    }
+    target.setdefault("maintenanceLog", []).append(entry)
+    if args.odometer is not None:
+        try:
+            cur_odo = int(float(target.get("odometer") or 0))
+        except (TypeError, ValueError):
+            cur_odo = 0
+        if args.odometer >= cur_odo:
+            target["odometer"] = args.odometer
+            target["odometerDate"] = log_date
+    new_data["updatedAt"] = srv.now_iso()
+    srv.atomic_write_json(srv.VEHICLES_FILE, new_data)
+    summary, details = srv.summarize_shared_change(hh, "vehicles", old_data, new_data)
+    if summary:
+        srv.append_activity(hh, pid, args.source, "vehicles", "/vehicles.html", summary, details)
+    vlabel = target.get("nickname") or " ".join(str(target.get(k) or "") for k in ("year", "make", "model") if target.get(k))
+    print(f"Logged '{entry['service']}' on {log_date} for {vlabel}")
     return 0
 
 
@@ -2398,6 +2716,8 @@ def build_parser() -> argparse.ArgumentParser:
             "shopping",
             "house",
             "maintenance",
+            "storage",
+            "vehicles",
             "contacts",
             "family-tree",
             "media",
@@ -2530,6 +2850,63 @@ def build_parser() -> argparse.ArgumentParser:
     shmd.add_argument("--note", default="", help="Optional completion note.")
     shmd.add_argument("--source", default="chat")
     shmd.set_defaults(func=cmd_maintenance_done)
+
+    ssla = sub.add_parser("storage-location-add", help="Add a storage location to shared/storage.json + log activity.")
+    ssla.add_argument("--profile", required=True)
+    ssla.add_argument("--name", required=True)
+    ssla.add_argument("--area", default="")
+    ssla.add_argument("--notes", default="")
+    ssla.add_argument("--source", default="chat")
+    ssla.set_defaults(func=cmd_storage_location_add)
+
+    ssia = sub.add_parser("storage-item-add", help="Add a storage item to shared/storage.json + log activity.")
+    ssia.add_argument("--profile", required=True)
+    ssia.add_argument("--name", required=True)
+    ssia.add_argument("--location", default="", help="Location id or name (created automatically if new).")
+    ssia.add_argument("--qty", default="")
+    ssia.add_argument("--category", default="")
+    ssia.add_argument("--notes", default="")
+    ssia.add_argument("--source", default="chat")
+    ssia.set_defaults(func=cmd_storage_item_add)
+
+    sva = sub.add_parser("vehicle-add", help="Add a vehicle to shared/vehicles.json + log activity.")
+    sva.add_argument("--profile", required=True)
+    sva.add_argument("--make", required=True)
+    sva.add_argument("--model", required=True)
+    sva.add_argument("--year", default="")
+    sva.add_argument("--trim", default="")
+    sva.add_argument("--nickname", default="")
+    sva.add_argument("--color", default="")
+    sva.add_argument("--plate", default="")
+    sva.add_argument("--vin", default="")
+    sva.add_argument("--odometer", type=int, default=None)
+    sva.add_argument("--driver", default="")
+    sva.add_argument("--fuel", default="")
+    sva.add_argument("--tire-size", default="")
+    sva.add_argument("--oil-type", default="")
+    sva.add_argument("--insurance", default="")
+    sva.add_argument("--reg-exp", default="")
+    sva.add_argument("--insp-exp", default="")
+    sva.add_argument("--purchase-date", default="")
+    sva.add_argument("--status", choices=("active", "sold", "archived"), default="active")
+    sva.add_argument("--notes", default="")
+    sva.add_argument("--source", default="chat")
+    sva.set_defaults(func=cmd_vehicle_add)
+
+    svl = sub.add_parser("vehicle-log", help="Log a maintenance entry for a vehicle in shared/vehicles.json + log activity.")
+    svl.add_argument("--profile", required=True)
+    svl.add_argument("--vehicle", required=True, help="Vehicle id, nickname, make/model, plate, or VIN substring.")
+    svl.add_argument("--service", required=True, help="Service performed (e.g. Oil & Filter Change).")
+    svl.add_argument("--date", default="", help="Service date YYYY-MM-DD (default: today).")
+    svl.add_argument("--category", default="Oil & Fluids")
+    svl.add_argument("--odometer", type=int, default=None)
+    svl.add_argument("--cost", type=float, default=None)
+    svl.add_argument("--shop", default="")
+    svl.add_argument("--next-due-date", default="")
+    svl.add_argument("--next-due-miles", type=int, default=None)
+    svl.add_argument("--notes", default="")
+    svl.add_argument("--source", default="chat")
+    svl.set_defaults(func=cmd_vehicle_log)
 
     saa = sub.add_parser("agenda-add", help="Add a Weekly Sync agenda item + log activity.")
     saa.add_argument("--profile", required=True)

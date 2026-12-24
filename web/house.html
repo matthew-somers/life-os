@@ -242,6 +242,7 @@
       <span class="sub-tabs-label">House</span>
       <a href="house.html" class="sub-tab active">House Facts</a>
       <a href="maintenance.html" class="sub-tab">Home Maintenance</a>
+      <a href="storage.html" class="sub-tab">Home Storage</a>
       <a href="housing.html" class="sub-tab">Housing Financial Model</a>
     </nav>
 
@@ -254,6 +255,14 @@
         </div>
         <div class="subpage-desc" id="maintSummary">Recurring upkeep, seasonal checks, and filter/service reminders.</div>
         <span class="subpage-cta">Open Home Maintenance →</span>
+      </a>
+      <a href="storage.html" class="subpage-card">
+        <div class="subpage-head">
+          <span class="subpage-title">Home Storage Inventory</span>
+          <span class="badge accent" id="storageBadge">Loading...</span>
+        </div>
+        <div class="subpage-desc" id="storageSummary">Track storage locations across the house, individual items, and notes.</div>
+        <span class="subpage-cta">Open Home Storage →</span>
       </a>
       <a href="housing.html" class="subpage-card purple-top" id="housingSubCard">
         <div class="subpage-head">
@@ -820,11 +829,32 @@
       }
     }
 
-    $("btnReload").onclick = () => { loadHouse(); loadMaintenancePreview(); showToast("Reloaded from disk"); };
+    async function loadStoragePreview() {
+      try {
+        const res = await fetch("/api/shared/storage", { cache: "no-store" });
+        if (!res.ok) return;
+        const s = await res.json();
+        const locs = Array.isArray(s.locations) ? s.locations : [];
+        const items = Array.isArray(s.items) ? s.items : [];
+        const badge = $("storageBadge");
+        badge.className = "badge accent";
+        badge.textContent = `${items.length} item${items.length === 1 ? "" : "s"}`;
+        if (locs.length || items.length) {
+          $("storageSummary").textContent = `${locs.length} location${locs.length === 1 ? "" : "s"} · ${items.length} tracked item${items.length === 1 ? "" : "s"}`;
+        } else {
+          $("storageSummary").textContent = "No storage locations or items logged yet.";
+        }
+      } catch {
+        $("storageBadge").textContent = "Inventory";
+      }
+    }
+
+    $("btnReload").onclick = () => { loadHouse(); loadMaintenancePreview(); loadStoragePreview(); showToast("Reloaded from disk"); };
 
     applyThemeFromStorage();
     loadHouse();
     loadMaintenancePreview();
+    loadStoragePreview();
   </script>
   <script src="lifeos-session.js"></script>
 </body>

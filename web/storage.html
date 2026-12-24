@@ -1,0 +1,1038 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Family Life OS — Home Storage Inventory</title>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#0d1117" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Life OS" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <link rel="icon" type="image/png" href="reminder.png" />
+  <style>
+    :root {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface-2: #1f2630;
+      --border: #2d3540;
+      --border-hover: #445060;
+      --text: #e6edf3;
+      --text-muted: #8b949e;
+      --accent: #58a6ff;
+      --accent-soft: rgba(88, 166, 255, 0.14);
+      --green: #3fb950;
+      --green-soft: rgba(63, 185, 80, 0.14);
+      --yellow: #d29922;
+      --yellow-soft: rgba(210, 153, 34, 0.15);
+      --red: #f85149;
+      --red-soft: rgba(248, 81, 73, 0.14);
+      --purple: #a371f7;
+      --purple-soft: rgba(163, 113, 247, 0.15);
+      --gray-soft: rgba(139, 148, 158, 0.16);
+      --radius: 10px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body.light {
+      --bg: #f6f8fa;
+      --surface: #ffffff;
+      --surface-2: #f0f3f6;
+      --border: #d0d7de;
+      --border-hover: #afb8c1;
+      --text: #1f2328;
+      --text-muted: #57606a;
+      --accent: #0969da;
+      --accent-soft: rgba(9, 105, 218, 0.1);
+      --green: #1a7f37;
+      --green-soft: rgba(26, 127, 55, 0.1);
+      --yellow: #9a6700;
+      --yellow-soft: rgba(154, 103, 0, 0.12);
+      --red: #cf222e;
+      --red-soft: rgba(207, 34, 46, 0.1);
+      --purple: #8250df;
+      --purple-soft: rgba(130, 80, 223, 0.12);
+      --gray-soft: rgba(87, 96, 106, 0.12);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg); color: var(--text); font-family: var(--sans);
+      font-size: 14px; line-height: 1.45; min-height: 100vh; padding: 20px;
+    }
+    .container { max-width: 1360px; margin: 0 auto; }
+
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--border); margin-bottom: 16px;
+    }
+    .title-group h1 { font-size: 20px; font-weight: 650; letter-spacing: -0.02em; }
+    .subtitle-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 3px; font-size: 12px; color: var(--text-muted); }
+    .sync-pill {
+      display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px;
+      border-radius: 99px; font-size: 11px; font-weight: 600; font-family: var(--mono);
+    }
+    .sync-pill.synced { background: var(--green-soft); color: var(--green); }
+    .sync-pill.local { background: var(--yellow-soft); color: var(--yellow); }
+
+    .header-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .reminder-thumb {
+      width: 52px; height: 52px; border-radius: 10px; object-fit: cover; object-position: center 35%;
+      border: 2px solid var(--accent); flex-shrink: 0;
+    }
+
+    button, select, input, textarea {
+      font-family: inherit; font-size: 13px; color: var(--text);
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 6px; padding: 6px 10px; outline: none;
+    }
+    button { cursor: pointer; font-weight: 500; }
+    button:hover, select:hover, input:focus, textarea:focus { border-color: var(--border-hover); }
+    button.primary { background: var(--accent); color: #fff; border-color: transparent; }
+    button.primary:hover { filter: brightness(1.08); }
+    button.small { padding: 4px 9px; font-size: 12px; }
+    button.danger { color: var(--red); }
+
+    .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+    .tab-btn {
+      background: transparent; border: 1px solid transparent; color: var(--text-muted);
+      padding: 7px 14px; border-radius: 7px; font-weight: 600; text-decoration: none;
+      display: inline-flex; align-items: center; gap: 5px; font-size: 13px;
+    }
+    .tab-btn:hover { color: var(--text); border-color: var(--border); }
+    .tab-btn.active { background: var(--surface); border-color: var(--border); color: var(--text); }
+
+    .sub-tabs {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+      padding: 6px 10px; margin-bottom: 16px;
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+    }
+    .sub-tabs-label {
+      font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
+      color: var(--text-muted); margin-right: 4px;
+    }
+    .sub-tab {
+      text-decoration: none; color: var(--text-muted); font-size: 12.5px; font-weight: 600;
+      padding: 5px 11px; border-radius: 7px; border: 1px solid transparent;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .sub-tab:hover { color: var(--text); background: var(--surface-2); border-color: var(--border); }
+    .sub-tab.active { color: var(--accent); background: var(--accent-soft); border-color: var(--accent); }
+
+    .kpi-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 10px; margin-bottom: 16px;
+    }
+    .kpi-card {
+      background: var(--surface); border: 1px solid var(--border); border-top: 3px solid var(--accent);
+      border-radius: var(--radius); padding: 12px 14px;
+    }
+    .kpi-card.green-top { border-top-color: var(--green); }
+    .kpi-card.purple-top { border-top-color: var(--purple); }
+    .kpi-card.yellow-top { border-top-color: var(--yellow); }
+    .kpi-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); font-weight: 650; }
+    .kpi-val { font-size: 24px; font-weight: 700; font-family: var(--mono); margin: 2px 0; }
+    .kpi-sub { font-size: 11.5px; color: var(--text-muted); }
+
+    .toolbar {
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 10px 12px; margin-bottom: 16px;
+    }
+    .toolbar input[type="search"] { flex: 1 1 220px; min-width: 180px; }
+    .toolbar select { min-width: 160px; }
+    .view-toggle { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+    .view-toggle button {
+      border: none; border-radius: 0; background: var(--surface-2); color: var(--text-muted);
+      padding: 6px 11px; font-size: 12px; font-weight: 600;
+    }
+    .view-toggle button.active { background: var(--accent-soft); color: var(--accent); }
+
+    .badge {
+      display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 99px;
+      font-size: 11px; font-weight: 600; background: var(--gray-soft); color: var(--text-muted);
+    }
+    .badge.accent { background: var(--accent-soft); color: var(--accent); }
+    .badge.green { background: var(--green-soft); color: var(--green); }
+    .badge.yellow { background: var(--yellow-soft); color: var(--yellow); }
+    .badge.purple { background: var(--purple-soft); color: var(--purple); }
+
+    .locations-stack { display: flex; flex-direction: column; gap: 14px; }
+    .location-panel {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); overflow: hidden;
+    }
+    .location-panel.unassigned-panel { border-left: 3px solid var(--yellow); }
+    .location-head {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 10px; padding: 12px 16px; background: var(--surface);
+      border-bottom: 1px solid var(--border);
+    }
+    .location-panel.collapsed .location-head { border-bottom: none; }
+    .location-panel.collapsed .location-body { display: none; }
+    .location-title-wrap {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 8px; cursor: pointer; flex: 1; min-width: 200px;
+    }
+    .collapse-caret { font-family: var(--mono); font-size: 12px; color: var(--text-muted); width: 14px; display: inline-block; }
+    .location-name { font-size: 15px; font-weight: 650; }
+    .location-note { font-size: 12px; color: var(--text-muted); margin-top: 2px; width: 100%; padding-left: 22px; }
+    .location-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+
+    .location-body { padding: 12px 16px; }
+    .items-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+      gap: 10px;
+    }
+    .item-card {
+      background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px;
+      padding: 11px 12px; display: flex; flex-direction: column; gap: 7px;
+      transition: border-color 0.12s;
+    }
+    .item-card:hover { border-color: var(--border-hover); }
+    .item-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+    .item-name { font-size: 14px; font-weight: 650; line-height: 1.3; word-break: break-word; }
+    .item-meta { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+    .item-notes {
+      font-size: 12.5px; color: var(--text-muted); background: var(--surface);
+      border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px;
+      white-space: pre-wrap; word-break: break-word;
+    }
+    .item-actions {
+      display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+      padding-top: 6px; border-top: 1px solid var(--border); margin-top: auto;
+    }
+
+    .flat-list { display: flex; flex-direction: column; gap: 8px; }
+    .flat-row {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+      padding: 10px 14px; display: flex; flex-wrap: wrap; justify-content: space-between;
+      align-items: flex-start; gap: 10px;
+    }
+    .flat-row:hover { border-color: var(--border-hover); }
+    .flat-main { flex: 1 1 320px; display: flex; flex-direction: column; gap: 4px; }
+    .flat-title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .flat-notes { font-size: 12.5px; color: var(--text-muted); white-space: pre-wrap; word-break: break-word; }
+    .flat-actions { display: flex; gap: 6px; align-items: center; }
+
+    .empty-state {
+      color: var(--text-muted); font-size: 13px; padding: 22px; text-align: center;
+      border: 1px dashed var(--border); border-radius: 8px; background: var(--surface);
+    }
+    .empty-state-inline {
+      color: var(--text-muted); font-size: 12.5px; padding: 12px; text-align: center;
+      border: 1px dashed var(--border); border-radius: 7px;
+    }
+
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.65);
+      display: none; align-items: center; justify-content: center; padding: 16px; z-index: 100;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 18px; width: 100%; max-width: 520px; max-height: 92vh; overflow-y: auto;
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .modal h3 { font-size: 16px; font-weight: 650; }
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    .field label { font-size: 12px; color: var(--text-muted); font-weight: 600; }
+    .field input, .field select, .field textarea { width: 100%; }
+    .field-row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    @media (max-width: 560px) { .field-row { grid-template-columns: 1fr; } }
+    .inline-new-loc {
+      display: none; gap: 6px; margin-top: 6px; align-items: center;
+    }
+    .inline-new-loc.open { display: flex; }
+    .inline-new-loc input { flex: 1; }
+    .modal-actions {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      padding-top: 8px; border-top: 1px solid var(--border);
+    }
+    .modal-actions-right { display: flex; gap: 8px; margin-left: auto; }
+
+    .toast {
+      position: fixed; bottom: 18px; right: 18px; background: var(--surface-2); border: 1px solid var(--accent);
+      color: var(--text); padding: 8px 14px; border-radius: 8px; font-size: 12px; font-weight: 600;
+      opacity: 0; pointer-events: none; transition: opacity 0.2s; z-index: 200;
+    }
+    .toast.show { opacity: 1; }
+  </style>
+  <script src="lifeos-local.js"></script>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="title-group">
+        <h1>Home Storage Inventory</h1>
+        <div class="subtitle-row">
+          <span class="sync-pill local" id="syncPill">○ Connecting...</span>
+          <span id="updatedAtText">Shared file: storage.json</span>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button class="primary" id="btnAddItem">+ Add Item</button>
+        <button id="btnAddLocation">+ Add Location</button>
+        <button id="btnReload">Reload Disk</button>
+        <button id="btnTheme">Light / Dark</button>
+        <a href="reminder.png" target="_blank"><img src="reminder.png" alt="Reminder" class="reminder-thumb" /></a>
+      </div>
+    </header>
+
+    <nav class="tabs" data-lifeos-nav="shared"></nav>
+
+    <nav class="sub-tabs" aria-label="House sub-pages">
+      <span class="sub-tabs-label">House</span>
+      <a href="house.html" class="sub-tab">House Facts</a>
+      <a href="maintenance.html" class="sub-tab">Home Maintenance</a>
+      <a href="storage.html" class="sub-tab active">Home Storage</a>
+      <a href="housing.html" class="sub-tab">Housing Financial Model</a>
+    </nav>
+
+    <!-- Summary KPIs -->
+    <section class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">Locations</div>
+        <div class="kpi-val" id="kpiLocations">0</div>
+        <div class="kpi-sub">Rooms, closets, shelves, bins</div>
+      </div>
+      <div class="kpi-card green-top">
+        <div class="kpi-label">Stored Items</div>
+        <div class="kpi-val" id="kpiItems">0</div>
+        <div class="kpi-sub">Tracked across the house</div>
+      </div>
+      <div class="kpi-card purple-top">
+        <div class="kpi-label">With Notes</div>
+        <div class="kpi-val" id="kpiNoted">0</div>
+        <div class="kpi-sub">Items with extra details</div>
+      </div>
+      <div class="kpi-card yellow-top" id="kpiUnassignedCard" style="display:none;">
+        <div class="kpi-label">Unassigned</div>
+        <div class="kpi-val" id="kpiUnassigned">0</div>
+        <div class="kpi-sub">Items without a location</div>
+      </div>
+    </section>
+
+    <!-- Search & Filter Toolbar -->
+    <section class="toolbar">
+      <input type="search" id="searchInput" placeholder="Search items, notes, locations, or categories..." />
+      <select id="filterLocation" aria-label="Filter by location">
+        <option value="__all__">All Locations</option>
+      </select>
+      <div class="view-toggle" role="group" aria-label="View mode">
+        <button type="button" id="btnViewGrouped" class="active">By Location</button>
+        <button type="button" id="btnViewFlat">Flat List</button>
+      </div>
+    </section>
+
+    <!-- Inventory Content -->
+    <main id="inventoryRoot"></main>
+  </div>
+
+  <!-- Location Modal -->
+  <div class="modal-backdrop" id="locModal">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="locModalTitle">
+      <h3 id="locModalTitle">Add Location</h3>
+      <div class="field">
+        <label for="locName">Location Name *</label>
+        <input type="text" id="locName" placeholder="e.g., Garage — Top Shelf, Hall Closet, Attic Bin #2" />
+      </div>
+      <div class="field">
+        <label for="locArea">Area / Floor (optional)</label>
+        <input type="text" id="locArea" list="areaSuggestions" placeholder="e.g., Garage, Upstairs, Kitchen, Basement" />
+        <datalist id="areaSuggestions">
+          <option value="Garage"></option>
+          <option value="Kitchen"></option>
+          <option value="Living Room"></option>
+          <option value="Bedroom"></option>
+          <option value="Closet"></option>
+          <option value="Attic"></option>
+          <option value="Basement"></option>
+          <option value="Laundry / Utility"></option>
+          <option value="Outdoor / Shed"></option>
+        </datalist>
+      </div>
+      <div class="field">
+        <label for="locNotes">Location Notes (optional)</label>
+        <textarea id="locNotes" rows="3" placeholder="e.g., Clear plastic bins labeled A–D, heavy items on bottom"></textarea>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="danger" id="btnDeleteLoc" style="display:none;">Delete Location</button>
+        <div class="modal-actions-right">
+          <button type="button" id="btnCancelLoc">Cancel</button>
+          <button type="button" class="primary" id="btnSaveLoc">Save Location</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Item Modal -->
+  <div class="modal-backdrop" id="itemModal">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="itemModalTitle">
+      <h3 id="itemModalTitle">Add Item</h3>
+      <div class="field">
+        <label for="itemName">Item Name *</label>
+        <input type="text" id="itemName" placeholder="e.g., Camping Tent, Winter Coats, Spare HDMI Cables" />
+      </div>
+      <div class="field">
+        <label for="itemLocation">Location</label>
+        <select id="itemLocation"></select>
+        <div class="inline-new-loc" id="inlineNewLocWrap">
+          <input type="text" id="inlineNewLocName" placeholder="New location name..." />
+          <button type="button" class="primary small" id="btnInlineCreateLoc">Create</button>
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="itemQty">Quantity (optional)</label>
+          <input type="text" id="itemQty" placeholder="e.g., 2, 1 box, 3 strands" />
+        </div>
+        <div class="field">
+          <label for="itemCategory">Category (optional)</label>
+          <input type="text" id="itemCategory" list="catSuggestions" placeholder="e.g., Seasonal, Tools, Gear" />
+          <datalist id="catSuggestions">
+            <option value="Seasonal / Holiday"></option>
+            <option value="Tools & Hardware"></option>
+            <option value="Camping & Outdoors"></option>
+            <option value="Clothing & Linens"></option>
+            <option value="Electronics & Cables"></option>
+            <option value="Kitchen & Pantry"></option>
+            <option value="Documents & Keepsakes"></option>
+            <option value="Kids & Toys"></option>
+            <option value="Emergency & First Aid"></option>
+          </datalist>
+        </div>
+      </div>
+      <div class="field">
+        <label for="itemNotes">Notes</label>
+        <textarea id="itemNotes" rows="4" placeholder="Details, bin color, expiration date, condition, or where inside the location it sits..."></textarea>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="danger" id="btnDeleteItem" style="display:none;">Delete Item</button>
+        <div class="modal-actions-right">
+          <button type="button" id="btnCancelItem">Cancel</button>
+          <button type="button" class="primary" id="btnSaveItem">Save Item</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const THEME_KEY = "lifeos_theme";
+    const VIEW_KEY = "lifeos_storage_view";
+
+    let state = {
+      version: 1,
+      updatedAt: null,
+      notes: "",
+      locations: [],
+      items: []
+    };
+
+    let viewMode = localStorage.getItem(VIEW_KEY) || "grouped";
+    let collapsedLocs = new Set();
+    let editingLocId = null;
+    let editingItemId = null;
+
+    function esc(s) {
+      return String(s ?? "").replace(/[&<>"']/g, (c) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[c]));
+    }
+
+    function uid(prefix) {
+      return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    }
+
+    function showToast(msg) {
+      const t = $("toast");
+      t.textContent = msg;
+      t.classList.add("show");
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => t.classList.remove("show"), 2200);
+    }
+
+    function setSyncPill(synced, label) {
+      const p = $("syncPill");
+      p.className = "sync-pill " + (synced ? "synced" : "local");
+      p.textContent = (synced ? "● " : "○ ") + label;
+    }
+
+    function applyThemeFromStorage() {
+      if (localStorage.getItem(THEME_KEY) === "light") document.body.classList.add("light");
+      else document.body.classList.remove("light");
+    }
+
+    $("btnTheme").onclick = () => {
+      const isLight = document.body.classList.toggle("light");
+      localStorage.setItem(THEME_KEY, isLight ? "light" : "dark");
+    };
+
+    function locationMap() {
+      const m = new Map();
+      (state.locations || []).forEach((l) => {
+        if (l && l.id) m.set(String(l.id), l);
+      });
+      return m;
+    }
+
+    function sortedLocations() {
+      return (state.locations || []).slice().sort((a, b) => {
+        const areaCmp = String(a.area || "").localeCompare(String(b.area || ""), undefined, { sensitivity: "base" });
+        if (areaCmp !== 0) return areaCmp;
+        return String(a.name || "").localeCompare(String(b.name || ""), undefined, { sensitivity: "base" });
+      });
+    }
+
+    function sortedItems(list) {
+      return list.slice().sort((a, b) =>
+        String(a.name || "").localeCompare(String(b.name || ""), undefined, { sensitivity: "base" })
+      );
+    }
+
+    async function saveStorage(toastMsg) {
+      setSyncPill(false, "Saving...");
+      try {
+        const res = await fetch("/api/shared/storage", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(state)
+        });
+        if (!res.ok) throw new Error("Save failed");
+        state.updatedAt = new Date().toISOString();
+        setSyncPill(true, "Synced");
+        updateTimestamp();
+        if (toastMsg) showToast(toastMsg);
+      } catch {
+        setSyncPill(false, "Save failed");
+        showToast("Could not save storage inventory");
+      }
+    }
+
+    function updateTimestamp() {
+      const el = $("updatedAtText");
+      if (state.updatedAt) {
+        const d = new Date(state.updatedAt);
+        el.textContent = `Shared file: storage.json · Updated ${isNaN(d.getTime()) ? state.updatedAt : d.toLocaleString()}`;
+      } else {
+        el.textContent = "Shared file: storage.json";
+      }
+    }
+
+    function syncFilterDropdown() {
+      const sel = $("filterLocation");
+      const prev = sel.value || "__all__";
+      const locs = sortedLocations();
+      const counts = new Map();
+      let unassignedCount = 0;
+      const locIds = new Set(locs.map((l) => String(l.id)));
+      (state.items || []).forEach((it) => {
+        const lid = String(it.locationId || "");
+        if (lid && locIds.has(lid)) counts.set(lid, (counts.get(lid) || 0) + 1);
+        else unassignedCount += 1;
+      });
+
+      let html = `<option value="__all__">All Locations (${(state.items || []).length})</option>`;
+      locs.forEach((l) => {
+        const areaTag = l.area ? ` [${l.area}]` : "";
+        const cnt = counts.get(String(l.id)) || 0;
+        html += `<option value="${esc(l.id)}">${esc(l.name)}${esc(areaTag)} (${cnt})</option>`;
+      });
+      if (unassignedCount > 0) {
+        html += `<option value="__unassigned__">Unassigned (${unassignedCount})</option>`;
+      }
+      sel.innerHTML = html;
+      if ([...sel.options].some((o) => o.value === prev)) sel.value = prev;
+      else sel.value = "__all__";
+    }
+
+    function matchesQuery(item, loc, q) {
+      if (!q) return true;
+      const hay = [
+        item?.name,
+        item?.notes,
+        item?.category,
+        item?.quantity,
+        loc?.name,
+        loc?.area,
+        loc?.notes
+      ].filter(Boolean).join(" ").toLowerCase();
+      return hay.includes(q);
+    }
+
+    function locationMatchesQuery(loc, q) {
+      if (!q) return true;
+      const hay = [loc?.name, loc?.area, loc?.notes].filter(Boolean).join(" ").toLowerCase();
+      return hay.includes(q);
+    }
+
+    function renderKpis() {
+      const locs = state.locations || [];
+      const items = state.items || [];
+      const locIds = new Set(locs.map((l) => String(l.id)));
+      const noted = items.filter((it) => String(it.notes || "").trim()).length;
+      const unassigned = items.filter((it) => !it.locationId || !locIds.has(String(it.locationId))).length;
+
+      $("kpiLocations").textContent = String(locs.length);
+      $("kpiItems").textContent = String(items.length);
+      $("kpiNoted").textContent = String(noted);
+      $("kpiUnassigned").textContent = String(unassigned);
+      $("kpiUnassignedCard").style.display = unassigned > 0 ? "" : "none";
+    }
+
+    function renderItemCard(item) {
+      const metaBadges = [];
+      if (String(item.quantity || "").trim()) {
+        metaBadges.push(`<span class="badge accent">Qty: ${esc(item.quantity)}</span>`);
+      }
+      if (String(item.category || "").trim()) {
+        metaBadges.push(`<span class="badge purple">${esc(item.category)}</span>`);
+      }
+      const notesHtml = String(item.notes || "").trim()
+        ? `<div class="item-notes">${esc(item.notes)}</div>`
+        : "";
+      return `
+        <article class="item-card" data-item-id="${esc(item.id)}">
+          <div class="item-head">
+            <div class="item-name">${esc(item.name || "Untitled Item")}</div>
+          </div>
+          ${metaBadges.length ? `<div class="item-meta">${metaBadges.join("")}</div>` : ""}
+          ${notesHtml}
+          <div class="item-actions">
+            <button type="button" class="small" data-action="edit-item" data-id="${esc(item.id)}">Edit / Note</button>
+            <button type="button" class="small danger" data-action="delete-item" data-id="${esc(item.id)}">Delete</button>
+          </div>
+        </article>
+      `;
+    }
+
+    function renderAll() {
+      updateTimestamp();
+      renderKpis();
+      syncFilterDropdown();
+
+      $("btnViewGrouped").classList.toggle("active", viewMode === "grouped");
+      $("btnViewFlat").classList.toggle("active", viewMode === "flat");
+
+      const root = $("inventoryRoot");
+      const q = ($("searchInput").value || "").trim().toLowerCase();
+      const filterLoc = $("filterLocation").value || "__all__";
+      const locs = sortedLocations();
+      const locById = locationMap();
+      const allItems = state.items || [];
+
+      if (!locs.length && !allItems.length) {
+        root.innerHTML = `
+          <div class="empty-state">
+            No storage locations or items yet.<br /><br />
+            <button type="button" class="primary" id="btnEmptyAddLoc">+ Create First Location</button>
+            <button type="button" id="btnEmptyAddItem" style="margin-left:6px;">+ Add First Item</button>
+          </div>
+        `;
+        const b1 = $("btnEmptyAddLoc");
+        const b2 = $("btnEmptyAddItem");
+        if (b1) b1.onclick = () => openLocModal(null);
+        if (b2) b2.onclick = () => openItemModal(null, "");
+        return;
+      }
+
+      if (viewMode === "flat") {
+        const filtered = sortedItems(allItems).filter((it) => {
+          const lid = String(it.locationId || "");
+          const loc = locById.get(lid) || null;
+          if (filterLoc === "__unassigned__") {
+            if (loc) return false;
+          } else if (filterLoc !== "__all__") {
+            if (lid !== filterLoc) return false;
+          }
+          return matchesQuery(it, loc, q);
+        });
+
+        if (!filtered.length) {
+          root.innerHTML = `<div class="empty-state">No items match the current search or location filter.</div>`;
+          return;
+        }
+
+        root.innerHTML = `<div class="flat-list">${filtered.map((it) => {
+          const loc = locById.get(String(it.locationId || "")) || null;
+          const locBadge = loc
+            ? `<span class="badge green">${esc(loc.name)}${loc.area ? ` · ${esc(loc.area)}` : ""}</span>`
+            : `<span class="badge yellow">Unassigned</span>`;
+          const qtyBadge = String(it.quantity || "").trim() ? `<span class="badge accent">Qty: ${esc(it.quantity)}</span>` : "";
+          const catBadge = String(it.category || "").trim() ? `<span class="badge purple">${esc(it.category)}</span>` : "";
+          const noteHtml = String(it.notes || "").trim() ? `<div class="flat-notes">${esc(it.notes)}</div>` : "";
+          return `
+            <div class="flat-row">
+              <div class="flat-main">
+                <div class="flat-title-row">
+                  <strong>${esc(it.name || "Untitled Item")}</strong>
+                  ${locBadge}${qtyBadge}${catBadge}
+                </div>
+                ${noteHtml}
+              </div>
+              <div class="flat-actions">
+                <button type="button" class="small" data-action="edit-item" data-id="${esc(it.id)}">Edit / Note</button>
+                <button type="button" class="small danger" data-action="delete-item" data-id="${esc(it.id)}">Delete</button>
+              </div>
+            </div>
+          `;
+        }).join("")}</div>`;
+        return;
+      }
+
+      // Grouped by Location view
+      const itemsByLoc = new Map();
+      const unassigned = [];
+      allItems.forEach((it) => {
+        const lid = String(it.locationId || "");
+        if (lid && locById.has(lid)) {
+          if (!itemsByLoc.has(lid)) itemsByLoc.set(lid, []);
+          itemsByLoc.get(lid).push(it);
+        } else {
+          unassigned.push(it);
+        }
+      });
+
+      const sections = [];
+
+      locs.forEach((loc) => {
+        if (filterLoc !== "__all__" && filterLoc !== String(loc.id)) return;
+        const locItems = sortedItems(itemsByLoc.get(String(loc.id)) || []);
+        const locHit = locationMatchesQuery(loc, q);
+        const visibleItems = q
+          ? (locHit ? locItems : locItems.filter((it) => matchesQuery(it, loc, q)))
+          : locItems;
+
+        if (q && !locHit && !visibleItems.length) return;
+
+        const isCollapsed = collapsedLocs.has(String(loc.id)) && !q;
+        sections.push(`
+          <section class="location-panel ${isCollapsed ? "collapsed" : ""}" data-loc-id="${esc(loc.id)}">
+            <div class="location-head">
+              <div class="location-title-wrap" data-action="toggle-loc" data-id="${esc(loc.id)}">
+                <span class="collapse-caret">${isCollapsed ? "▸" : "▾"}</span>
+                <span class="location-name">${esc(loc.name || "Unnamed Location")}</span>
+                ${loc.area ? `<span class="badge accent">${esc(loc.area)}</span>` : ""}
+                <span class="badge">${visibleItems.length} item${visibleItems.length === 1 ? "" : "s"}</span>
+                ${String(loc.notes || "").trim() ? `<div class="location-note">${esc(loc.notes)}</div>` : ""}
+              </div>
+              <div class="location-actions">
+                <button type="button" class="small primary" data-action="add-item-loc" data-id="${esc(loc.id)}">+ Add Item</button>
+                <button type="button" class="small" data-action="edit-loc" data-id="${esc(loc.id)}">Edit</button>
+              </div>
+            </div>
+            <div class="location-body">
+              ${visibleItems.length
+                ? `<div class="items-grid">${visibleItems.map(renderItemCard).join("")}</div>`
+                : `<div class="empty-state-inline">No items in this location yet.</div>`}
+            </div>
+          </section>
+        `);
+      });
+
+      if (filterLoc === "__all__" || filterLoc === "__unassigned__") {
+        const visUnassigned = sortedItems(unassigned).filter((it) => matchesQuery(it, null, q));
+        if (visUnassigned.length) {
+          const isCollapsed = collapsedLocs.has("__unassigned__") && !q;
+          sections.push(`
+            <section class="location-panel unassigned-panel ${isCollapsed ? "collapsed" : ""}" data-loc-id="__unassigned__">
+              <div class="location-head">
+                <div class="location-title-wrap" data-action="toggle-loc" data-id="__unassigned__">
+                  <span class="collapse-caret">${isCollapsed ? "▸" : "▾"}</span>
+                  <span class="location-name">Unassigned Items</span>
+                  <span class="badge yellow">${visUnassigned.length} item${visUnassigned.length === 1 ? "" : "s"}</span>
+                </div>
+                <div class="location-actions">
+                  <button type="button" class="small" data-action="add-item-loc" data-id="">+ Add Item</button>
+                </div>
+              </div>
+              <div class="location-body">
+                <div class="items-grid">${visUnassigned.map(renderItemCard).join("")}</div>
+              </div>
+            </section>
+          `);
+        }
+      }
+
+      if (!sections.length) {
+        root.innerHTML = `<div class="empty-state">No locations or items match the current search or filter.</div>`;
+        return;
+      }
+      root.innerHTML = `<div class="locations-stack">${sections.join("")}</div>`;
+    }
+
+    // Event delegation on inventory root
+    $("inventoryRoot").addEventListener("click", async (e) => {
+      const btn = e.target.closest("[data-action]");
+      if (!btn) return;
+      const action = btn.getAttribute("data-action");
+      const id = btn.getAttribute("data-id") || "";
+      if (action === "toggle-loc") {
+        if (collapsedLocs.has(id)) collapsedLocs.delete(id);
+        else collapsedLocs.add(id);
+        renderAll();
+      } else if (action === "add-item-loc") {
+        openItemModal(null, id);
+      } else if (action === "edit-loc") {
+        openLocModal(id);
+      } else if (action === "edit-item") {
+        openItemModal(id);
+      } else if (action === "delete-item") {
+        const it = (state.items || []).find((x) => String(x.id) === id);
+        if (!it) return;
+        if (!confirm(`Delete item "${it.name}"?`)) return;
+        state.items = (state.items || []).filter((x) => String(x.id) !== id);
+        renderAll();
+        await saveStorage("Item deleted");
+      }
+    });
+
+    // Location modal
+    function openLocModal(locId) {
+      editingLocId = locId || null;
+      const loc = locId ? (state.locations || []).find((l) => String(l.id) === String(locId)) : null;
+      $("locModalTitle").textContent = loc ? "Edit Location" : "Add Location";
+      $("locName").value = loc ? (loc.name || "") : "";
+      $("locArea").value = loc ? (loc.area || "") : "";
+      $("locNotes").value = loc ? (loc.notes || "") : "";
+      $("btnDeleteLoc").style.display = loc ? "" : "none";
+      $("locModal").classList.add("open");
+      setTimeout(() => $("locName").focus(), 20);
+    }
+
+    function closeLocModal() {
+      $("locModal").classList.remove("open");
+      editingLocId = null;
+    }
+
+    $("btnAddLocation").onclick = () => openLocModal(null);
+    $("btnCancelLoc").onclick = closeLocModal;
+    $("locModal").addEventListener("click", (e) => { if (e.target === $("locModal")) closeLocModal(); });
+
+    $("btnSaveLoc").onclick = async () => {
+      const name = $("locName").value.trim();
+      if (!name) {
+        showToast("Location name is required");
+        $("locName").focus();
+        return;
+      }
+      const area = $("locArea").value.trim();
+      const notes = $("locNotes").value.trim();
+      const now = new Date().toISOString();
+
+      if (editingLocId) {
+        const idx = (state.locations || []).findIndex((l) => String(l.id) === String(editingLocId));
+        if (idx >= 0) {
+          state.locations[idx] = { ...state.locations[idx], name, area, notes, updatedAt: now };
+        }
+      } else {
+        state.locations.push({
+          id: uid("loc"),
+          name,
+          area,
+          notes,
+          createdAt: now,
+          updatedAt: now
+        });
+      }
+      closeLocModal();
+      renderAll();
+      await saveStorage(editingLocId ? "Location updated" : "Location added");
+    };
+
+    $("btnDeleteLoc").onclick = async () => {
+      if (!editingLocId) return;
+      const loc = (state.locations || []).find((l) => String(l.id) === String(editingLocId));
+      const count = (state.items || []).filter((it) => String(it.locationId || "") === String(editingLocId)).length;
+      const msg = count
+        ? `Delete location "${loc?.name || ""}"? Its ${count} item${count === 1 ? "" : "s"} will be kept under Unassigned.`
+        : `Delete location "${loc?.name || ""}"?`;
+      if (!confirm(msg)) return;
+      state.locations = (state.locations || []).filter((l) => String(l.id) !== String(editingLocId));
+      state.items = (state.items || []).map((it) =>
+        String(it.locationId || "") === String(editingLocId) ? { ...it, locationId: "" } : it
+      );
+      closeLocModal();
+      renderAll();
+      await saveStorage("Location deleted");
+    };
+
+    // Item modal
+    function populateItemLocationSelect(selectedId) {
+      const sel = $("itemLocation");
+      const locs = sortedLocations();
+      let html = `<option value="">— Unassigned —</option>`;
+      locs.forEach((l) => {
+        const areaTag = l.area ? ` (${l.area})` : "";
+        html += `<option value="${esc(l.id)}">${esc(l.name)}${esc(areaTag)}</option>`;
+      });
+      html += `<option value="__new__">+ Create new location...</option>`;
+      sel.innerHTML = html;
+      sel.value = selectedId && locs.some((l) => String(l.id) === String(selectedId)) ? String(selectedId) : "";
+      $("inlineNewLocWrap").classList.remove("open");
+      $("inlineNewLocName").value = "";
+    }
+
+    $("itemLocation").onchange = () => {
+      if ($("itemLocation").value === "__new__") {
+        $("inlineNewLocWrap").classList.add("open");
+        $("inlineNewLocName").focus();
+      } else {
+        $("inlineNewLocWrap").classList.remove("open");
+      }
+    };
+
+    $("btnInlineCreateLoc").onclick = async () => {
+      const name = $("inlineNewLocName").value.trim();
+      if (!name) {
+        showToast("Enter a location name");
+        $("inlineNewLocName").focus();
+        return;
+      }
+      const now = new Date().toISOString();
+      const newLoc = { id: uid("loc"), name, area: "", notes: "", createdAt: now, updatedAt: now };
+      state.locations.push(newLoc);
+      populateItemLocationSelect(newLoc.id);
+      renderAll();
+      await saveStorage(`Created location "${name}"`);
+    };
+
+    function openItemModal(itemId, presetLocId) {
+      editingItemId = itemId || null;
+      const item = itemId ? (state.items || []).find((x) => String(x.id) === String(itemId)) : null;
+      $("itemModalTitle").textContent = item ? "Edit Item" : "Add Item";
+      $("itemName").value = item ? (item.name || "") : "";
+      $("itemQty").value = item ? (item.quantity || "") : "";
+      $("itemCategory").value = item ? (item.category || "") : "";
+      $("itemNotes").value = item ? (item.notes || "") : "";
+      const initialLoc = item ? (item.locationId || "") : (presetLocId || "");
+      populateItemLocationSelect(initialLoc);
+      $("btnDeleteItem").style.display = item ? "" : "none";
+      $("itemModal").classList.add("open");
+      setTimeout(() => $("itemName").focus(), 20);
+    }
+
+    function closeItemModal() {
+      $("itemModal").classList.remove("open");
+      editingItemId = null;
+    }
+
+    $("btnAddItem").onclick = () => {
+      const f = $("filterLocation").value;
+      const preset = (f && f !== "__all__" && f !== "__unassigned__") ? f : "";
+      openItemModal(null, preset);
+    };
+    $("btnCancelItem").onclick = closeItemModal;
+    $("itemModal").addEventListener("click", (e) => { if (e.target === $("itemModal")) closeItemModal(); });
+
+    $("btnSaveItem").onclick = async () => {
+      const name = $("itemName").value.trim();
+      if (!name) {
+        showToast("Item name is required");
+        $("itemName").focus();
+        return;
+      }
+      let locationId = $("itemLocation").value;
+      const now = new Date().toISOString();
+      if (locationId === "__new__") {
+        const inlineName = $("inlineNewLocName").value.trim();
+        if (inlineName) {
+          const newLoc = { id: uid("loc"), name: inlineName, area: "", notes: "", createdAt: now, updatedAt: now };
+          state.locations.push(newLoc);
+          locationId = newLoc.id;
+        } else {
+          locationId = "";
+        }
+      }
+      const quantity = $("itemQty").value.trim();
+      const category = $("itemCategory").value.trim();
+      const notes = $("itemNotes").value.trim();
+
+      if (editingItemId) {
+        const idx = (state.items || []).findIndex((x) => String(x.id) === String(editingItemId));
+        if (idx >= 0) {
+          state.items[idx] = { ...state.items[idx], name, locationId, quantity, category, notes, updatedAt: now };
+        }
+      } else {
+        state.items.push({
+          id: uid("itm"),
+          name,
+          locationId,
+          quantity,
+          category,
+          notes,
+          createdAt: now,
+          updatedAt: now
+        });
+      }
+      const wasEdit = Boolean(editingItemId);
+      closeItemModal();
+      renderAll();
+      await saveStorage(wasEdit ? "Item updated" : "Item added");
+    };
+
+    $("btnDeleteItem").onclick = async () => {
+      if (!editingItemId) return;
+      const item = (state.items || []).find((x) => String(x.id) === String(editingItemId));
+      if (!confirm(`Delete item "${item?.name || ""}"?`)) return;
+      state.items = (state.items || []).filter((x) => String(x.id) !== String(editingItemId));
+      closeItemModal();
+      renderAll();
+      await saveStorage("Item deleted");
+    };
+
+    // Toolbar controls
+    $("searchInput").oninput = renderAll;
+    $("filterLocation").onchange = renderAll;
+    $("btnViewGrouped").onclick = () => {
+      viewMode = "grouped";
+      localStorage.setItem(VIEW_KEY, viewMode);
+      renderAll();
+    };
+    $("btnViewFlat").onclick = () => {
+      viewMode = "flat";
+      localStorage.setItem(VIEW_KEY, viewMode);
+      renderAll();
+    };
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        closeLocModal();
+        closeItemModal();
+      }
+    });
+
+    async function loadStorage() {
+      setSyncPill(false, "Loading...");
+      try {
+        const res = await fetch("/api/shared/storage", { cache: "no-store" });
+        if (!res.ok) throw new Error("Failed");
+        const data = await res.json();
+        state = {
+          version: data.version || 1,
+          updatedAt: data.updatedAt || null,
+          notes: typeof data.notes === "string" ? data.notes : "",
+          locations: Array.isArray(data.locations) ? data.locations : [],
+          items: Array.isArray(data.items) ? data.items : []
+        };
+        setSyncPill(true, "Synced");
+        renderAll();
+      } catch {
+        setSyncPill(false, "Offline");
+        renderAll();
+      }
+    }
+
+    $("btnReload").onclick = () => { loadStorage(); showToast("Reloaded from disk"); };
+
+    applyThemeFromStorage();
+    loadStorage();
+  </script>
+  <script src="lifeos-session.js"></script>
+</body>
+</html>

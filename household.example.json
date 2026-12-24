@@ -74,6 +74,7 @@
       { "id": "meals", "label": "Weekly Meals", "href": "/meals.html", "enabled": true, "status": "active" },
       { "id": "shopping", "label": "Shopping List", "href": "/shopping.html", "enabled": true, "status": "active" },
       { "id": "house", "label": "House", "href": "/house.html", "enabled": true, "status": "active" },
+      { "id": "vehicles", "label": "Vehicles", "href": "/vehicles.html", "enabled": true, "status": "active" },
       { "id": "contacts", "label": "Contacts", "href": "/contacts.html", "enabled": true, "status": "active" },
       { "id": "family-tree", "label": "Family Tree", "href": "/family-tree.html", "enabled": true, "status": "active" },
       { "id": "media", "label": "Media & Books", "href": "/media.html", "enabled": true, "status": "active" },
