@@ -116,6 +116,63 @@
     const style = document.createElement("style");
     style.id = "lifeos-session-styles";
     style.textContent = `
+      header {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        padding-bottom: 16px;
+        border-bottom: 1px solid var(--border, #2d3540);
+        margin-bottom: 16px;
+      }
+      header .title-group h1 {
+        font-size: 20px;
+        font-weight: 650;
+        letter-spacing: -0.02em;
+        line-height: 1.3;
+      }
+      header .subtitle-row,
+      header .subtitle {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px;
+        margin-top: 3px;
+        font-size: 12px;
+        color: var(--text-muted, #8b949e);
+      }
+      header .header-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+      }
+      header .header-actions > a[href="reminder.png"] {
+        display: inline-flex;
+        align-items: center;
+        flex-shrink: 0;
+      }
+      header .reminder-thumb {
+        width: 52px;
+        height: 52px;
+        border-radius: 10px;
+        object-fit: cover;
+        object-position: center 35%;
+        border: 2px solid var(--accent, #58a6ff);
+        flex-shrink: 0;
+        display: block;
+      }
+      @media (max-width: 640px) {
+        header {
+          gap: 10px;
+          padding-bottom: 12px;
+        }
+        header .reminder-thumb {
+          width: 44px;
+          height: 44px;
+        }
+      }
       .lifeos-user-pill {
         display: inline-flex;
         align-items: center;
@@ -2081,13 +2138,59 @@
   }
 
   function collapseHeaderUtilities() {
+    const header = document.querySelector("header");
     const actions = document.querySelector(".header-actions");
     if (!actions || document.getElementById("lifeosMoreWrap")) return;
 
-    const overflowIds = ["btnReloadDisk", "btnReload", "btnExport", "btnImport", "btnTheme", "btnReset"];
-    const toMove = overflowIds
-      .map(id => actions.querySelector(`#${id}`))
-      .filter(Boolean);
+    // Normalize reminder thumbnail: remove any stray thumb outside .header-actions
+    // and ensure a single linked thumbnail sits at the far right of .header-actions.
+    if (header) {
+      header.querySelectorAll("img.reminder-thumb").forEach(img => {
+        if (!actions.contains(img)) img.remove();
+      });
+    }
+    let reminderLink = actions.querySelector('a[href="reminder.png"]');
+    if (!reminderLink) {
+      reminderLink = document.createElement("a");
+      reminderLink.href = "reminder.png";
+      reminderLink.target = "_blank";
+      reminderLink.title = "Reminder";
+      const img = document.createElement("img");
+      img.src = "reminder.png";
+      img.alt = "Reminder";
+      img.className = "reminder-thumb";
+      img.onerror = () => { img.style.display = "none"; };
+      reminderLink.appendChild(img);
+      actions.appendChild(reminderLink);
+    } else {
+      const img = reminderLink.querySelector("img");
+      if (img && !img.onerror) {
+        img.onerror = () => { img.style.display = "none"; };
+      }
+      actions.appendChild(reminderLink);
+    }
+
+    const overflowIds = [
+      "btnReloadDisk", "btnReload", "reloadBtn",
+      "btnExport", "btnExportMd", "btnImport",
+      "btnTheme", "themeBtn",
+      "btnReset", "btnResetInputs"
+    ];
+    const seen = new Set();
+    const toMove = [];
+    overflowIds.forEach(id => {
+      const btn = actions.querySelector(`#${id}`);
+      if (btn && !seen.has(btn)) {
+        seen.add(btn);
+        toMove.push(btn);
+      }
+    });
+    actions.querySelectorAll("[data-lifeos-overflow]").forEach(btn => {
+      if (!seen.has(btn)) {
+        seen.add(btn);
+        toMove.push(btn);
+      }
+    });
 
     const wrap = document.createElement("div");
     wrap.id = "lifeosMoreWrap";
@@ -2141,20 +2244,47 @@
     });
     menu.appendChild(interstitialBtn);
 
+    const hasReload = toMove.some(b => b.id === "btnReloadDisk" || b.id === "btnReload" || b.id === "reloadBtn");
+    const hasTheme = toMove.some(b => b.id === "btnTheme" || b.id === "themeBtn");
+
     toMove.forEach(btn => {
       btn.setAttribute("role", "menuitem");
       menu.appendChild(btn);
     });
 
+    if (!hasReload) {
+      const fallbackReload = document.createElement("button");
+      fallbackReload.type = "button";
+      fallbackReload.id = "lifeosFallbackReloadBtn";
+      fallbackReload.setAttribute("role", "menuitem");
+      fallbackReload.textContent = "Reload";
+      fallbackReload.addEventListener("click", () => window.location.reload());
+      menu.appendChild(fallbackReload);
+    }
+
+    if (!hasTheme) {
+      try {
+        if (localStorage.getItem("lifeos_theme") === "light") {
+          document.body.classList.add("light");
+        }
+      } catch {}
+      const fallbackTheme = document.createElement("button");
+      fallbackTheme.type = "button";
+      fallbackTheme.id = "lifeosFallbackThemeBtn";
+      fallbackTheme.setAttribute("role", "menuitem");
+      fallbackTheme.textContent = "Light / Dark";
+      fallbackTheme.addEventListener("click", () => {
+        const next = document.body.classList.contains("light") ? "dark" : "light";
+        document.body.classList.toggle("light", next === "light");
+        try { localStorage.setItem("lifeos_theme", next); } catch {}
+      });
+      menu.appendChild(fallbackTheme);
+    }
+
     wrap.appendChild(trigger);
     wrap.appendChild(menu);
 
-    const reminderLink = actions.querySelector('a[href="reminder.png"]');
-    if (reminderLink) {
-      actions.insertBefore(wrap, reminderLink);
-    } else {
-      actions.appendChild(wrap);
-    }
+    actions.insertBefore(wrap, reminderLink);
 
     function setOpen(open) {
       if (open) {

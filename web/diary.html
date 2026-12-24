@@ -235,19 +235,19 @@
 <body>
   <div class="container">
     <header>
-      <div style="display:flex;align-items:center;gap:12px;">
-        <img src="reminder.png" alt="" class="reminder-thumb" onerror="this.style.display='none'" />
-        <div class="title-group">
-          <h1 id="pageTitle">Family Diary</h1>
-          <div class="subtitle-row">
-            <span id="syncPill" class="sync-pill local">Connecting…</span>
-            <span id="entrySummary">Free-form dated journal</span>
-          </div>
+      <div class="title-group">
+        <h1 id="pageTitle">Family Diary</h1>
+        <div class="subtitle-row">
+          <span id="syncPill" class="sync-pill local">Connecting…</span>
+          <span id="entrySummary">Free-form dated journal</span>
         </div>
       </div>
       <div class="header-actions">
-        <button id="reloadBtn" title="Reload from disk">↻ Reload Disk</button>
-        <button id="themeBtn" title="Toggle Light/Dark">☀ Light / Dark</button>
+        <button id="btnReload" title="Reload from disk">Reload Disk</button>
+        <button id="btnTheme" title="Toggle Light/Dark">Light / Dark</button>
+        <a href="reminder.png" target="_blank" title="Reminder">
+          <img src="reminder.png" alt="Reminder" class="reminder-thumb" onerror="this.style.display='none'" />
+        </a>
       </div>
     </header>
 
@@ -719,14 +719,14 @@
       try {
         if (localStorage.getItem("lifeos_theme") === "light") document.body.classList.add("light");
       } catch {}
-      $("themeBtn").addEventListener("click", () => {
+      $("btnTheme").addEventListener("click", () => {
         document.body.classList.toggle("light");
         try {
           localStorage.setItem("lifeos_theme", document.body.classList.contains("light") ? "light" : "dark");
         } catch {}
       });
 
-      $("reloadBtn").addEventListener("click", loadAll);
+      $("btnReload").addEventListener("click", loadAll);
       $("tabShared").addEventListener("click", () => switchLane("shared"));
       $("tabPrivate").addEventListener("click", () => switchLane("private"));
       $("diaryForm").addEventListener("submit", saveEntry);
