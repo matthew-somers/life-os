@@ -107,7 +107,9 @@ All personal and household data lives **outside this repository** in `LIFE_OS_DA
 
 ## Release History
 
-- **v2.1.4 (Current Release):**
+- **v2.1.5 (Current Release):**
+  - **Per-Page AI Consent Controls, PIN Security & Single-Update Auto-Catch-Up:** Added per-page AI consent protection toggles across pages (`server.py`, `scripts/lifeos_cli.py`, `lifeos-session.js`, `lifeos-local.js`, `diary.html`), salted PIN hashing with login rate limiting (`server.py`, `scripts/lifeos_cli.py`), and automatic **Mark Caught Up** when clicking **Open →** on a single **Family Updates Since Last Visit** item (`lifeos-session.js`).
+- **v2.1.4:**
   - **Conflicts Sorting by Last Updated & Priority:** Added a sort selector to `conflicts.html` (defaulting to **Last Updated** descending, with **Priority** option) and upgraded conflict `updatedAt` timestamps to full local ISO timestamps so same-day edits sort in exact order.
 - **v2.1.1:**
   - **Home Maintenance Early Completion & Interstitial Polish:** Fixed early completion (**✓ Done Today** / CLI `maintenance-done`) on anchored and preferred-weekday Home Maintenance tasks so `nextDue` always advances past the current due window instead of repeating it, and added a calming background breathing animation to `interstitial.html`.

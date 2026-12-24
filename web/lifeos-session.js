@@ -61,6 +61,26 @@
     return p + (window.location.search || "");
   }
 
+  function normAiConsentPageKey(raw) {
+    const clean = String(raw || "").trim().split("#")[0].trim();
+    if (!clean || clean.startsWith("http://") || clean.startsWith("https://") || clean.includes("..")) return "";
+    const qIdx = clean.indexOf("?");
+    let pathPart = (qIdx >= 0 ? clean.slice(0, qIdx) : clean).trim();
+    const queryPart = qIdx >= 0 ? clean.slice(qIdx + 1) : "";
+    if (!pathPart) return "";
+    if (!pathPart.startsWith("/")) pathPart = "/" + pathPart;
+    if (pathPart === "/") pathPart = "/index.html";
+    if (pathPart === "/goal-page.html" && queryPart) {
+      const slug = new URLSearchParams(queryPart).get("slug") || "";
+      if (slug.trim()) return "/goal-page.html?slug=" + slug.trim();
+    }
+    return pathPart;
+  }
+
+  function currentAiConsentPageKey() {
+    return normAiConsentPageKey(currentHrefKey());
+  }
+
   function relHref(href) {
     return String(href || "").replace(/^\/+/, "");
   }
@@ -352,6 +372,51 @@
       }
       .lifeos-more-menu button.danger:hover {
         background: var(--red-soft, rgba(248, 81, 73, 0.14)) !important;
+      }
+      .lifeos-more-menu button.lifeos-ai-consent-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+      .lifeos-ai-consent-pill {
+        font-size: 10.5px;
+        font-weight: 700;
+        padding: 2px 7px;
+        border-radius: 999px;
+        border: 1px solid var(--border, #2d3540);
+        color: var(--text-muted, #8b949e);
+        background: var(--surface-2, #1f2630);
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+        white-space: nowrap;
+      }
+      .lifeos-ai-consent-pill.on {
+        color: var(--purple, #a371f7);
+        background: var(--purple-soft, rgba(163, 113, 247, 0.14));
+        border-color: rgba(163, 113, 247, 0.35);
+      }
+      .lifeos-ai-consent-banner {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin: 0 0 14px;
+        padding: 9px 13px;
+        border-radius: 9px;
+        border: 1px solid rgba(163, 113, 247, 0.32);
+        background: var(--purple-soft, rgba(163, 113, 247, 0.12));
+        color: var(--text-muted, #8b949e);
+        font-size: 12.5px;
+        line-height: 1.45;
+      }
+      .lifeos-ai-consent-banner strong {
+        color: var(--text, #e6edf3);
+      }
+      .lifeos-ai-consent-banner button {
+        font-size: 11.5px;
+        padding: 4px 9px;
+        flex-shrink: 0;
       }
       nav.tabs[data-lifeos-nav] {
         display: flex;
@@ -832,6 +897,116 @@
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ navLabels: cleaned })
     }).catch(() => {});
+  }
+
+  function getAiConsentPages(household) {
+    const raw = household?.ui?.aiConsentPages;
+    if (!Array.isArray(raw)) return [];
+    const out = [];
+    const seen = new Set();
+    raw.forEach(item => {
+      const k = normAiConsentPageKey(item);
+      if (k && !seen.has(k)) {
+        seen.add(k);
+        out.push(k);
+      }
+    });
+    return out;
+  }
+
+  function isCurrentPageAiConsentRestricted(household) {
+    const key = currentAiConsentPageKey();
+    if (!key) return false;
+    return getAiConsentPages(household).includes(key);
+  }
+
+  function setCurrentPageAiConsentRestricted(restricted) {
+    const key = currentAiConsentPageKey();
+    const hh = _navState.household;
+    if (!key || !hh) return;
+    const next = Boolean(restricted);
+    const cur = getAiConsentPages(hh).filter(k => k !== key);
+    if (next) cur.push(key);
+    hh.ui = hh.ui || {};
+    hh.ui.aiConsentPages = cur;
+    syncAiConsentControl();
+    fetch("/api/household/ui", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ aiConsentPage: { page: key, restricted: next } })
+    })
+      .then(r => r.ok ? r.json() : null)
+      .then(data => {
+        if (data?.ui && Array.isArray(data.ui.aiConsentPages) && _navState.household) {
+          _navState.household.ui = _navState.household.ui || {};
+          _navState.household.ui.aiConsentPages = data.ui.aiConsentPages;
+          syncAiConsentControl();
+        }
+      })
+      .catch(() => {});
+  }
+
+  function syncAiConsentBanner(restricted) {
+    const existing = document.getElementById("lifeosAiConsentBanner");
+    if (!restricted) {
+      if (existing) existing.remove();
+      return;
+    }
+    if (existing) return;
+    const banner = document.createElement("div");
+    banner.id = "lifeosAiConsentBanner";
+    banner.className = "lifeos-ai-consent-banner";
+    banner.setAttribute("role", "status");
+    banner.innerHTML = `
+      <div style="display:flex; align-items:center; gap:9px;">
+        <span style="font-size:14px; line-height:1.2;">🔒</span>
+        <span><strong>AI Consent Restricted:</strong> AI coaching tools will not read, search, or summarize this page without your explicit consent in conversation.</span>
+      </div>
+      <button type="button" id="lifeosAiConsentDisableBtn" title="Allow AI coaching tools to read this page by default">Disable</button>
+    `;
+    banner.querySelector("#lifeosAiConsentDisableBtn").addEventListener("click", () => {
+      setCurrentPageAiConsentRestricted(false);
+    });
+    const nav = document.querySelector('nav.tabs[data-lifeos-nav]') || document.querySelector("nav.tabs");
+    const header = document.querySelector("header");
+    const anchor = nav || header;
+    if (anchor && anchor.parentNode) {
+      anchor.parentNode.insertBefore(banner, anchor.nextSibling);
+    }
+  }
+
+  function syncAiConsentControl() {
+    const hh = _navState.household;
+    if (!hh) return;
+    const restricted = isCurrentPageAiConsentRestricted(hh);
+    syncAiConsentBanner(restricted);
+
+    const menu = document.getElementById("lifeosMoreMenu");
+    if (!menu) return;
+    const existing = menu.querySelector("#lifeosAiConsentBtn");
+    if (existing) existing.remove();
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.id = "lifeosAiConsentBtn";
+    btn.className = "lifeos-ai-consent-item";
+    btn.setAttribute("role", "menuitemcheckbox");
+    btn.setAttribute("aria-checked", restricted ? "true" : "false");
+    btn.title = "Default: Not blocked (AI can read). Set to Blocked to require explicit consent in conversation before AI coaching tools read, search, or summarize this page.";
+    btn.innerHTML = `
+      <span>🔒 AI Consent</span>
+      <span class="lifeos-ai-consent-pill${restricted ? " on" : ""}">${restricted ? "Blocked" : "Not blocked"}</span>
+    `;
+    btn.addEventListener("click", () => {
+      setCurrentPageAiConsentRestricted(!isCurrentPageAiConsentRestricted(_navState.household));
+    });
+
+    const dangerBtn = menu.querySelector("button.danger");
+    if (dangerBtn) {
+      menu.insertBefore(btn, dangerBtn);
+    } else {
+      menu.appendChild(btn);
+    }
   }
 
   function buildStandardNavItems(me, household, ignoreCustomOrder) {
@@ -1365,6 +1540,7 @@
     // Rebuild standardized <nav class="tabs" data-lifeos-nav="..."> cleanly from household.json + user nav
     renderStandardNav(me, household);
     syncHeaderNavLimitControl();
+    syncAiConsentControl();
 
     // Filter any remaining static links on personal / specialty pages
     document.querySelectorAll("a[href]").forEach(a => {
@@ -1857,12 +2033,41 @@
         anchor.parentNode.insertBefore(banner, anchor.nextSibling);
       }
 
-      banner.querySelector("#lifeosMarkSeenBtn").onclick = async () => {
-        try {
-          const r = await fetch("/api/activity/seen", { method: "POST" });
-          if (r.ok) banner.remove();
-        } catch {}
+      let markSeenPromise = null;
+      const markSeen = (keepalive = false) => {
+        if (!markSeenPromise) {
+          markSeenPromise = (async () => {
+            try {
+              const r = await fetch("/api/activity/seen", {
+                method: "POST",
+                ...(keepalive ? { keepalive: true } : {})
+              });
+              if (r.ok) banner.remove();
+            } catch {}
+          })();
+        }
+        return markSeenPromise;
       };
+
+      banner.querySelector("#lifeosMarkSeenBtn").onclick = () => markSeen();
+
+      if (data.unreadCount === 1 && data.unread.length === 1) {
+        const openLink = banner.querySelector(".lifeos-recap-link");
+        if (openLink) {
+          openLink.addEventListener("click", async (e) => {
+            if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+              markSeen(true);
+              return;
+            }
+            e.preventDefault();
+            await markSeen();
+            window.location.href = openLink.href;
+          });
+          openLink.addEventListener("auxclick", (e) => {
+            if (e.button === 1) markSeen(true);
+          });
+        }
+      }
     } catch {}
   }
 

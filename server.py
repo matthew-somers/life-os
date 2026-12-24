@@ -15,6 +15,7 @@ import secrets
 import stat
 import struct
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -74,6 +75,19 @@ SESSION_COOKIE_NAME = "lifeos_session"
 SESSION_MAX_AGE = 60 * 60 * 24 * 365  # 1 year per browser profile / device
 ADMIN_COOKIE_NAME = "lifeos_admin"
 ADMIN_SESSION_MAX_AGE = 60 * 60  # 1 hour per unlocked admin session
+
+PIN_HASH_PREFIX = "scrypt$"
+PIN_SCRYPT_N = 16384
+PIN_SCRYPT_R = 8
+PIN_SCRYPT_P = 1
+PIN_SCRYPT_DKLEN = 32
+
+PIN_RATE_LIMIT_MAX_ATTEMPTS = 5
+PIN_RATE_LIMIT_WINDOW_SECONDS = 300
+PIN_RATE_LIMIT_BASE_LOCKOUT_SECONDS = 60
+PIN_RATE_LIMIT_MAX_LOCKOUT_SECONDS = 900
+_PIN_RATE_LIMIT_LOCK = threading.Lock()
+_PIN_RATE_LIMIT_STATE: dict[tuple[str, str, str], dict] = {}
 
 SHARED_PAGES = {
     "/family.html",
@@ -702,6 +716,94 @@ def get_allowed_users_for_page(hh: dict, path: str) -> set[str] | None:
     return {mid for mid, m in members.items() if path in get_member_pages(m)}
 
 
+PERSONAL_AI_CONSENT_PATHS = {
+    "/index.html",
+    "/personal.html",
+    "/health.html",
+    "/housing.html",
+    "/care-log.html",
+    "/stats.html",
+}
+
+MODULE_AI_CONSENT_PAGES: dict[str, tuple[str, ...]] = {
+    "state": ("/index.html", "/personal.html"),
+    "health": ("/health.html",),
+    "housing": ("/housing.html",),
+    "care-log": ("/care-log.html",),
+    "priorities": ("/priorities.html",),
+    "meals": ("/meals.html",),
+    "sync": ("/sync.html",),
+    "conflicts": ("/conflicts.html",),
+    "child": ("/child.html",),
+    "finances": ("/finances.html",),
+    "house": ("/house.html",),
+    "maintenance": ("/maintenance.html",),
+    "contacts": ("/contacts.html",),
+    "media": ("/media.html",),
+    "diary": ("/diary.html",),
+    "private-diary": ("/diary.html",),
+    "history": ("/history.html",),
+    "family-context": ("/family.html",),
+}
+
+
+def normalize_ai_consent_page_key(raw: str) -> str:
+    s = str(raw or "").strip().split("#", 1)[0].strip()
+    if not s or len(s) > 200 or s.startswith("http://") or s.startswith("https://") or ".." in s:
+        return ""
+    if "?" in s:
+        path_part, query_part = s.split("?", 1)
+    else:
+        path_part, query_part = s, ""
+    path_part = path_part.strip()
+    if not path_part:
+        return ""
+    if not path_part.startswith("/"):
+        path_part = "/" + path_part
+    if path_part == "/":
+        path_part = "/index.html"
+    if path_part == "/goal-page.html" and query_part:
+        qs = parse_qs(query_part)
+        slug = str((qs.get("slug") or [""])[0] or "").strip()
+        if slug:
+            return f"/goal-page.html?slug={slug}"
+    return path_part
+
+
+def get_ai_consent_pages(hh: dict, current_user: str | None = None) -> list[str]:
+    ui = hh.get("ui") if isinstance(hh.get("ui"), dict) else {}
+    out: list[str] = []
+    seen: set[str] = set()
+    for raw in (ui.get("aiConsentPages") or []):
+        k = normalize_ai_consent_page_key(raw)
+        if k and k not in seen:
+            seen.add(k)
+            out.append(k)
+    if current_user:
+        by_prof = ui.get("aiConsentPagesByProfile") if isinstance(ui.get("aiConsentPagesByProfile"), dict) else {}
+        for raw in (by_prof.get(current_user) or []):
+            k = normalize_ai_consent_page_key(raw)
+            if k and k not in seen:
+                seen.add(k)
+                out.append(k)
+    return out
+
+
+def is_page_ai_consent_restricted(hh: dict, page: str, current_user: str | None = None) -> bool:
+    key = normalize_ai_consent_page_key(page)
+    if not key:
+        return False
+    return key in set(get_ai_consent_pages(hh, current_user))
+
+
+def is_module_ai_consent_restricted(hh: dict, mod: str, current_user: str | None = None) -> bool:
+    pages = MODULE_AI_CONSENT_PAGES.get(str(mod or "").strip().lower(), ())
+    if not pages:
+        return False
+    restricted = set(get_ai_consent_pages(hh, current_user))
+    return any(p in restricted for p in pages)
+
+
 def build_public_household(hh: dict, current_user: str | None = None) -> dict:
     members = []
     for m in (hh.get("members") or []):
@@ -755,6 +857,7 @@ def build_public_household(hh: dict, current_user: str | None = None) -> dict:
             "maxNavCategories": ui.get("maxNavCategories", 6),
             "navOrder": [str(x) for x in user_nav_order if isinstance(x, str) and x.strip()],
             "navLabels": user_nav_labels,
+            "aiConsentPages": get_ai_consent_pages(hh, current_user),
         },
     }
 
@@ -783,6 +886,112 @@ def load_config(hh: dict | None = None) -> dict:
     if changed:
         atomic_write_json(CONFIG_FILE, cfg)
     return cfg
+
+
+def is_hashed_pin(stored: str) -> bool:
+    if not isinstance(stored, str) or not stored.startswith(PIN_HASH_PREFIX):
+        return False
+    parts = stored.split("$")
+    return len(parts) == 6 and parts[0] == "scrypt" and bool(parts[4]) and bool(parts[5])
+
+
+def hash_pin(pin: str) -> str:
+    clean = str(pin or "").strip()
+    if not clean:
+        return ""
+    if is_hashed_pin(clean):
+        return clean
+    salt = secrets.token_bytes(16)
+    dk = hashlib.scrypt(
+        clean.encode("utf-8"),
+        salt=salt,
+        n=PIN_SCRYPT_N,
+        r=PIN_SCRYPT_R,
+        p=PIN_SCRYPT_P,
+        dklen=PIN_SCRYPT_DKLEN,
+    )
+    return f"scrypt${PIN_SCRYPT_N}${PIN_SCRYPT_R}${PIN_SCRYPT_P}${salt.hex()}${dk.hex()}"
+
+
+def verify_pin(pin_input: str, stored: str) -> bool:
+    stored_clean = str(stored or "").strip()
+    if not stored_clean:
+        return True
+    candidate = str(pin_input or "").strip()
+    if not candidate:
+        return False
+    if is_hashed_pin(stored_clean):
+        try:
+            _, n_s, r_s, p_s, salt_hex, dk_hex = stored_clean.split("$")
+            salt = bytes.fromhex(salt_hex)
+            expected = bytes.fromhex(dk_hex)
+            derived = hashlib.scrypt(
+                candidate.encode("utf-8"),
+                salt=salt,
+                n=int(n_s),
+                r=int(r_s),
+                p=int(p_s),
+                dklen=len(expected),
+            )
+            return hmac.compare_digest(derived, expected)
+        except Exception:
+            return False
+    return hmac.compare_digest(candidate, stored_clean)
+
+
+def _prune_pin_rate_limits(now: float) -> None:
+    if len(_PIN_RATE_LIMIT_STATE) <= 500:
+        return
+    expired = [
+        k for k, v in _PIN_RATE_LIMIT_STATE.items()
+        if v.get("locked_until", 0.0) <= now
+        and not any(now - ts < PIN_RATE_LIMIT_WINDOW_SECONDS for ts in v.get("failures", []))
+    ]
+    for k in expired:
+        _PIN_RATE_LIMIT_STATE.pop(k, None)
+
+
+def pin_rate_limit_check(scope: str, client_ip: str, target: str) -> int:
+    """Return remaining lockout seconds (0 if allowed)."""
+    key = (scope, client_ip or "unknown", target or "")
+    now = time.monotonic()
+    with _PIN_RATE_LIMIT_LOCK:
+        entry = _PIN_RATE_LIMIT_STATE.get(key)
+        if not entry:
+            return 0
+        locked_until = float(entry.get("locked_until") or 0.0)
+        if locked_until > now:
+            return max(1, int(locked_until - now + 0.999))
+        return 0
+
+
+def pin_rate_limit_record_failure(scope: str, client_ip: str, target: str) -> int:
+    """Record a failed PIN attempt; return lockout seconds if this triggered a lockout, else 0."""
+    key = (scope, client_ip or "unknown", target or "")
+    now = time.monotonic()
+    with _PIN_RATE_LIMIT_LOCK:
+        _prune_pin_rate_limits(now)
+        entry = _PIN_RATE_LIMIT_STATE.setdefault(key, {"failures": [], "strikes": 0, "locked_until": 0.0})
+        failures = [ts for ts in entry["failures"] if now - ts < PIN_RATE_LIMIT_WINDOW_SECONDS]
+        failures.append(now)
+        entry["failures"] = failures
+        if len(failures) >= PIN_RATE_LIMIT_MAX_ATTEMPTS:
+            strikes = int(entry.get("strikes") or 0)
+            lockout = min(
+                PIN_RATE_LIMIT_BASE_LOCKOUT_SECONDS * (2 ** strikes),
+                PIN_RATE_LIMIT_MAX_LOCKOUT_SECONDS,
+            )
+            entry["strikes"] = strikes + 1
+            entry["locked_until"] = now + lockout
+            entry["failures"] = []
+            return int(lockout)
+        return 0
+
+
+def pin_rate_limit_reset(scope: str, client_ip: str, target: str) -> None:
+    key = (scope, client_ip or "unknown", target or "")
+    with _PIN_RATE_LIMIT_LOCK:
+        _PIN_RATE_LIMIT_STATE.pop(key, None)
 
 
 def load_auth_config(hh: dict | None = None) -> dict:
@@ -826,6 +1035,11 @@ def load_auth_config(hh: dict | None = None) -> dict:
     elif "pin" not in cfg["admin"]:
         cfg["admin"]["pin"] = ""
         changed = True
+    else:
+        raw_admin_pin = str(cfg["admin"].get("pin") or "").strip()
+        if raw_admin_pin and not is_hashed_pin(raw_admin_pin):
+            cfg["admin"]["pin"] = hash_pin(raw_admin_pin)
+            changed = True
     profiles = cfg.setdefault("profiles", {})
     for pid, pdef in desired.items():
         if pid not in profiles:
@@ -836,6 +1050,12 @@ def load_auth_config(hh: dict | None = None) -> dict:
                 if profiles[pid].get(k) != pdef[k]:
                     profiles[pid][k] = pdef[k]
                     changed = True
+    for pid, pinfo in profiles.items():
+        if isinstance(pinfo, dict):
+            raw_pin = str(pinfo.get("pin") or "").strip()
+            if raw_pin and not is_hashed_pin(raw_pin):
+                pinfo["pin"] = hash_pin(raw_pin)
+                changed = True
     if changed:
         atomic_write_json(AUTH_CONFIG_FILE, cfg)
     return cfg
@@ -2113,13 +2333,16 @@ def build_sync_digest(hh: dict, days: int = 7) -> dict:
     }
 
 
-def run_global_search(hh: dict, user: str, member: dict | None, query: str, limit: int = 30) -> list[dict]:
+def run_global_search(hh: dict, user: str, member: dict | None, query: str, limit: int = 30, respect_ai_consent: bool = False) -> list[dict]:
     q = str(query or "").strip().lower()
     if len(q) < 2:
         return []
     hits: list[dict] = []
+    restricted_pages = set(get_ai_consent_pages(hh, user)) if respect_ai_consent else set()
 
     def maybe_add(title: str, snippet: str, href: str, area: str, scope: str = "shared"):
+        if respect_ai_consent and normalize_ai_consent_page_key(href) in restricted_pages:
+            return
         hay = f"{title} {snippet} {area}".lower()
         if q in hay:
             hits.append({"title": _trunc(title, 72), "snippet": _trunc(snippet, 110), "href": href, "area": area, "scope": scope})
@@ -3791,14 +4014,35 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             return None
         return verify_session(morsel.value, load_auth_config(hh))
 
+    def _client_ip(self) -> str:
+        try:
+            return str(self.client_address[0] or "unknown")
+        except Exception:
+            return "unknown"
+
+    def _send_pin_rate_limited(self, retry_after: int) -> None:
+        self._send_json(
+            429,
+            {
+                "error": f"Too many failed PIN attempts. Try again in {retry_after} seconds.",
+                "retryAfter": retry_after,
+            },
+            extra_headers=[("Retry-After", str(retry_after))],
+        )
+
     def _is_admin_unlocked(self, hh: dict, user: str) -> tuple[bool, bool]:
         auth_cfg = load_auth_config(hh)
         admin_pin = str((auth_cfg.get("admin") or {}).get("pin") or "").strip()
         if not admin_pin:
             return (False, True)
         pin_hdr = (self.headers.get("X-LifeOS-Admin-Pin") or "").strip()
-        if pin_hdr and hmac.compare_digest(pin_hdr, admin_pin):
-            return (True, True)
+        if pin_hdr:
+            ip = self._client_ip()
+            if pin_rate_limit_check("admin", ip, "admin") == 0:
+                if verify_pin(pin_hdr, admin_pin):
+                    pin_rate_limit_reset("admin", ip, "admin")
+                    return (True, True)
+                pin_rate_limit_record_failure("admin", ip, "admin")
         raw_cookie = self.headers.get("Cookie")
         if raw_cookie:
             c = SimpleCookie()
@@ -4571,9 +4815,20 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                     self._send_json(400, {"error": "Unknown profile"})
                     return
                 expected_pin = str(info.get("pin") or "").strip()
-                if expected_pin and not hmac.compare_digest(pin_input, expected_pin):
-                    self._send_json(403, {"error": "Incorrect PIN"})
-                    return
+                ip = self._client_ip()
+                if expected_pin:
+                    retry_after = pin_rate_limit_check("login", ip, profile_id)
+                    if retry_after > 0:
+                        self._send_pin_rate_limited(retry_after)
+                        return
+                    if not verify_pin(pin_input, expected_pin):
+                        lockout = pin_rate_limit_record_failure("login", ip, profile_id)
+                        if lockout > 0:
+                            self._send_pin_rate_limited(lockout)
+                        else:
+                            self._send_json(403, {"error": "Incorrect PIN"})
+                        return
+                    pin_rate_limit_reset("login", ip, profile_id)
                 token = sign_session(profile_id, auth_cfg["secret"])
                 cookie_hdr = f"{SESSION_COOKIE_NAME}={token}; Max-Age={SESSION_MAX_AGE}; Path=/; HttpOnly; SameSite=Lax"
                 resp_payload = {
@@ -4611,9 +4866,19 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 if not expected_pin:
                     self._send_json(200, {"ok": True, "hasPin": False, "unlocked": True})
                     return
-                if not hmac.compare_digest(pin_input, expected_pin):
-                    self._send_json(403, {"error": "Incorrect Admin PIN"})
+                ip = self._client_ip()
+                retry_after = pin_rate_limit_check("admin", ip, "admin")
+                if retry_after > 0:
+                    self._send_pin_rate_limited(retry_after)
                     return
+                if not verify_pin(pin_input, expected_pin):
+                    lockout = pin_rate_limit_record_failure("admin", ip, "admin")
+                    if lockout > 0:
+                        self._send_pin_rate_limited(lockout)
+                    else:
+                        self._send_json(403, {"error": "Incorrect Admin PIN"})
+                    return
+                pin_rate_limit_reset("admin", ip, "admin")
                 tok = sign_admin_session(user, auth_cfg["secret"], expected_pin)
                 cookie_hdr = f"{ADMIN_COOKIE_NAME}={tok}; Max-Age={ADMIN_SESSION_MAX_AGE}; Path=/; HttpOnly; SameSite=Lax"
                 self._send_json(200, {"ok": True, "hasPin": True, "unlocked": True}, extra_headers=[("Set-Cookie", cookie_hdr)])
@@ -4639,13 +4904,25 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 new_pin = str(body.get("newPin") or "").strip()
                 auth_cfg = load_auth_config(hh)
                 existing = str((auth_cfg.get("admin") or {}).get("pin") or "").strip()
-                if existing and not hmac.compare_digest(current_pin, existing):
-                    self._send_json(403, {"error": "Current Admin PIN does not match"})
-                    return
+                ip = self._client_ip()
+                if existing:
+                    retry_after = pin_rate_limit_check("admin", ip, "admin")
+                    if retry_after > 0:
+                        self._send_pin_rate_limited(retry_after)
+                        return
+                    if not verify_pin(current_pin, existing):
+                        lockout = pin_rate_limit_record_failure("admin", ip, "admin")
+                        if lockout > 0:
+                            self._send_pin_rate_limited(lockout)
+                        else:
+                            self._send_json(403, {"error": "Current Admin PIN does not match"})
+                        return
+                    pin_rate_limit_reset("admin", ip, "admin")
                 if new_pin and (len(new_pin) < 4 or len(new_pin) > 16):
                     self._send_json(400, {"error": "Admin PIN must be 4–16 characters (or blank to disable)"})
                     return
-                auth_cfg.setdefault("admin", {})["pin"] = new_pin
+                stored_new_pin = hash_pin(new_pin) if new_pin else ""
+                auth_cfg.setdefault("admin", {})["pin"] = stored_new_pin
                 atomic_write_json(AUTH_CONFIG_FILE, auth_cfg)
 
                 action_txt = (
@@ -4668,12 +4945,12 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                     }],
                 )
 
-                if new_pin:
-                    tok = sign_admin_session(user, auth_cfg["secret"], new_pin)
+                if stored_new_pin:
+                    tok = sign_admin_session(user, auth_cfg["secret"], stored_new_pin)
                     cookie_hdr = f"{ADMIN_COOKIE_NAME}={tok}; Max-Age={ADMIN_SESSION_MAX_AGE}; Path=/; HttpOnly; SameSite=Lax"
                 else:
                     cookie_hdr = f"{ADMIN_COOKIE_NAME}=; Max-Age=0; Path=/; HttpOnly; SameSite=Lax"
-                self._send_json(200, {"ok": True, "hasPin": bool(new_pin), "unlocked": True}, extra_headers=[("Set-Cookie", cookie_hdr)])
+                self._send_json(200, {"ok": True, "hasPin": bool(stored_new_pin), "unlocked": True}, extra_headers=[("Set-Cookie", cookie_hdr)])
             except Exception as exc:
                 self._send_json(500, {"error": str(exc)})
             return
@@ -4938,15 +5215,27 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 auth_cfg = load_auth_config(hh)
                 info = auth_cfg.get("profiles", {}).get(user, {})
                 existing = str(info.get("pin") or "").strip()
-                if existing and not hmac.compare_digest(current_pin, existing):
-                    self._send_json(403, {"error": "Current PIN does not match"})
-                    return
+                ip = self._client_ip()
+                if existing:
+                    retry_after = pin_rate_limit_check("pin_change", ip, user)
+                    if retry_after > 0:
+                        self._send_pin_rate_limited(retry_after)
+                        return
+                    if not verify_pin(current_pin, existing):
+                        lockout = pin_rate_limit_record_failure("pin_change", ip, user)
+                        if lockout > 0:
+                            self._send_pin_rate_limited(lockout)
+                        else:
+                            self._send_json(403, {"error": "Current PIN does not match"})
+                        return
+                    pin_rate_limit_reset("pin_change", ip, user)
                 if new_pin and (len(new_pin) < 4 or len(new_pin) > 16):
                     self._send_json(400, {"error": "PIN must be 4–16 characters (or blank to disable)"})
                     return
-                auth_cfg["profiles"][user]["pin"] = new_pin
+                stored_new_pin = hash_pin(new_pin) if new_pin else ""
+                auth_cfg["profiles"][user]["pin"] = stored_new_pin
                 atomic_write_json(AUTH_CONFIG_FILE, auth_cfg)
-                self._send_json(200, {"ok": True, "hasPin": bool(new_pin)})
+                self._send_json(200, {"ok": True, "hasPin": bool(stored_new_pin)})
             except Exception as exc:
                 self._send_json(500, {"error": str(exc)})
             return
@@ -5298,8 +5587,8 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 if not isinstance(ui, dict):
                     ui = {}
                     hh["ui"] = ui
-                if "maxNavCategories" not in body and "navOrder" not in body and "navLabels" not in body:
-                    self._send_json(400, {"error": "Provide maxNavCategories, navOrder, and/or navLabels"})
+                if "maxNavCategories" not in body and "navOrder" not in body and "navLabels" not in body and "aiConsentPage" not in body:
+                    self._send_json(400, {"error": "Provide maxNavCategories, navOrder, navLabels, and/or aiConsentPage"})
                     return
                 if "maxNavCategories" in body:
                     raw_max = body.get("maxNavCategories")
@@ -5359,6 +5648,36 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                     else:
                         self._send_json(400, {"error": "navLabels must be an object mapping page paths to tab labels (up to 50)"})
                         return
+                if "aiConsentPage" in body:
+                    cfg = body.get("aiConsentPage")
+                    if not isinstance(cfg, dict):
+                        self._send_json(400, {"error": "aiConsentPage must be { page, restricted }"})
+                        return
+                    page_key = normalize_ai_consent_page_key(cfg.get("page") or "")
+                    if not page_key:
+                        self._send_json(400, {"error": "Provide a valid page path for aiConsentPage"})
+                        return
+                    restricted = bool(cfg.get("restricted"))
+                    is_personal = page_key.split("?", 1)[0] in PERSONAL_AI_CONSENT_PATHS
+                    if is_personal:
+                        by_prof = ui.get("aiConsentPagesByProfile")
+                        if not isinstance(by_prof, dict):
+                            by_prof = {}
+                            ui["aiConsentPagesByProfile"] = by_prof
+                        cur = [normalize_ai_consent_page_key(x) for x in (by_prof.get(user) or [])]
+                        cur = [x for x in cur if x and x != page_key]
+                        if restricted:
+                            cur.append(page_key)
+                        if cur:
+                            by_prof[user] = cur
+                        else:
+                            by_prof.pop(user, None)
+                    else:
+                        cur = [normalize_ai_consent_page_key(x) for x in (ui.get("aiConsentPages") or [])]
+                        cur = [x for x in cur if x and x != page_key]
+                        if restricted:
+                            cur.append(page_key)
+                        ui["aiConsentPages"] = cur
                 atomic_write_json(HOUSEHOLD_FILE, hh)
                 self._send_json(200, {
                     "ok": True,
@@ -5366,6 +5685,7 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                         "maxNavCategories": ui.get("maxNavCategories", 6),
                         "navOrder": list(nav_order_map.get(user) or []),
                         "navLabels": dict(nav_labels_map.get(user) or {}),
+                        "aiConsentPages": get_ai_consent_pages(hh, user),
                     },
                 })
             except Exception as exc:

@@ -459,8 +459,51 @@
     return Array.from(out).sort();
   }
 
+  const PERSONAL_AI_CONSENT_PATHS = new Set([
+    "/index.html",
+    "/personal.html",
+    "/health.html",
+    "/housing.html",
+    "/care-log.html",
+    "/stats.html"
+  ]);
+
+  function normalizeAiConsentPageKey(raw) {
+    const clean = String(raw || "").trim().split("#")[0].trim();
+    if (!clean || clean.length > 200 || clean.startsWith("http://") || clean.startsWith("https://") || clean.includes("..")) return "";
+    const qIdx = clean.indexOf("?");
+    let pathPart = (qIdx >= 0 ? clean.slice(0, qIdx) : clean).trim();
+    const queryPart = qIdx >= 0 ? clean.slice(qIdx + 1) : "";
+    if (!pathPart) return "";
+    if (!pathPart.startsWith("/")) pathPart = "/" + pathPart;
+    if (pathPart === "/") pathPart = "/index.html";
+    if (pathPart === "/goal-page.html" && queryPart) {
+      const slug = new URLSearchParams(queryPart).get("slug") || "";
+      if (slug.trim()) return "/goal-page.html?slug=" + slug.trim();
+    }
+    return pathPart;
+  }
+
+  function getAiConsentPages(hh, profileId) {
+    const ui = (hh && hh.ui && typeof hh.ui === "object") ? hh.ui : {};
+    const out = [];
+    const seen = new Set();
+    (Array.isArray(ui.aiConsentPages) ? ui.aiConsentPages : []).forEach(x => {
+      const k = normalizeAiConsentPageKey(x);
+      if (k && !seen.has(k)) { seen.add(k); out.push(k); }
+    });
+    const byProf = (ui.aiConsentPagesByProfile && typeof ui.aiConsentPagesByProfile === "object") ? ui.aiConsentPagesByProfile : {};
+    if (profileId && Array.isArray(byProf[profileId])) {
+      byProf[profileId].forEach(x => {
+        const k = normalizeAiConsentPageKey(x);
+        if (k && !seen.has(k)) { seen.add(k); out.push(k); }
+      });
+    }
+    return out;
+  }
+
   function buildPublicHousehold(hh, profileId) {
-    if (!hh) return { version: 1, householdName: "Life OS", timezone: "UTC", members: [], dependents: [], shared: { modules: [] }, ui: { maxNavCategories: 6, navOrder: [], navLabels: {} } };
+    if (!hh) return { version: 1, householdName: "Life OS", timezone: "UTC", members: [], dependents: [], shared: { modules: [] }, ui: { maxNavCategories: 6, navOrder: [], navLabels: {}, aiConsentPages: [] } };
     const navOrderMap = (hh.ui && hh.ui.navOrderByProfile && typeof hh.ui.navOrderByProfile === "object") ? hh.ui.navOrderByProfile : {};
     const userOrder = (profileId && Array.isArray(navOrderMap[profileId])) ? navOrderMap[profileId].filter(x => typeof x === "string" && x.trim()) : [];
     const navLabelsMap = (hh.ui && hh.ui.navLabelsByProfile && typeof hh.ui.navLabelsByProfile === "object") ? hh.ui.navLabelsByProfile : {};
@@ -495,7 +538,8 @@
       ui: {
         maxNavCategories: typeof (hh.ui && hh.ui.maxNavCategories) === "number" ? hh.ui.maxNavCategories : 6,
         navOrder: userOrder,
-        navLabels: userLabels
+        navLabels: userLabels,
+        aiConsentPages: getAiConsentPages(hh, profileId)
       }
     };
   }
@@ -1594,8 +1638,8 @@
     if (path === "/api/household/ui" && method === "POST") {
       if (!profile) return jsonResponse(403, { error: "Sign in required" });
       const body = await readJsonBody(init);
-      if (!("maxNavCategories" in body) && !("navOrder" in body) && !("navLabels" in body)) {
-        return jsonResponse(400, { error: "Provide maxNavCategories, navOrder, and/or navLabels" });
+      if (!("maxNavCategories" in body) && !("navOrder" in body) && !("navLabels" in body) && !("aiConsentPage" in body)) {
+        return jsonResponse(400, { error: "Provide maxNavCategories, navOrder, navLabels, and/or aiConsentPage" });
       }
       hh.ui = hh.ui && typeof hh.ui === "object" ? hh.ui : {};
       if ("maxNavCategories" in body) {
@@ -1646,13 +1690,41 @@
           return jsonResponse(400, { error: "navLabels must be an object mapping page paths to tab labels" });
         }
       }
+      if ("aiConsentPage" in body) {
+        const cfg = body.aiConsentPage;
+        if (!cfg || typeof cfg !== "object" || Array.isArray(cfg)) {
+          return jsonResponse(400, { error: "aiConsentPage must be { page, restricted }" });
+        }
+        const pageKey = normalizeAiConsentPageKey(cfg.page || "");
+        if (!pageKey) {
+          return jsonResponse(400, { error: "Provide a valid page path for aiConsentPage" });
+        }
+        const restricted = Boolean(cfg.restricted);
+        const isPersonal = PERSONAL_AI_CONSENT_PATHS.has(pageKey.split("?")[0]);
+        if (isPersonal) {
+          hh.ui.aiConsentPagesByProfile = (hh.ui.aiConsentPagesByProfile && typeof hh.ui.aiConsentPagesByProfile === "object") ? hh.ui.aiConsentPagesByProfile : {};
+          const cur = (Array.isArray(hh.ui.aiConsentPagesByProfile[profile]) ? hh.ui.aiConsentPagesByProfile[profile] : [])
+            .map(normalizeAiConsentPageKey)
+            .filter(x => x && x !== pageKey);
+          if (restricted) cur.push(pageKey);
+          if (cur.length) hh.ui.aiConsentPagesByProfile[profile] = cur;
+          else delete hh.ui.aiConsentPagesByProfile[profile];
+        } else {
+          const cur = (Array.isArray(hh.ui.aiConsentPages) ? hh.ui.aiConsentPages : [])
+            .map(normalizeAiConsentPageKey)
+            .filter(x => x && x !== pageKey);
+          if (restricted) cur.push(pageKey);
+          hh.ui.aiConsentPages = cur;
+        }
+      }
       await dbSet("system/household.json", hh);
       return jsonResponse(200, {
         ok: true,
         ui: {
           maxNavCategories: typeof hh.ui.maxNavCategories === "number" ? hh.ui.maxNavCategories : 6,
           navOrder: hh.ui.navOrderByProfile[profile] || [],
-          navLabels: hh.ui.navLabelsByProfile[profile] || {}
+          navLabels: hh.ui.navLabelsByProfile[profile] || {},
+          aiConsentPages: getAiConsentPages(hh, profile)
         }
       });
     }

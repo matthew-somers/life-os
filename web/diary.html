@@ -253,13 +253,6 @@
 
     <nav class="tabs" data-lifeos-nav="shared"></nav>
 
-    <div class="consent-banner">
-      <span style="font-size:15px;line-height:1.2;">🔒</span>
-      <div>
-        <strong>AI Consent Protected:</strong> Life OS AI coaching tools will <strong>never</strong> read, search, or summarize your Family or Private diary entries unless you explicitly grant consent in conversation.
-      </div>
-    </div>
-
     <div class="lane-switcher">
       <div class="lane-pills" id="lanePills">
         <button type="button" class="lane-pill active-shared" id="tabShared" data-lane="shared">
@@ -389,10 +382,10 @@
         saveBtn.className = isPriv ? "purple-btn" : "primary";
 
         if (isPriv) {
-          $("laneDesc").textContent = `Private to ${me.displayName || me.user || "you"} — hidden from other household members and AI.`;
+          $("laneDesc").textContent = `Private to ${me.displayName || me.user || "you"} — hidden from other household members.`;
           $("composeHeading").textContent = editingId ? "Edit Private Diary Entry" : "New Private Diary Entry";
         } else {
-          $("laneDesc").textContent = "Shared with all household members — hidden from AI unless you consent.";
+          $("laneDesc").textContent = "Shared with all household members.";
           $("composeHeading").textContent = editingId ? "Edit Family Diary Entry" : "New Family Diary Entry";
         }
         saveBtn.textContent = editingId ? "Update Entry" : "Save Entry";

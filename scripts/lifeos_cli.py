@@ -191,6 +191,18 @@ def _today_meal_line(meals: dict) -> str | None:
 
 
 def _build_brief_data(hh: dict, pid: str, member: dict | None, days: int, mark_seen: bool) -> dict:
+    restricted_pages = srv.get_ai_consent_pages(hh, pid)
+    restricted_set = set(restricted_pages)
+
+    def _is_mod_restricted(mod_name: str) -> bool:
+        return srv.is_module_ai_consent_restricted(hh, mod_name, pid)
+
+    def _safe_activity_summary(entry: dict) -> str:
+        pg = srv.normalize_ai_consent_page_key(entry.get("page") or "")
+        if pg and pg in restricted_set:
+            return f"Updated {entry.get('area') or 'page'} (AI Consent restricted)"
+        return str(entry.get("summary") or "")
+
     shared_mods = [
         m.get("id")
         for m in ((hh.get("shared") or {}).get("modules") or [])
@@ -208,6 +220,8 @@ def _build_brief_data(hh: dict, pid: str, member: dict | None, days: int, mark_s
             "sharedModules": shared_mods,
         },
     }
+    if restricted_pages:
+        brief["aiConsentRestrictedPages"] = restricted_pages
 
     # Unread partner updates (member) or recent shared activity (family)
     if member:
@@ -217,7 +231,7 @@ def _build_brief_data(hh: dict, pid: str, member: dict | None, days: int, mark_s
                 "timestamp": str(e.get("timestamp") or "")[:16],
                 "actor": e.get("actor"),
                 "area": e.get("area"),
-                "summary": e.get("summary"),
+                "summary": _safe_activity_summary(e),
             }
             for e in unread[:12]
         ]
@@ -232,89 +246,94 @@ def _build_brief_data(hh: dict, pid: str, member: dict | None, days: int, mark_s
                 "timestamp": str(e.get("timestamp") or "")[:16],
                 "actor": e.get("actor"),
                 "area": e.get("area"),
-                "summary": e.get("summary"),
+                "summary": _safe_activity_summary(e),
             }
             for e in recent[:8]
         ]
 
     # Shared: priorities (active only)
-    prios = srv.load_json(srv.PRIORITIES_FILE, {})
-    active_prios = [g for g in (prios.get("goals") or []) if isinstance(g, dict) and g.get("bucket") == "active"]
-    brief["sharedPriorities"] = {
-        "activeCount": len(active_prios),
-        "maxActive": int(prios.get("maxActive") or 3),
-        "context": srv._trunc(prios.get("currentContext") or "", 140),
-        "active": [
-            {
-                "id": g.get("id"),
-                "title": g.get("title"),
-                "nextAction": srv._trunc(g.get("nextAction") or "", 90),
-            }
-            for g in active_prios
-        ],
-    }
+    if not _is_mod_restricted("priorities"):
+        prios = srv.load_json(srv.PRIORITIES_FILE, {})
+        active_prios = [g for g in (prios.get("goals") or []) if isinstance(g, dict) and g.get("bucket") == "active"]
+        brief["sharedPriorities"] = {
+            "activeCount": len(active_prios),
+            "maxActive": int(prios.get("maxActive") or 3),
+            "context": srv._trunc(prios.get("currentContext") or "", 140),
+            "active": [
+                {
+                    "id": g.get("id"),
+                    "title": g.get("title"),
+                    "nextAction": srv._trunc(g.get("nextAction") or "", 90),
+                }
+                for g in active_prios
+            ],
+        }
 
     # Shared: open sync agenda + meals + open conflicts + child snapshot
-    sync = srv.load_json(srv.SYNC_FILE, {})
-    open_agenda = [a for a in (sync.get("nextAgenda") or []) if isinstance(a, dict) and not a.get("done")]
-    brief["sync"] = {
-        "cadence": sync.get("cadence") or "",
-        "openAgenda": [{"id": a.get("id"), "text": srv._trunc(a.get("text") or "", 90)} for a in open_agenda[:6]],
-        "agreementsCount": len(sync.get("activeAgreements") or []),
-    }
+    if not _is_mod_restricted("sync"):
+        sync = srv.load_json(srv.SYNC_FILE, {})
+        open_agenda = [a for a in (sync.get("nextAgenda") or []) if isinstance(a, dict) and not a.get("done")]
+        brief["sync"] = {
+            "cadence": sync.get("cadence") or "",
+            "openAgenda": [{"id": a.get("id"), "text": srv._trunc(a.get("text") or "", 90)} for a in open_agenda[:6]],
+            "agreementsCount": len(sync.get("activeAgreements") or []),
+        }
 
-    meals = srv.load_json(srv.MEALS_FILE, {})
-    open_groceries = [g for g in (meals.get("groceryList") or []) if isinstance(g, dict) and not g.get("checked")]
-    brief["meals"] = {
-        "today": _today_meal_line(meals),
-        "openGroceriesCount": len(open_groceries),
-        "openGroceriesSample": [srv._trunc(g.get("item") or "", 32) for g in open_groceries[:6]],
-    }
+    if not _is_mod_restricted("meals"):
+        meals = srv.load_json(srv.MEALS_FILE, {})
+        open_groceries = [g for g in (meals.get("groceryList") or []) if isinstance(g, dict) and not g.get("checked")]
+        brief["meals"] = {
+            "today": _today_meal_line(meals),
+            "openGroceriesCount": len(open_groceries),
+            "openGroceriesSample": [srv._trunc(g.get("item") or "", 32) for g in open_groceries[:6]],
+        }
 
-    maint = srv.load_json(srv.MAINTENANCE_FILE, {})
-    soon_s = (datetime.now().astimezone().date() + timedelta(days=7)).isoformat()
-    today_s = srv.today_local()
-    maint_due = []
-    for t in (maint.get("tasks") or []):
-        if not isinstance(t, dict) or t.get("paused"):
-            continue
-        nd = str(t.get("nextDue") or "")
-        if not nd or nd > soon_s:
-            continue
-        assignee = str(t.get("assignee") or "").strip().lower()
-        if member and assignee and assignee != pid.lower():
-            continue
-        maint_due.append(t)
-    maint_due.sort(key=lambda t: str(t.get("nextDue") or "9999-99-99"))
-    brief["maintenance"] = {
-        "dueCount": len(maint_due),
-        "overdueCount": sum(1 for t in maint_due if str(t.get("nextDue") or "") < today_s),
-        "dueSoon": [
-            {
-                "id": t.get("id"),
-                "title": srv._trunc(t.get("title") or "", 55),
-                "nextDue": t.get("nextDue"),
-                "assignee": t.get("assignee") or "",
-                "owner": t.get("owner") or "",
-            }
-            for t in maint_due[:5]
-        ],
-    }
+    if not _is_mod_restricted("maintenance"):
+        maint = srv.load_json(srv.MAINTENANCE_FILE, {})
+        soon_s = (datetime.now().astimezone().date() + timedelta(days=7)).isoformat()
+        today_s = srv.today_local()
+        maint_due = []
+        for t in (maint.get("tasks") or []):
+            if not isinstance(t, dict) or t.get("paused"):
+                continue
+            nd = str(t.get("nextDue") or "")
+            if not nd or nd > soon_s:
+                continue
+            assignee = str(t.get("assignee") or "").strip().lower()
+            if member and assignee and assignee != pid.lower():
+                continue
+            maint_due.append(t)
+        maint_due.sort(key=lambda t: str(t.get("nextDue") or "9999-99-99"))
+        brief["maintenance"] = {
+            "dueCount": len(maint_due),
+            "overdueCount": sum(1 for t in maint_due if str(t.get("nextDue") or "") < today_s),
+            "dueSoon": [
+                {
+                    "id": t.get("id"),
+                    "title": srv._trunc(t.get("title") or "", 55),
+                    "nextDue": t.get("nextDue"),
+                    "assignee": t.get("assignee") or "",
+                    "owner": t.get("owner") or "",
+                }
+                for t in maint_due[:5]
+            ],
+        }
 
-    conflicts = srv.load_json(srv.CONFLICTS_FILE, {}).get("conflicts") or []
-    open_conflicts = [
-        c
-        for c in conflicts
-        if isinstance(c, dict) and str(c.get("status") or "").strip().lower() in ACTIVE_CONFLICT_STATUSES
-    ]
-    brief["openConflicts"] = [
-        {"id": c.get("id"), "title": srv._trunc(c.get("title") or "", 70), "status": c.get("status")}
-        for c in open_conflicts[:5]
-    ]
+    if not _is_mod_restricted("conflicts"):
+        conflicts = srv.load_json(srv.CONFLICTS_FILE, {}).get("conflicts") or []
+        open_conflicts = [
+            c
+            for c in conflicts
+            if isinstance(c, dict) and str(c.get("status") or "").strip().lower() in ACTIVE_CONFLICT_STATUSES
+        ]
+        brief["openConflicts"] = [
+            {"id": c.get("id"), "title": srv._trunc(c.get("title") or "", 70), "status": c.get("status")}
+            for c in open_conflicts[:5]
+        ]
 
     dep = srv.get_dependent(hh)
     child_path = srv.get_child_file(hh)
-    if child_path.exists():
+    if child_path.exists() and not _is_mod_restricted("child"):
         child = srv.load_json(child_path, {})
         word_log = child.get("wordAndMilestoneLog") or []
         growth_log = sorted(
@@ -352,58 +371,68 @@ def _build_brief_data(hh: dict, pid: str, member: dict | None, days: int, mark_s
         brief["dependent"] = dep_summary
 
     fc_path = srv.DATA_DIR / "shared" / "family_context.md"
-    if fc_path.exists():
+    if fc_path.exists() and not _is_mod_restricted("family-context"):
         brief["familyContext"] = _clip_md(fc_path.read_text(encoding="utf-8"), 1000, "family-context")
 
     # Personal lane ONLY for authenticated member
     if member:
-        state_path = srv.get_member_file(member, "state.json")
-        state = srv.load_json(state_path, {})
-        active_goals = []
-        for g in state.get("goals") or []:
-            if not isinstance(g, dict):
-                continue
-            status = str(g.get("status") or "").strip()
-            if status.lower() in DONE_STATUSES:
-                continue
-            tasks = [t for t in (g.get("tasks") or []) if isinstance(t, dict)]
-            done_n = sum(1 for t in tasks if t.get("done"))
-            open_tasks = [{"id": t.get("id"), "text": srv._trunc(t.get("text") or "", 80)} for t in tasks if not t.get("done")]
-            active_goals.append(
-                {
-                    "id": g.get("id"),
-                    "title": g.get("title"),
-                    "tier": g.get("tier"),
-                    "status": status or "Active",
-                    "progress": f"{done_n}/{len(tasks)}" if tasks else None,
-                    "openTasks": open_tasks[:5],
-                    "moreOpenTasks": max(0, len(open_tasks) - 5),
-                }
-            )
-        open_milestones = [
-            {
-                "id": u.get("id"),
-                "text": srv._trunc(u.get("text") or "", 80),
-                "due": u.get("due") or "",
-                "category": u.get("category") or "",
-            }
-            for u in (state.get("upcomingTasks") or [])
-            if isinstance(u, dict) and not u.get("done")
-        ]
-        metrics = state.get("metrics") or {}
-        compact_metrics = {k: v for k, v in metrics.items() if v not in (None, "", [], {})}
-
+        state_restricted = _is_mod_restricted("state")
+        health_restricted = _is_mod_restricted("health")
         coach_src, coach_text = _load_coach_brief(member)
-        brief["personal"] = {
-            "stateUpdatedAt": state.get("updatedAt"),
-            "metrics": compact_metrics,
-            "activeGoals": active_goals,
-            "openMilestones": open_milestones[:8],
-            "moreOpenMilestones": max(0, len(open_milestones) - 8),
-            "coachSource": coach_src,
-            "coachRules": coach_text,
-            "health": _summarize_health(hh, member, days=days),
-        }
+        if state_restricted:
+            brief["personal"] = {
+                "stateRestricted": True,
+                "coachSource": coach_src,
+                "coachRules": coach_text,
+                "health": None if health_restricted else _summarize_health(hh, member, days=days),
+            }
+        else:
+            state_path = srv.get_member_file(member, "state.json")
+            state = srv.load_json(state_path, {})
+            active_goals = []
+            for g in state.get("goals") or []:
+                if not isinstance(g, dict):
+                    continue
+                status = str(g.get("status") or "").strip()
+                if status.lower() in DONE_STATUSES:
+                    continue
+                tasks = [t for t in (g.get("tasks") or []) if isinstance(t, dict)]
+                done_n = sum(1 for t in tasks if t.get("done"))
+                open_tasks = [{"id": t.get("id"), "text": srv._trunc(t.get("text") or "", 80)} for t in tasks if not t.get("done")]
+                active_goals.append(
+                    {
+                        "id": g.get("id"),
+                        "title": g.get("title"),
+                        "tier": g.get("tier"),
+                        "status": status or "Active",
+                        "progress": f"{done_n}/{len(tasks)}" if tasks else None,
+                        "openTasks": open_tasks[:5],
+                        "moreOpenTasks": max(0, len(open_tasks) - 5),
+                    }
+                )
+            open_milestones = [
+                {
+                    "id": u.get("id"),
+                    "text": srv._trunc(u.get("text") or "", 80),
+                    "due": u.get("due") or "",
+                    "category": u.get("category") or "",
+                }
+                for u in (state.get("upcomingTasks") or [])
+                if isinstance(u, dict) and not u.get("done")
+            ]
+            metrics = state.get("metrics") or {}
+            compact_metrics = {k: v for k, v in metrics.items() if v not in (None, "", [], {})}
+
+            brief["personal"] = {
+                "stateUpdatedAt": state.get("updatedAt"),
+                "metrics": compact_metrics,
+                "activeGoals": active_goals,
+                "openMilestones": open_milestones[:8],
+                "moreOpenMilestones": max(0, len(open_milestones) - 8),
+                "coachSource": coach_src,
+                "coachRules": coach_text,
+                "health": None if health_restricted else _summarize_health(hh, member, days=days),
+            }
 
     return brief
 
@@ -414,6 +443,11 @@ def _render_brief_md(b: dict) -> str:
         f"# Life OS Brief — {prof['displayName']} (`{prof['id']}`)",
         f"Date: {b['date']} ({b['weekday']}) · Mode: {prof['mode']} · Shared modules: {', '.join(prof['sharedModules'])}",
     ]
+    if b.get("aiConsentRestrictedPages"):
+        lines.append(
+            "AI Consent Restricted (omitted; ask user before reading with `--consent`): "
+            + ", ".join(b["aiConsentRestrictedPages"])
+        )
 
     # Unread updates or recent activity
     if prof["mode"] == "member":
@@ -438,30 +472,33 @@ def _render_brief_md(b: dict) -> str:
     p = b.get("personal")
     if p:
         lines.append("\n## Personal State (Active Only)")
-        if p.get("metrics"):
-            m_str = ", ".join(f"{k}={v}" for k, v in list(p["metrics"].items())[:8])
-            lines.append(f"- Metrics: {m_str}")
-        goals = p.get("activeGoals") or []
-        if goals:
-            for g in goals:
-                meta = [x for x in (g.get("tier"), g.get("status"), g.get("progress")) if x]
-                lines.append(f"- **{g['title']}** (`{g['id']}` · {' · '.join(meta)})")
-                for t in g.get("openTasks") or []:
-                    tid = f" `{t['id']}`" if t.get("id") else ""
-                    lines.append(f"  - [ ] {t['text']}{tid}")
-                if g.get("moreOpenTasks"):
-                    lines.append(f"  - _(…+{g['moreOpenTasks']} more open tasks)_")
+        if p.get("stateRestricted"):
+            lines.append("- Personal dashboard goals/milestones omitted (AI Consent restricted).")
         else:
-            lines.append("- No active goals in state.json.")
-        ms = p.get("openMilestones") or []
-        if ms:
-            lines.append("- **Open Milestones:**")
-            for u in ms:
-                due = f" ({u['due']})" if u.get("due") else ""
-                uid = f" `{u['id']}`" if u.get("id") else ""
-                lines.append(f"  - [ ] {u['text']}{due}{uid}")
-            if p.get("moreOpenMilestones"):
-                lines.append(f"  - _(…+{p['moreOpenMilestones']} more)_")
+            if p.get("metrics"):
+                m_str = ", ".join(f"{k}={v}" for k, v in list(p["metrics"].items())[:8])
+                lines.append(f"- Metrics: {m_str}")
+            goals = p.get("activeGoals") or []
+            if goals:
+                for g in goals:
+                    meta = [x for x in (g.get("tier"), g.get("status"), g.get("progress")) if x]
+                    lines.append(f"- **{g['title']}** (`{g['id']}` · {' · '.join(meta)})")
+                    for t in g.get("openTasks") or []:
+                        tid = f" `{t['id']}`" if t.get("id") else ""
+                        lines.append(f"  - [ ] {t['text']}{tid}")
+                    if g.get("moreOpenTasks"):
+                        lines.append(f"  - _(…+{g['moreOpenTasks']} more open tasks)_")
+            else:
+                lines.append("- No active goals in state.json.")
+            ms = p.get("openMilestones") or []
+            if ms:
+                lines.append("- **Open Milestones:**")
+                for u in ms:
+                    due = f" ({u['due']})" if u.get("due") else ""
+                    uid = f" `{u['id']}`" if u.get("id") else ""
+                    lines.append(f"  - [ ] {u['text']}{due}{uid}")
+                if p.get("moreOpenMilestones"):
+                    lines.append(f"  - _(…+{p['moreOpenMilestones']} more)_")
 
         h = p.get("health")
         if h:
@@ -483,15 +520,16 @@ def _render_brief_md(b: dict) -> str:
 
     # Shared snapshot
     lines.append("\n## Shared Household Snapshot")
-    sp = b.get("sharedPriorities") or {}
-    lines.append(f"- **Active Priorities ({sp.get('activeCount', 0)}/{sp.get('maxActive', 3)}):**")
-    if sp.get("context"):
-        lines.append(f"  - Context: {sp['context']}")
-    for g in sp.get("active") or []:
-        na = f" → {g['nextAction']}" if g.get("nextAction") else ""
-        lines.append(f"  - `{g.get('id')}` {g.get('title')}{na}")
-    if not (sp.get("active") or []):
-        lines.append("  - None active.")
+    if "sharedPriorities" in b:
+        sp = b.get("sharedPriorities") or {}
+        lines.append(f"- **Active Priorities ({sp.get('activeCount', 0)}/{sp.get('maxActive', 3)}):**")
+        if sp.get("context"):
+            lines.append(f"  - Context: {sp['context']}")
+        for g in sp.get("active") or []:
+            na = f" → {g['nextAction']}" if g.get("nextAction") else ""
+            lines.append(f"  - `{g.get('id')}` {g.get('title')}{na}")
+        if not (sp.get("active") or []):
+            lines.append("  - None active.")
 
     ml = b.get("meals") or {}
     if ml.get("today"):
@@ -594,10 +632,9 @@ def cmd_read(args: argparse.Namespace) -> int:
     if mod in personal_mods and not member:
         _die(f"Module '{mod}' is personal and forbidden in shared/family mode.")
 
-    consent_gated_mods = {"diary", "private-diary"}
-    if mod in consent_gated_mods and not getattr(args, "consent", False):
+    if srv.is_module_ai_consent_restricted(hh, mod, pid) and not getattr(args, "consent", False):
         _die(
-            f"Refused: '{mod}' is consent-gated. Ask the user for explicit consent in this conversation before passing --consent.",
+            f"Refused: '{mod}' is AI Consent restricted for this page. Ask the user for explicit consent in this conversation before passing --consent.",
             code=2,
         )
 
@@ -779,6 +816,19 @@ def cmd_read(args: argparse.Namespace) -> int:
         entries = act.get("entries") or []
         if not show_all:
             entries = entries[:limit]
+        if not getattr(args, "consent", False):
+            restricted_set = set(srv.get_ai_consent_pages(hh, pid))
+            if restricted_set:
+                sanitized = []
+                for e in entries:
+                    if isinstance(e, dict) and srv.normalize_ai_consent_page_key(e.get("page") or "") in restricted_set:
+                        ec = dict(e)
+                        ec["summary"] = f"Updated {e.get('area') or 'page'} (AI Consent restricted)"
+                        ec["details"] = []
+                        sanitized.append(ec)
+                    else:
+                        sanitized.append(e)
+                entries = sanitized
         result = {"lastSeen": act.get("lastSeen"), "count": len(entries), "entries": entries}
 
     elif mod == "history":
@@ -794,9 +844,15 @@ def cmd_read(args: argparse.Namespace) -> int:
 
     elif mod == "custom-pages":
         pages = []
+        consent = bool(getattr(args, "consent", False))
+        restricted_set = set(srv.get_ai_consent_pages(hh, pid)) if not consent else set()
         if srv.CUSTOM_PAGES_DIR.exists():
             for pf in sorted(srv.CUSTOM_PAGES_DIR.glob("*.json")):
                 try:
+                    page_key = f"/goal-page.html?slug={pf.stem}"
+                    if not consent and page_key in restricted_set:
+                        pages.append({"slug": pf.stem, "aiConsentRestricted": True})
+                        continue
                     cp = json.loads(pf.read_text(encoding="utf-8"))
                     pages.append({"slug": pf.stem, "title": cp.get("title"), "template": cp.get("template"), "status": cp.get("status")})
                 except Exception:
@@ -1303,7 +1359,14 @@ def _render_module_md(mod: str, data: dict, show_all: bool = False) -> str:
 def cmd_search(args: argparse.Namespace) -> int:
     hh = _require_enrolled()
     pid, member = _resolve_profile(hh, args.profile)
-    hits = srv.run_global_search(hh, pid, member, args.query, limit=args.limit)
+    hits = srv.run_global_search(
+        hh,
+        pid,
+        member,
+        args.query,
+        limit=args.limit,
+        respect_ai_consent=not bool(getattr(args, "consent", False)),
+    )
     if args.format == "json":
         print(json.dumps({"query": args.query, "count": len(hits), "results": hits}, ensure_ascii=False))
         return 0
@@ -1985,7 +2048,7 @@ def build_parser() -> argparse.ArgumentParser:
             "private-diary",
         ),
     )
-    sr.add_argument("--consent", action="store_true", help="Required for consent-gated modules (diary, private-diary); pass only after explicit user consent.")
+    sr.add_argument("--consent", action="store_true", help="Required for pages with AI Consent restriction enabled; pass only after explicit user consent.")
     sr.add_argument("--all", action="store_true", help="Include completed/archived/full history.")
     sr.add_argument("--days", type=int, default=14, help="Lookback window for windowed modules (default: 14).")
     sr.add_argument("--limit", type=int, default=20, help="Max entries for log modules (default: 20).")
@@ -1995,6 +2058,7 @@ def build_parser() -> argparse.ArgumentParser:
     ss = sub.add_parser("search", help="Privacy-scoped search across permitted Life OS data.")
     ss.add_argument("--profile", required=True)
     ss.add_argument("--query", required=True)
+    ss.add_argument("--consent", action="store_true", help="Include pages with AI Consent restriction enabled; pass only after explicit user consent.")
     ss.add_argument("--limit", type=int, default=20)
     ss.add_argument("--format", choices=("md", "json"), default="md")
     ss.set_defaults(func=cmd_search)
