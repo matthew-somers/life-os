@@ -383,6 +383,10 @@
         <button class="filter-pill" data-status="Resolved">Resolved</button>
       </div>
       <div class="toolbar-group">
+        <select id="sortSelect" aria-label="Sort conflicts">
+          <option value="updated" selected>Sort: Last Updated</option>
+          <option value="priority">Sort: Priority</option>
+        </select>
         <select id="categoryFilter">
           <option value="All">All Categories</option>
         </select>
@@ -408,6 +412,7 @@
     };
     let statusFilter = "All";
     let categoryFilter = "All";
+    let sortBy = "updated";
     let searchTerm = "";
     const collapsedIds = new Set();
 
@@ -420,6 +425,40 @@
     function todayISO() {
       const d = new Date();
       return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    }
+
+    function nowLocalISO() {
+      const d = new Date();
+      const pad = n => String(n).padStart(2, "0");
+      const tzMin = -d.getTimezoneOffset();
+      const sign = tzMin >= 0 ? "+" : "-";
+      const absTz = Math.abs(tzMin);
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}${sign}${pad(Math.floor(absTz / 60))}:${pad(absTz % 60)}`;
+    }
+
+    function parseSortTime(val) {
+      if (!val) return 0;
+      const s = String(val).trim();
+      const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+      if (dateOnly) {
+        return new Date(Number(dateOnly[1]), Number(dateOnly[2]) - 1, Number(dateOnly[3])).getTime();
+      }
+      const ms = Date.parse(s);
+      return Number.isNaN(ms) ? 0 : ms;
+    }
+
+    function priorityRank(priority) {
+      const order = { High: 0, Medium: 1, Low: 2 };
+      return Object.prototype.hasOwnProperty.call(order, priority) ? order[priority] : 3;
+    }
+
+    function formatTimestamp(val) {
+      if (!val) return "—";
+      const s = String(val).trim();
+      if (!s.includes("T")) return s;
+      const d = new Date(s);
+      if (Number.isNaN(d.getTime())) return s;
+      return d.toLocaleString([], { year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
     }
 
     function statusClass(status) {
@@ -565,6 +604,17 @@
           return true;
         });
 
+      filtered.sort((a, b) => {
+        const tsA = parseSortTime(a.c.updatedAt || a.c.createdAt);
+        const tsB = parseSortTime(b.c.updatedAt || b.c.createdAt);
+        const prA = priorityRank(a.c.priority);
+        const prB = priorityRank(b.c.priority);
+        if (sortBy === "priority") {
+          return (prA - prB) || (tsB - tsA) || (a.idx - b.idx);
+        }
+        return (tsB - tsA) || (prA - prB) || (a.idx - b.idx);
+      });
+
       const wrap = document.getElementById("conflictList");
       if (!filtered.length) {
         wrap.innerHTML = `<div class="empty-state">No conflicts match the current filter. Click <strong>+ Add Conflict</strong> to document one.</div>`;
@@ -635,7 +685,7 @@
               </div>
 
               <div class="card-meta-footer">
-                <span>Logged: ${esc(c.createdAt || "—")} · Updated: ${esc(c.updatedAt || "—")}</span>
+                <span data-meta-ts="${idx}">Logged: ${esc(formatTimestamp(c.createdAt))} · Updated: ${esc(formatTimestamp(c.updatedAt))}</span>
                 <span>Tip: Edit any box directly — changes auto-save on blur.</span>
               </div>
             </div>
@@ -649,9 +699,14 @@
           const idx = Number(el.dataset.idx);
           const field = el.dataset.field;
           data.conflicts[idx][field] = el.value.trim();
-          data.conflicts[idx].updatedAt = todayISO();
+          data.conflicts[idx].updatedAt = nowLocalISO();
           if (field === "status" || field === "category" || field === "priority") {
             render();
+          } else {
+            const meta = wrap.querySelector(`[data-meta-ts="${idx}"]`);
+            if (meta) {
+              meta.textContent = `Logged: ${formatTimestamp(data.conflicts[idx].createdAt)} · Updated: ${formatTimestamp(data.conflicts[idx].updatedAt)}`;
+            }
           }
           saveData("Conflict updated");
         });
@@ -705,6 +760,11 @@
       render();
     });
 
+    document.getElementById("sortSelect").addEventListener("change", e => {
+      sortBy = e.target.value;
+      render();
+    });
+
     document.getElementById("categoryFilter").addEventListener("change", e => {
       categoryFilter = e.target.value;
       render();
@@ -744,6 +804,7 @@
         return;
       }
       const today = todayISO();
+      const now = nowLocalISO();
       data.conflicts = data.conflicts || [];
       data.conflicts.unshift({
         id: `cf-${Date.now()}`,
@@ -752,7 +813,7 @@
         status: document.getElementById("newStatus").value,
         priority: document.getElementById("newPriority").value,
         createdAt: today,
-        updatedAt: today,
+        updatedAt: now,
         partnerAPerspective: document.getElementById("newPartnerA").value.trim(),
         partnerBPerspective: document.getElementById("newPartnerB").value.trim(),
         translation: document.getElementById("newTranslation").value.trim(),

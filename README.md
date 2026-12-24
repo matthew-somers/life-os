@@ -107,7 +107,9 @@ All personal and household data lives **outside this repository** in `LIFE_OS_DA
 
 ## Release History
 
-- **v2.1.1 (Current Release):**
+- **v2.1.4 (Current Release):**
+  - **Conflicts Sorting by Last Updated & Priority:** Added a sort selector to `conflicts.html` (defaulting to **Last Updated** descending, with **Priority** option) and upgraded conflict `updatedAt` timestamps to full local ISO timestamps so same-day edits sort in exact order.
+- **v2.1.1:**
   - **Home Maintenance Early Completion & Interstitial Polish:** Fixed early completion (**✓ Done Today** / CLI `maintenance-done`) on anchored and preferred-weekday Home Maintenance tasks so `nextDue` always advances past the current due window instead of repeating it, and added a calming background breathing animation to `interstitial.html`.
 - **v2.1.0:**
   - **Admin Settings, Household Metadata & New Shared Modules:** Added the **Admin** settings page (`admin.html`, linked from the `...` menu) with optional Admin PIN protection, Household Metadata editor (`householdName`, timezone, members, dependents, wallboard, and shared modules), integrated History & Audit preview, and confirmation-gated Reset Defaults (`ui`, `modules`, `personal`, and browser cache). Also added **House & Home Maintenance** (`house.html`, `maintenance.html`), **Contacts** (`contacts.html`), **Media & Books** (`media.html`), consent-gated **Diary** (`diary.html`), CLI + offline PWA support, and the `lifeos-new-page` development checklist skill.
