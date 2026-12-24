@@ -194,6 +194,15 @@
       border-radius: 9px;
       padding: 22px 20px 32px;
       min-height: 320px;
+      cursor: grab;
+      touch-action: pan-x pan-y;
+    }
+    .tree-viewport.grabbing {
+      cursor: grabbing;
+      user-select: none;
+    }
+    .tree-viewport.grabbing .person-node {
+      cursor: grabbing;
     }
     .tree-stage {
       position: relative;
@@ -645,6 +654,7 @@
     let quickRelAnchor = null;
     let editPhotoDataUrl = "";
     let stageResizeObserver = null;
+    let cleanupDragListeners = null;
 
     function esc(s) {
       return String(s ?? "").replace(/[&<>"']/g, c => ({
@@ -1123,7 +1133,7 @@
         </div>`;
       }).join("");
 
-      container.innerHTML = `<div class="tree-viewport">
+      container.innerHTML = `<div class="tree-viewport" id="treeViewport">
         <div class="tree-stage" id="treeStage" style="transform: scale(${zoomLevel});">
           <svg class="tree-svg" id="treeSvg"></svg>
           ${rowsHtml}
@@ -1131,12 +1141,86 @@
       </div>`;
 
       bindCardActions(container);
+      bindDragToPan($("treeViewport"));
       const stage = $("treeStage");
       if (stage && typeof ResizeObserver !== "undefined") {
         stageResizeObserver = new ResizeObserver(() => requestAnimationFrame(drawConnections));
         stageResizeObserver.observe(stage);
       }
       requestAnimationFrame(drawConnections);
+    }
+
+    function bindDragToPan(viewport) {
+      if (cleanupDragListeners) {
+        cleanupDragListeners();
+        cleanupDragListeners = null;
+      }
+      if (!viewport) return;
+      let dragging = false;
+      let moved = false;
+      let startX = 0;
+      let startY = 0;
+      let startScrollLeft = 0;
+      let startScrollTop = 0;
+      let startWinY = 0;
+
+      // Prevent browser native ghost-dragging of cards/avatars while panning
+      viewport.addEventListener("dragstart", e => e.preventDefault());
+
+      viewport.addEventListener("mousedown", e => {
+        if (e.button !== 0) return;
+        if (e.target.closest("button, input, select, textarea")) return;
+        dragging = true;
+        moved = false;
+        startX = e.clientX;
+        startY = e.clientY;
+        startScrollLeft = viewport.scrollLeft;
+        startScrollTop = viewport.scrollTop;
+        startWinY = window.scrollY;
+        if (!e.target.closest(".person-node")) {
+          viewport.classList.add("grabbing");
+          e.preventDefault();
+        }
+      });
+
+      const onMouseMove = e => {
+        if (!dragging) return;
+        const dx = e.clientX - startX;
+        const dy = e.clientY - startY;
+        if (!moved && (Math.abs(dx) > 5 || Math.abs(dy) > 5)) {
+          moved = true;
+          viewport.classList.add("grabbing");
+        }
+        if (!moved) return;
+        e.preventDefault();
+        viewport.scrollLeft = startScrollLeft - dx;
+        if (viewport.scrollHeight > viewport.clientHeight + 2) {
+          viewport.scrollTop = startScrollTop - dy;
+        } else {
+          window.scrollTo(window.scrollX, Math.max(0, startWinY - dy));
+        }
+      };
+
+      const onMouseUp = () => {
+        if (!dragging) return;
+        dragging = false;
+        viewport.classList.remove("grabbing");
+        if (moved) {
+          const suppressClick = ev => {
+            ev.preventDefault();
+            ev.stopPropagation();
+          };
+          viewport.addEventListener("click", suppressClick, { capture: true, once: true });
+          setTimeout(() => viewport.removeEventListener("click", suppressClick, { capture: true }), 80);
+        }
+      };
+
+      window.addEventListener("mousemove", onMouseMove);
+      window.addEventListener("mouseup", onMouseUp);
+      cleanupDragListeners = () => {
+        window.removeEventListener("mousemove", onMouseMove);
+        window.removeEventListener("mouseup", onMouseUp);
+      };
     }
 
     function roundedOrthogonalPath(x1, y1, midY, x2, y2) {
