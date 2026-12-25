@@ -995,15 +995,17 @@ def is_module_ai_consent_restricted(hh: dict, mod: str, current_user: str | None
     return any(p in restricted for p in pages)
 
 
-DEFAULT_COLORFUL_THEME = {
-    "primary": "#6366f1",
-    "secondary": "#ec4899",
+DEFAULT_THEMES = {
+    "dark": {"primary": "#58a6ff", "secondary": "#a371f7"},
+    "light": {"primary": "#0969da", "secondary": "#8250df"},
+    "colorful": {"primary": "#6366f1", "secondary": "#ec4899"},
 }
+DEFAULT_COLORFUL_THEME = dict(DEFAULT_THEMES["colorful"])
 _HEX_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 
-def sanitize_colorful_theme(raw: object) -> dict[str, str]:
-    base = dict(DEFAULT_COLORFUL_THEME)
+def sanitize_theme_pair(raw: object, defaults: dict[str, str]) -> dict[str, str]:
+    base = dict(defaults)
     if not isinstance(raw, dict):
         return base
     p = str(raw.get("primary") or "").strip()
@@ -1013,6 +1015,21 @@ def sanitize_colorful_theme(raw: object) -> dict[str, str]:
     if _HEX_COLOR_RE.match(s):
         base["secondary"] = s.lower()
     return base
+
+
+def sanitize_colorful_theme(raw: object) -> dict[str, str]:
+    return sanitize_theme_pair(raw, DEFAULT_THEMES["colorful"])
+
+
+def sanitize_themes(ui: object) -> dict[str, dict[str, str]]:
+    ui_dict = ui if isinstance(ui, dict) else {}
+    raw_themes = ui_dict.get("themes") if isinstance(ui_dict.get("themes"), dict) else {}
+    colorful_fallback = sanitize_colorful_theme(ui_dict.get("colorfulTheme"))
+    return {
+        "dark": sanitize_theme_pair(raw_themes.get("dark"), DEFAULT_THEMES["dark"]),
+        "light": sanitize_theme_pair(raw_themes.get("light"), DEFAULT_THEMES["light"]),
+        "colorful": sanitize_theme_pair(raw_themes.get("colorful"), colorful_fallback),
+    }
 
 
 def build_public_household(hh: dict, current_user: str | None = None) -> dict:
@@ -1077,7 +1094,8 @@ def build_public_household(hh: dict, current_user: str | None = None) -> dict:
             "navLabels": user_nav_labels,
             "aiConsentPages": get_ai_consent_pages(hh, current_user),
             "childSelectablePages": list(CHILD_SELECTABLE_PAGES),
-            "colorfulTheme": sanitize_colorful_theme(ui.get("colorfulTheme")),
+            "colorfulTheme": sanitize_themes(ui)["colorful"],
+            "themes": sanitize_themes(ui),
         },
     }
 
@@ -7176,8 +7194,8 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 if not isinstance(ui, dict):
                     ui = {}
                     hh["ui"] = ui
-                if "maxNavCategories" not in body and "navOrder" not in body and "navLabels" not in body and "aiConsentPage" not in body and "colorfulTheme" not in body:
-                    self._send_json(400, {"error": "Provide maxNavCategories, navOrder, navLabels, aiConsentPage, and/or colorfulTheme"})
+                if "maxNavCategories" not in body and "navOrder" not in body and "navLabels" not in body and "aiConsentPage" not in body and "colorfulTheme" not in body and "themes" not in body:
+                    self._send_json(400, {"error": "Provide maxNavCategories, navOrder, navLabels, aiConsentPage, colorfulTheme, and/or themes"})
                     return
                 if "maxNavCategories" in body:
                     raw_max = body.get("maxNavCategories")
@@ -7277,17 +7295,52 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                     if not _HEX_COLOR_RE.match(raw_p) or not _HEX_COLOR_RE.match(raw_s):
                         self._send_json(400, {"error": "Colorful theme colors must be valid 6-digit hex values (e.g. #6366f1)"})
                         return
-                    old_ct = sanitize_colorful_theme(ui.get("colorfulTheme"))
+                    cur_themes = sanitize_themes(ui)
+                    old_ct = cur_themes["colorful"]
                     new_ct = {"primary": raw_p.lower(), "secondary": raw_s.lower()}
+                    cur_themes["colorful"] = new_ct
+                    ui["themes"] = cur_themes
                     ui["colorfulTheme"] = new_ct
                     ct_changes = []
                     if new_ct["primary"] != old_ct["primary"]:
-                        ct_changes.append(f"Primary: {old_ct['primary']} → {new_ct['primary']}")
+                        ct_changes.append(f"Colorful primary: {old_ct['primary']} → {new_ct['primary']}")
                     if new_ct["secondary"] != old_ct["secondary"]:
-                        ct_changes.append(f"Secondary: {old_ct['secondary']} → {new_ct['secondary']}")
+                        ct_changes.append(f"Colorful secondary: {old_ct['secondary']} → {new_ct['secondary']}")
                     if ct_changes:
-                        append_activity(hh, user, "web", "family", "/dashboard-settings.html", "Updated Colorful Mode theme", ct_changes)
+                        append_activity(hh, user, "web", "family", "/dashboard-settings.html", "Updated theme colors", ct_changes)
+                if "themes" in body:
+                    themes_in = body.get("themes")
+                    if not isinstance(themes_in, dict):
+                        self._send_json(400, {"error": "themes must be an object mapping dark/light/colorful to { primary, secondary }"})
+                        return
+                    cur_themes = sanitize_themes(ui)
+                    theme_changes = []
+                    for mode_key in ("dark", "light", "colorful"):
+                        if mode_key not in themes_in:
+                            continue
+                        pair_in = themes_in.get(mode_key)
+                        if not isinstance(pair_in, dict):
+                            self._send_json(400, {"error": f"themes.{mode_key} must be an object with primary and secondary hex colors"})
+                            return
+                        raw_p = str(pair_in.get("primary") or "").strip()
+                        raw_s = str(pair_in.get("secondary") or "").strip()
+                        if not _HEX_COLOR_RE.match(raw_p) or not _HEX_COLOR_RE.match(raw_s):
+                            self._send_json(400, {"error": f"themes.{mode_key} colors must be valid 6-digit hex values (e.g. #6366f1)"})
+                            return
+                        old_pair = cur_themes[mode_key]
+                        new_pair = {"primary": raw_p.lower(), "secondary": raw_s.lower()}
+                        cur_themes[mode_key] = new_pair
+                        label = mode_key.title()
+                        if new_pair["primary"] != old_pair["primary"]:
+                            theme_changes.append(f"{label} primary: {old_pair['primary']} → {new_pair['primary']}")
+                        if new_pair["secondary"] != old_pair["secondary"]:
+                            theme_changes.append(f"{label} secondary: {old_pair['secondary']} → {new_pair['secondary']}")
+                    ui["themes"] = cur_themes
+                    ui["colorfulTheme"] = cur_themes["colorful"]
+                    if theme_changes:
+                        append_activity(hh, user, "web", "family", "/dashboard-settings.html", "Updated theme colors", theme_changes)
                 atomic_write_json(HOUSEHOLD_FILE, hh)
+                saved_themes = sanitize_themes(ui)
                 self._send_json(200, {
                     "ok": True,
                     "ui": {
@@ -7295,7 +7348,8 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                         "navOrder": list(nav_order_map.get(user) or []),
                         "navLabels": dict(nav_labels_map.get(user) or {}),
                         "aiConsentPages": get_ai_consent_pages(hh, user),
-                        "colorfulTheme": sanitize_colorful_theme(ui.get("colorfulTheme")),
+                        "colorfulTheme": saved_themes["colorful"],
+                        "themes": saved_themes,
                     },
                 })
             except Exception as exc:

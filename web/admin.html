@@ -1568,6 +1568,7 @@
       if (!confirm("Clear local browser theme and UI preferences on this device and reload?")) return;
       try {
         localStorage.removeItem("lifeos_theme");
+        localStorage.removeItem("lifeos_themes");
         localStorage.removeItem("lifeos_colorful_theme");
         localStorage.removeItem("lifeos_ios_install_dismissed");
       } catch {}

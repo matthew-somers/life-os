@@ -514,11 +514,16 @@
     return out;
   }
 
-  const DEFAULT_COLORFUL_THEME = { primary: "#6366f1", secondary: "#ec4899" };
+  const DEFAULT_THEMES = {
+    dark: { primary: "#58a6ff", secondary: "#a371f7" },
+    light: { primary: "#0969da", secondary: "#8250df" },
+    colorful: { primary: "#6366f1", secondary: "#ec4899" }
+  };
+  const DEFAULT_COLORFUL_THEME = { ...DEFAULT_THEMES.colorful };
   const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 
-  function sanitizeColorfulTheme(raw) {
-    const out = { ...DEFAULT_COLORFUL_THEME };
+  function sanitizeThemePair(raw, defaults) {
+    const out = { ...defaults };
     if (!raw || typeof raw !== "object") return out;
     const p = String(raw.primary || "").trim();
     const s = String(raw.secondary || "").trim();
@@ -527,8 +532,23 @@
     return out;
   }
 
+  function sanitizeColorfulTheme(raw) {
+    return sanitizeThemePair(raw, DEFAULT_THEMES.colorful);
+  }
+
+  function sanitizeThemes(ui) {
+    const u = (ui && typeof ui === "object") ? ui : {};
+    const rt = (u.themes && typeof u.themes === "object") ? u.themes : {};
+    const cf = sanitizeColorfulTheme(u.colorfulTheme);
+    return {
+      dark: sanitizeThemePair(rt.dark, DEFAULT_THEMES.dark),
+      light: sanitizeThemePair(rt.light, DEFAULT_THEMES.light),
+      colorful: sanitizeThemePair(rt.colorful, cf)
+    };
+  }
+
   function buildPublicHousehold(hh, profileId) {
-    if (!hh) return { version: 1, householdName: "Life OS", timezone: "UTC", members: [], dependents: [], shared: { modules: [] }, ui: { maxNavCategories: 6, navOrder: [], navLabels: {}, aiConsentPages: [], colorfulTheme: { ...DEFAULT_COLORFUL_THEME } } };
+    if (!hh) return { version: 1, householdName: "Life OS", timezone: "UTC", members: [], dependents: [], shared: { modules: [] }, ui: { maxNavCategories: 6, navOrder: [], navLabels: {}, aiConsentPages: [], colorfulTheme: { ...DEFAULT_COLORFUL_THEME }, themes: sanitizeThemes({}) } };
     const navOrderMap = (hh.ui && hh.ui.navOrderByProfile && typeof hh.ui.navOrderByProfile === "object") ? hh.ui.navOrderByProfile : {};
     const userOrder = (profileId && Array.isArray(navOrderMap[profileId])) ? navOrderMap[profileId].filter(x => typeof x === "string" && x.trim()) : [];
     const navLabelsMap = (hh.ui && hh.ui.navLabelsByProfile && typeof hh.ui.navLabelsByProfile === "object") ? hh.ui.navLabelsByProfile : {};
@@ -565,7 +585,8 @@
         navOrder: userOrder,
         navLabels: userLabels,
         aiConsentPages: getAiConsentPages(hh, profileId),
-        colorfulTheme: sanitizeColorfulTheme(hh.ui && hh.ui.colorfulTheme)
+        colorfulTheme: sanitizeThemes(hh.ui).colorful,
+        themes: sanitizeThemes(hh.ui)
       }
     };
   }
@@ -1876,8 +1897,8 @@
     if (path === "/api/household/ui" && method === "POST") {
       if (!profile) return jsonResponse(403, { error: "Sign in required" });
       const body = await readJsonBody(init);
-      if (!("maxNavCategories" in body) && !("navOrder" in body) && !("navLabels" in body) && !("aiConsentPage" in body) && !("colorfulTheme" in body)) {
-        return jsonResponse(400, { error: "Provide maxNavCategories, navOrder, navLabels, aiConsentPage, and/or colorfulTheme" });
+      if (!("maxNavCategories" in body) && !("navOrder" in body) && !("navLabels" in body) && !("aiConsentPage" in body) && !("colorfulTheme" in body) && !("themes" in body)) {
+        return jsonResponse(400, { error: "Provide maxNavCategories, navOrder, navLabels, aiConsentPage, colorfulTheme, and/or themes" });
       }
       hh.ui = hh.ui && typeof hh.ui === "object" ? hh.ui : {};
       if ("maxNavCategories" in body) {
@@ -1965,9 +1986,35 @@
         if (!HEX_COLOR_RE.test(rawP) || !HEX_COLOR_RE.test(rawS)) {
           return jsonResponse(400, { error: "Colorful theme colors must be valid 6-digit hex values (e.g. #6366f1)" });
         }
-        hh.ui.colorfulTheme = { primary: rawP.toLowerCase(), secondary: rawS.toLowerCase() };
+        const curThemes = sanitizeThemes(hh.ui);
+        curThemes.colorful = { primary: rawP.toLowerCase(), secondary: rawS.toLowerCase() };
+        hh.ui.themes = curThemes;
+        hh.ui.colorfulTheme = curThemes.colorful;
+      }
+      if ("themes" in body) {
+        const tin = body.themes;
+        if (!tin || typeof tin !== "object" || Array.isArray(tin)) {
+          return jsonResponse(400, { error: "themes must be an object mapping dark/light/colorful to { primary, secondary }" });
+        }
+        const curThemes = sanitizeThemes(hh.ui);
+        for (const modeKey of ["dark", "light", "colorful"]) {
+          if (!(modeKey in tin)) continue;
+          const pair = tin[modeKey];
+          if (!pair || typeof pair !== "object" || Array.isArray(pair)) {
+            return jsonResponse(400, { error: `themes.${modeKey} must be an object with primary and secondary hex colors` });
+          }
+          const rawP = String(pair.primary || "").trim();
+          const rawS = String(pair.secondary || "").trim();
+          if (!HEX_COLOR_RE.test(rawP) || !HEX_COLOR_RE.test(rawS)) {
+            return jsonResponse(400, { error: `themes.${modeKey} colors must be valid 6-digit hex values (e.g. #6366f1)` });
+          }
+          curThemes[modeKey] = { primary: rawP.toLowerCase(), secondary: rawS.toLowerCase() };
+        }
+        hh.ui.themes = curThemes;
+        hh.ui.colorfulTheme = curThemes.colorful;
       }
       await dbSet("system/household.json", hh);
+      const savedThemes = sanitizeThemes(hh.ui);
       return jsonResponse(200, {
         ok: true,
         ui: {
@@ -1975,7 +2022,8 @@
           navOrder: hh.ui.navOrderByProfile[profile] || [],
           navLabels: hh.ui.navLabelsByProfile[profile] || {},
           aiConsentPages: getAiConsentPages(hh, profile),
-          colorfulTheme: sanitizeColorfulTheme(hh.ui.colorfulTheme)
+          colorfulTheme: savedThemes.colorful,
+          themes: savedThemes
         }
       });
     }

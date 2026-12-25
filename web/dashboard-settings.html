@@ -203,7 +203,18 @@
     }
     .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
 
-    /* Colorful Theme Settings */
+    /* Theme Color Settings */
+    .theme-mode-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+    .theme-mode-tab {
+      display: inline-flex; align-items: center; gap: 8px; padding: 7px 13px;
+      border-radius: 8px; font-size: 13px; font-weight: 600;
+      background: var(--surface-2); border: 1px solid var(--border); color: var(--text-muted);
+      cursor: pointer;
+    }
+    .theme-mode-tab:hover { border-color: var(--border-hover); color: var(--text); }
+    .theme-mode-tab.active {
+      border-color: var(--accent); background: var(--accent-soft); color: var(--text);
+    }
     .theme-presets { display: flex; flex-wrap: wrap; gap: 8px; }
     .theme-preset-btn {
       display: inline-flex; align-items: center; gap: 7px; padding: 6px 10px;
@@ -275,16 +286,21 @@
     <nav class="tabs" data-lifeos-nav="shared"></nav>
 
     <main class="settings-grid">
-      <!-- Colorful Mode Theme -->
+      <!-- Theme Colors (Dark / Light / Colorful) -->
       <section class="panel span-2" id="colorfulThemePanel">
         <div class="panel-head">
-          <h2>Colorful Mode Theme</h2>
-          <span class="badge purple mono" id="colorfulThemeBadge">3rd Theme Mode</span>
+          <h2>Theme Colors</h2>
+          <span class="badge purple mono" id="colorfulThemeBadge">Dark / Light / Colorful</span>
         </div>
         <p class="panel-desc">
-          Choose the household <strong>Primary</strong> and <strong>Secondary</strong> colors used whenever any device switches to <strong>Colorful</strong> mode (via <strong>... → Theme</strong>).
+          Customize the household <strong>Primary</strong> and <strong>Secondary</strong> colors for <strong>Dark</strong>, <strong>Light</strong>, and <strong>Colorful</strong> modes, and save changes over any theme.
         </p>
         <form id="colorfulThemeForm" style="display:flex; flex-direction:column; gap:14px;">
+          <div class="field">
+            <label>Select Theme to Edit</label>
+            <div class="theme-mode-tabs" id="themeModeTabs" role="tablist" aria-label="Theme mode"></div>
+          </div>
+
           <div class="field">
             <label>Quick Presets</label>
             <div class="theme-presets" id="colorfulPresets"></div>
@@ -294,22 +310,22 @@
             <div class="field">
               <label for="colorfulPrimaryPicker">Primary Color</label>
               <div class="color-input-row">
-                <input type="color" id="colorfulPrimaryPicker" value="#6366f1" aria-label="Primary color picker" />
-                <input type="text" id="colorfulPrimaryHex" value="#6366f1" maxlength="7" pattern="^#[0-9a-fA-F]{6}$" aria-label="Primary color hex" />
+                <input type="color" id="colorfulPrimaryPicker" value="#58a6ff" aria-label="Primary color picker" />
+                <input type="text" id="colorfulPrimaryHex" value="#58a6ff" maxlength="7" pattern="^#[0-9a-fA-F]{6}$" aria-label="Primary color hex" />
               </div>
             </div>
             <div class="field">
               <label for="colorfulSecondaryPicker">Secondary Color</label>
               <div class="color-input-row">
-                <input type="color" id="colorfulSecondaryPicker" value="#ec4899" aria-label="Secondary color picker" />
-                <input type="text" id="colorfulSecondaryHex" value="#ec4899" maxlength="7" pattern="^#[0-9a-fA-F]{6}$" aria-label="Secondary color hex" />
+                <input type="color" id="colorfulSecondaryPicker" value="#a371f7" aria-label="Secondary color picker" />
+                <input type="text" id="colorfulSecondaryHex" value="#a371f7" maxlength="7" pattern="^#[0-9a-fA-F]{6}$" aria-label="Secondary color hex" />
               </div>
             </div>
           </div>
 
           <div class="theme-preview-box" id="colorfulPreviewBox">
             <div class="theme-preview-left">
-              <div class="theme-preview-title" id="colorfulPreviewTitle">Life OS — Colorful Preview</div>
+              <div class="theme-preview-title" id="colorfulPreviewTitle">Life OS — Theme Preview</div>
               <div class="theme-preview-sub" id="colorfulPreviewSub">Primary &amp; secondary accents across headers, active tabs, and buttons.</div>
             </div>
             <div class="theme-preview-chips">
@@ -320,10 +336,10 @@
 
           <div class="msg-line" id="colorfulThemeMsg"></div>
           <div class="actions-row" style="justify-content:space-between;">
-            <button type="button" id="btnToggleColorfulPreview">Switch to Colorful Mode</button>
+            <button type="button" id="btnToggleColorfulPreview">Activate Theme</button>
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
               <button type="button" id="btnResetColorfulDefault">Reset Default Colors</button>
-              <button type="submit" class="primary" id="btnSaveColorfulTheme">Save Colorful Theme</button>
+              <button type="submit" class="primary" id="btnSaveColorfulTheme">Save Theme</button>
             </div>
           </div>
         </form>
@@ -465,56 +481,145 @@
       showToast._t = setTimeout(() => el.classList.remove("show"), 2200);
     }
 
-    const COLORFUL_PRESETS = [
-      { name: "Indigo & Rose", primary: "#6366f1", secondary: "#ec4899" },
-      { name: "Ocean & Teal", primary: "#0284c7", secondary: "#14b8a6" },
-      { name: "Sunset & Coral", primary: "#ea580c", secondary: "#f43f5e" },
-      { name: "Forest & Mint", primary: "#15803d", secondary: "#0d9488" },
-      { name: "Violet & Amber", primary: "#7c3aed", secondary: "#d97706" },
-      { name: "Berry & Cobalt", primary: "#be185d", secondary: "#2563eb" }
-    ];
-    const DEFAULT_COLORFUL = { primary: "#6366f1", secondary: "#ec4899" };
+    const DEFAULT_THEMES = {
+      dark: { primary: "#58a6ff", secondary: "#a371f7" },
+      light: { primary: "#0969da", secondary: "#8250df" },
+      colorful: { primary: "#6366f1", secondary: "#ec4899" }
+    };
+    const MODE_META = {
+      dark: { label: "Dark" },
+      light: { label: "Light" },
+      colorful: { label: "Colorful" }
+    };
+    const THEME_PRESETS = {
+      dark: [
+        { name: "Classic Blue & Purple", primary: "#58a6ff", secondary: "#a371f7" },
+        { name: "Emerald & Cyan", primary: "#34d399", secondary: "#22d3ee" },
+        { name: "Amber & Rose", primary: "#fbbf24", secondary: "#fb7185" },
+        { name: "Indigo & Pink", primary: "#818cf8", secondary: "#f472b6" },
+        { name: "Teal & Violet", primary: "#2dd4bf", secondary: "#c084fc" },
+        { name: "Coral & Sky", primary: "#fb923c", secondary: "#38bdf8" }
+      ],
+      light: [
+        { name: "Classic Blue & Purple", primary: "#0969da", secondary: "#8250df" },
+        { name: "Ocean & Teal", primary: "#0284c7", secondary: "#0d9488" },
+        { name: "Forest & Olive", primary: "#15803d", secondary: "#0f766e" },
+        { name: "Crimson & Indigo", primary: "#dc2626", secondary: "#4f46e5" },
+        { name: "Plum & Amber", primary: "#7e22ce", secondary: "#b45309" },
+        { name: "Slate & Cobalt", primary: "#334155", secondary: "#2563eb" }
+      ],
+      colorful: [
+        { name: "Indigo & Rose", primary: "#6366f1", secondary: "#ec4899" },
+        { name: "Ocean & Teal", primary: "#0284c7", secondary: "#14b8a6" },
+        { name: "Sunset & Coral", primary: "#ea580c", secondary: "#f43f5e" },
+        { name: "Forest & Mint", primary: "#15803d", secondary: "#0d9488" },
+        { name: "Violet & Amber", primary: "#7c3aed", secondary: "#d97706" },
+        { name: "Berry & Cobalt", primary: "#be185d", secondary: "#2563eb" }
+      ]
+    };
     const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 
-    function updateColorfulPreviewToggleBtn() {
-      const btn = document.getElementById("btnToggleColorfulPreview");
-      if (!btn) return;
-      const mode = window.LIFEOS_THEME ? window.LIFEOS_THEME.getMode() : (localStorage.getItem("lifeos_theme") || "dark");
-      btn.textContent = mode === "colorful" ? "Switch to Dark Mode" : "Switch to Colorful Mode";
+    let editingThemeMode = window.LIFEOS_THEME ? window.LIFEOS_THEME.getMode() : "dark";
+    let savedThemesCache = {
+      dark: { ...DEFAULT_THEMES.dark },
+      light: { ...DEFAULT_THEMES.light },
+      colorful: { ...DEFAULT_THEMES.colorful }
+    };
+
+    function getSavedPair(mode) {
+      const m = MODE_META[mode] ? mode : "dark";
+      return savedThemesCache[m] || DEFAULT_THEMES[m];
+    }
+
+    function updateThemeActionLabels() {
+      const label = MODE_META[editingThemeMode].label;
+      const curMode = window.LIFEOS_THEME ? window.LIFEOS_THEME.getMode() : (localStorage.getItem("lifeos_theme") || "dark");
+      const toggleBtn = document.getElementById("btnToggleColorfulPreview");
+      const resetBtn = document.getElementById("btnResetColorfulDefault");
+      const saveBtn = document.getElementById("btnSaveColorfulTheme");
+      if (toggleBtn) {
+        toggleBtn.textContent = curMode === editingThemeMode
+          ? `Currently Using ${label} Mode`
+          : `Switch to ${label} Mode`;
+        toggleBtn.disabled = curMode === editingThemeMode;
+      }
+      if (resetBtn) resetBtn.textContent = `Reset ${label} Default`;
+      if (saveBtn) saveBtn.textContent = `Save ${label} Theme`;
+    }
+
+    function renderThemeModeTabs() {
+      const wrap = document.getElementById("themeModeTabs");
+      if (!wrap) return;
+      wrap.innerHTML = ["dark", "light", "colorful"].map((m) => {
+        const pair = getSavedPair(m);
+        const active = m === editingThemeMode;
+        return `
+          <button type="button" class="theme-mode-tab ${active ? "active" : ""}" data-theme-mode="${m}" role="tab" aria-selected="${active ? "true" : "false"}">
+            <span class="swatch-pair">
+              <span class="swatch-dot" style="background:${pair.primary};"></span>
+              <span class="swatch-dot" style="background:${pair.secondary};"></span>
+            </span>
+            <span>${MODE_META[m].label}</span>
+          </button>
+        `;
+      }).join("");
+      wrap.querySelectorAll(".theme-mode-tab").forEach((btn) => {
+        btn.onclick = () => {
+          // Restore live palette of previous mode to saved values if unsaved
+          if (window.LIFEOS_THEME) {
+            window.LIFEOS_THEME.setThemePalette(editingThemeMode, getSavedPair(editingThemeMode), { persist: false });
+          }
+          editingThemeMode = btn.dataset.themeMode;
+          document.getElementById("colorfulThemeMsg").textContent = "";
+          renderThemeEditorForMode();
+        };
+      });
     }
 
     function updateColorfulPreview(primary, secondary) {
-      const p = HEX_COLOR_RE.test(primary) ? primary.toLowerCase() : DEFAULT_COLORFUL.primary;
-      const s = HEX_COLOR_RE.test(secondary) ? secondary.toLowerCase() : DEFAULT_COLORFUL.secondary;
+      const def = DEFAULT_THEMES[editingThemeMode];
+      const p = HEX_COLOR_RE.test(primary) ? primary.toLowerCase() : def.primary;
+      const s = HEX_COLOR_RE.test(secondary) ? secondary.toLowerCase() : def.secondary;
       const box = document.getElementById("colorfulPreviewBox");
       const title = document.getElementById("colorfulPreviewTitle");
       const sub = document.getElementById("colorfulPreviewSub");
       const tab = document.getElementById("colorfulPreviewTab");
       const badge = document.getElementById("colorfulPreviewBadge");
       const headBadge = document.getElementById("colorfulThemeBadge");
+      const label = MODE_META[editingThemeMode].label;
 
-      if (box) {
-        box.style.background = `linear-gradient(135deg, ${p}22 0%, ${s}22 100%)`;
-        box.style.borderColor = `${p}66`;
-      }
       if (title) {
-        title.style.background = `linear-gradient(100deg, ${p}, ${s})`;
-        title.style.webkitBackgroundClip = "text";
-        title.style.backgroundClip = "text";
-        title.style.color = "transparent";
+        title.textContent = `Life OS — ${label} Mode Preview`;
       }
-      if (sub) sub.style.color = "var(--text-muted)";
-      if (tab) {
-        tab.style.background = `linear-gradient(120deg, ${p}, ${s})`;
-        tab.style.color = "#ffffff";
-      }
-      if (badge) {
-        badge.style.background = `${s}24`;
-        badge.style.color = s;
-        badge.style.border = `1px solid ${s}55`;
+      if (editingThemeMode === "dark") {
+        if (box) { box.style.background = "#161b22"; box.style.borderColor = "#2d3540"; }
+        if (title) { title.style.background = "none"; title.style.color = "#e6edf3"; }
+        if (sub) sub.style.color = "#8b949e";
+        if (tab) { tab.style.background = p; tab.style.color = "#0d1117"; }
+        if (badge) { badge.style.background = `${s}26`; badge.style.color = s; badge.style.border = `1px solid ${s}55`; }
+      } else if (editingThemeMode === "light") {
+        if (box) { box.style.background = "#ffffff"; box.style.borderColor = "#d0d7de"; }
+        if (title) { title.style.background = "none"; title.style.color = "#1f2328"; }
+        if (sub) sub.style.color = "#57606a";
+        if (tab) { tab.style.background = p; tab.style.color = "#ffffff"; }
+        if (badge) { badge.style.background = `${s}1e`; badge.style.color = s; badge.style.border = `1px solid ${s}55`; }
+      } else {
+        if (box) {
+          box.style.background = `linear-gradient(135deg, ${p}22 0%, ${s}22 100%)`;
+          box.style.borderColor = `${p}66`;
+        }
+        if (title) {
+          title.style.background = `linear-gradient(100deg, ${p}, ${s})`;
+          title.style.webkitBackgroundClip = "text";
+          title.style.backgroundClip = "text";
+          title.style.color = "transparent";
+        }
+        if (sub) sub.style.color = "#475569";
+        if (tab) { tab.style.background = `linear-gradient(120deg, ${p}, ${s})`; tab.style.color = "#ffffff"; }
+        if (badge) { badge.style.background = `${s}24`; badge.style.color = s; badge.style.border = `1px solid ${s}55`; }
       }
       if (headBadge) {
-        headBadge.textContent = `${p} · ${s}`;
+        headBadge.textContent = `${label}: ${p} · ${s}`;
       }
 
       document.querySelectorAll("#colorfulPresets .theme-preset-btn").forEach((el) => {
@@ -522,21 +627,19 @@
         el.classList.toggle("active", match);
       });
 
-      if (window.LIFEOS_THEME && window.LIFEOS_THEME.getMode() === "colorful") {
-        window.LIFEOS_THEME.setPalette({ primary: p, secondary: s }, { persist: false });
+      if (window.LIFEOS_THEME && window.LIFEOS_THEME.getMode() === editingThemeMode) {
+        window.LIFEOS_THEME.setThemePalette(editingThemeMode, { primary: p, secondary: s }, { persist: false });
       }
-      updateColorfulPreviewToggleBtn();
+      updateThemeActionLabels();
     }
 
-    function renderColorfulThemeForm(hh) {
-      const ct = (hh && hh.ui && hh.ui.colorfulTheme) || DEFAULT_COLORFUL;
-      const p = HEX_COLOR_RE.test(String(ct.primary || "")) ? String(ct.primary).toLowerCase() : DEFAULT_COLORFUL.primary;
-      const s = HEX_COLOR_RE.test(String(ct.secondary || "")) ? String(ct.secondary).toLowerCase() : DEFAULT_COLORFUL.secondary;
-
+    function renderThemeEditorForMode() {
+      renderThemeModeTabs();
+      const pair = getSavedPair(editingThemeMode);
+      const presets = THEME_PRESETS[editingThemeMode] || THEME_PRESETS.colorful;
       const presetsWrap = document.getElementById("colorfulPresets");
-      if (presetsWrap && !presetsWrap.dataset.rendered) {
-        presetsWrap.dataset.rendered = "1";
-        presetsWrap.innerHTML = COLORFUL_PRESETS.map((pr) => `
+      if (presetsWrap) {
+        presetsWrap.innerHTML = presets.map((pr) => `
           <button type="button" class="theme-preset-btn" data-primary="${pr.primary}" data-secondary="${pr.secondary}">
             <span class="swatch-pair">
               <span class="swatch-dot" style="background:${pr.primary};"></span>
@@ -558,12 +661,23 @@
           };
         });
       }
+      document.getElementById("colorfulPrimaryPicker").value = pair.primary;
+      document.getElementById("colorfulPrimaryHex").value = pair.primary;
+      document.getElementById("colorfulSecondaryPicker").value = pair.secondary;
+      document.getElementById("colorfulSecondaryHex").value = pair.secondary;
+      updateColorfulPreview(pair.primary, pair.secondary);
+    }
 
-      document.getElementById("colorfulPrimaryPicker").value = p;
-      document.getElementById("colorfulPrimaryHex").value = p;
-      document.getElementById("colorfulSecondaryPicker").value = s;
-      document.getElementById("colorfulSecondaryHex").value = s;
-      updateColorfulPreview(p, s);
+    function renderColorfulThemeForm(hh) {
+      const rawThemes = (hh && hh.ui && hh.ui.themes) || {};
+      const legacyColorful = (hh && hh.ui && hh.ui.colorfulTheme) || DEFAULT_THEMES.colorful;
+      ["dark", "light", "colorful"].forEach((m) => {
+        const src = rawThemes[m] || (m === "colorful" ? legacyColorful : DEFAULT_THEMES[m]);
+        const p = HEX_COLOR_RE.test(String(src?.primary || "")) ? String(src.primary).toLowerCase() : DEFAULT_THEMES[m].primary;
+        const s = HEX_COLOR_RE.test(String(src?.secondary || "")) ? String(src.secondary).toLowerCase() : DEFAULT_THEMES[m].secondary;
+        savedThemesCache[m] = { primary: p, secondary: s };
+      });
+      renderThemeEditorForMode();
     }
 
     document.getElementById("colorfulPrimaryPicker").addEventListener("input", () => {
@@ -594,21 +708,21 @@
       const s = document.getElementById("colorfulSecondaryHex").value.trim().toLowerCase();
       if (window.LIFEOS_THEME) {
         if (HEX_COLOR_RE.test(p) && HEX_COLOR_RE.test(s)) {
-          window.LIFEOS_THEME.setPalette({ primary: p, secondary: s }, { persist: false });
+          window.LIFEOS_THEME.setThemePalette(editingThemeMode, { primary: p, secondary: s }, { persist: false });
         }
-        const cur = window.LIFEOS_THEME.getMode();
-        window.LIFEOS_THEME.setMode(cur === "colorful" ? "dark" : "colorful");
+        window.LIFEOS_THEME.setMode(editingThemeMode);
       }
-      updateColorfulPreviewToggleBtn();
+      updateThemeActionLabels();
     };
 
     document.getElementById("btnResetColorfulDefault").onclick = () => {
-      document.getElementById("colorfulPrimaryPicker").value = DEFAULT_COLORFUL.primary;
-      document.getElementById("colorfulPrimaryHex").value = DEFAULT_COLORFUL.primary;
-      document.getElementById("colorfulSecondaryPicker").value = DEFAULT_COLORFUL.secondary;
-      document.getElementById("colorfulSecondaryHex").value = DEFAULT_COLORFUL.secondary;
+      const def = DEFAULT_THEMES[editingThemeMode];
+      document.getElementById("colorfulPrimaryPicker").value = def.primary;
+      document.getElementById("colorfulPrimaryHex").value = def.primary;
+      document.getElementById("colorfulSecondaryPicker").value = def.secondary;
+      document.getElementById("colorfulSecondaryHex").value = def.secondary;
       document.getElementById("colorfulThemeMsg").textContent = "";
-      updateColorfulPreview(DEFAULT_COLORFUL.primary, DEFAULT_COLORFUL.secondary);
+      updateColorfulPreview(def.primary, def.secondary);
     };
 
     document.getElementById("colorfulThemeForm").onsubmit = async (e) => {
@@ -620,38 +734,45 @@
       const secondary = document.getElementById("colorfulSecondaryHex").value.trim().toLowerCase();
       if (!HEX_COLOR_RE.test(primary) || !HEX_COLOR_RE.test(secondary)) {
         msg.className = "msg-line err";
-        msg.textContent = "Enter valid 6-digit hex colors (e.g. #6366f1).";
+        msg.textContent = "Enter valid 6-digit hex colors (e.g. #58a6ff).";
         return;
       }
+      const mode = editingThemeMode;
+      const label = MODE_META[mode].label;
       try {
         const res = await fetch("/api/household/ui", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ colorfulTheme: { primary, secondary } })
+          body: JSON.stringify({ themes: { [mode]: { primary, secondary } } })
         });
         const out = await res.json();
         if (!res.ok) {
           msg.className = "msg-line err";
-          msg.textContent = out.error || "Could not save colorful theme";
+          msg.textContent = out.error || `Could not save ${label} theme`;
           return;
         }
+        savedThemesCache[mode] = { primary, secondary };
         if (household) {
-          household.ui = Object.assign({}, household.ui, out.ui || { colorfulTheme: { primary, secondary } });
+          household.ui = Object.assign({}, household.ui, out.ui || { themes: savedThemesCache });
         }
         if (window.LIFEOS_THEME) {
-          window.LIFEOS_THEME.setPalette({ primary, secondary }, { persist: true });
+          if (out.ui && out.ui.themes) {
+            window.LIFEOS_THEME.setThemes(out.ui.themes, { persist: true });
+          } else {
+            window.LIFEOS_THEME.setThemePalette(mode, { primary, secondary }, { persist: true });
+          }
         }
-        renderColorfulThemeForm(household);
+        renderThemeEditorForMode();
         msg.className = "msg-line ok";
-        msg.textContent = `Saved colorful theme (${primary} / ${secondary}).`;
-        showToast("Colorful theme saved");
+        msg.textContent = `Saved ${label} theme (${primary} / ${secondary}).`;
+        showToast(`${label} theme saved`);
       } catch {
         msg.className = "msg-line err";
-        msg.textContent = "Server error saving colorful theme";
+        msg.textContent = `Server error saving ${label} theme`;
       }
     };
 
-    window.addEventListener("lifeos-theme-change", () => updateColorfulPreviewToggleBtn());
+    window.addEventListener("lifeos-theme-change", () => updateThemeActionLabels());
 
     function renderMaxTabs() {
       if (!window.LIFEOS_NAV) return;

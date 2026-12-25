@@ -419,15 +419,28 @@
     }
 
     const THEME_MODES = ["dark", "light", "colorful"];
-    const DEFAULT_COLORFUL = { primary: "#6366f1", secondary: "#ec4899" };
+    const DEFAULT_THEMES = {
+      dark: { primary: "#58a6ff", secondary: "#a371f7" },
+      light: { primary: "#0969da", secondary: "#8250df" },
+      colorful: { primary: "#6366f1", secondary: "#ec4899" }
+    };
     const HEX_RE = /^#[0-9a-fA-F]{6}$/;
 
-    function sanitizeColorful(raw) {
-      const out = { ...DEFAULT_COLORFUL };
+    function sanitizePair(raw, def) {
+      const out = { ...def };
       if (!raw || typeof raw !== "object") return out;
       if (HEX_RE.test(String(raw.primary || "").trim())) out.primary = String(raw.primary).trim().toLowerCase();
       if (HEX_RE.test(String(raw.secondary || "").trim())) out.secondary = String(raw.secondary).trim().toLowerCase();
       return out;
+    }
+
+    function sanitizeThemes(raw) {
+      const src = (raw && typeof raw === "object") ? raw : {};
+      return {
+        dark: sanitizePair(src.dark, DEFAULT_THEMES.dark),
+        light: sanitizePair(src.light, DEFAULT_THEMES.light),
+        colorful: sanitizePair(src.colorful, DEFAULT_THEMES.colorful)
+      };
     }
 
     function hexRgb(hex) {
@@ -451,19 +464,35 @@
       if (l > 0.40) return mixHex(hex, "#111827", 0.24);
       return hex;
     }
-
-    function loadColorfulPalette() {
-      try {
-        const raw = localStorage.getItem("lifeos_colorful_theme");
-        if (raw) return sanitizeColorful(JSON.parse(raw));
-      } catch {}
-      return { ...DEFAULT_COLORFUL };
+    function readableDarkAccent(hex) {
+      const l = relLum(hex);
+      if (l < 0.08) return mixHex(hex, "#ffffff", 0.48);
+      if (l < 0.16) return mixHex(hex, "#ffffff", 0.28);
+      return hex;
     }
 
-    function applyColorfulStyle(palette) {
-      const p = sanitizeColorful(palette);
+    function loadStoredThemes() {
+      try {
+        const raw = localStorage.getItem("lifeos_themes");
+        if (raw) return sanitizeThemes(JSON.parse(raw));
+      } catch {}
+      const out = sanitizeThemes({});
+      try {
+        const legacy = localStorage.getItem("lifeos_colorful_theme");
+        if (legacy) out.colorful = sanitizePair(JSON.parse(legacy), DEFAULT_THEMES.colorful);
+      } catch {}
+      return out;
+    }
+
+    function applyThemeStyles(themes) {
+      const all = sanitizeThemes(themes);
+      const dp = all.dark.primary, ds = all.dark.secondary;
+      const lp = all.light.primary, ls = all.light.secondary;
+      const p = all.colorful;
       const pInk = readableAccent(p.primary);
       const sInk = readableAccent(p.secondary);
+      const dpContrast = relLum(dp) < 0.44 ? "#ffffff" : "#111827";
+      const lpContrast = relLum(lp) < 0.44 ? "#ffffff" : "#111827";
       const pContrast = relLum(p.primary) < 0.44 ? "#ffffff" : "#111827";
       let el = document.getElementById("lifeos-colorful-theme-styles");
       if (!el) {
@@ -472,6 +501,24 @@
         document.head.appendChild(el);
       }
       el.textContent = `
+        body:not(.light):not(.colorful) {
+          --accent: ${readableDarkAccent(dp)};
+          --accent-soft: ${rgbaHex(dp, 0.15)};
+          --purple: ${readableDarkAccent(ds)};
+          --purple-soft: ${rgbaHex(ds, 0.16)};
+        }
+        body:not(.light):not(.colorful) button.primary {
+          background: ${dp}; border-color: ${dp}; color: ${dpContrast};
+        }
+        body.light {
+          --accent: ${readableAccent(lp)};
+          --accent-soft: ${rgbaHex(lp, 0.11)};
+          --purple: ${readableAccent(ls)};
+          --purple-soft: ${rgbaHex(ls, 0.12)};
+        }
+        body.light button.primary {
+          background: ${lp}; border-color: ${lp}; color: ${lpContrast};
+        }
         body.colorful {
           --bg: ${mixHex(p.primary, "#ffffff", 0.90)};
           --surface: ${mixHex(p.primary, "#ffffff", 0.97)};
@@ -507,11 +554,11 @@
       `;
     }
 
-    function applyTheme(paletteOverride) {
+    function applyTheme(themesOverride) {
       const raw = (localStorage.getItem("lifeos_theme") || "dark").toLowerCase();
       const mode = THEME_MODES.includes(raw) ? raw : "dark";
-      const pal = paletteOverride ? sanitizeColorful(paletteOverride) : loadColorfulPalette();
-      applyColorfulStyle(pal);
+      const themes = themesOverride ? sanitizeThemes(themesOverride) : loadStoredThemes();
+      applyThemeStyles(themes);
       document.body.classList.toggle("light", mode === "light");
       document.body.classList.toggle("colorful", mode === "colorful");
       const btn = document.getElementById("btnTheme");
@@ -520,7 +567,7 @@
         btn.title = "Switch theme (Dark → Light → Colorful)";
       }
       const meta = document.querySelector('meta[name="theme-color"]');
-      if (meta) meta.setAttribute("content", mode === "light" ? "#f6f8fa" : (mode === "colorful" ? pal.primary : "#0d1117"));
+      if (meta) meta.setAttribute("content", mode === "light" ? "#f6f8fa" : (mode === "colorful" ? themes.colorful.primary : "#0d1117"));
     }
     applyTheme();
     document.getElementById("btnTheme").onclick = () => {
@@ -592,10 +639,15 @@
         ]);
         const data = await pRes.json();
         household = hRes.ok ? await hRes.json() : null;
-        if (household && household.ui && household.ui.colorfulTheme) {
-          const pal = sanitizeColorful(household.ui.colorfulTheme);
-          try { localStorage.setItem("lifeos_colorful_theme", JSON.stringify(pal)); } catch {}
-          applyTheme(pal);
+        if (household && household.ui) {
+          const allThemes = household.ui.themes
+            ? sanitizeThemes(household.ui.themes)
+            : sanitizeThemes({ colorful: household.ui.colorfulTheme });
+          try {
+            localStorage.setItem("lifeos_themes", JSON.stringify(allThemes));
+            localStorage.setItem("lifeos_colorful_theme", JSON.stringify(allThemes.colorful));
+          } catch {}
+          applyTheme(allThemes);
         }
         const hhName = data.householdName || household?.householdName || "Family Life OS";
         document.title = `${hhName} — Select Profile`;

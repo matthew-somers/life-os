@@ -119,7 +119,13 @@
   const THEME_MODES = ["dark", "light", "colorful"];
   const THEME_STORAGE_KEY = "lifeos_theme";
   const COLORFUL_STORAGE_KEY = "lifeos_colorful_theme";
-  const DEFAULT_COLORFUL_THEME = { primary: "#6366f1", secondary: "#ec4899" };
+  const THEMES_STORAGE_KEY = "lifeos_themes";
+  const DEFAULT_THEMES = {
+    dark: { primary: "#58a6ff", secondary: "#a371f7" },
+    light: { primary: "#0969da", secondary: "#8250df" },
+    colorful: { primary: "#6366f1", secondary: "#ec4899" }
+  };
+  const DEFAULT_COLORFUL_THEME = { ...DEFAULT_THEMES.colorful };
   const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 
   function normalizeThemeMode(raw) {
@@ -127,14 +133,27 @@
     return THEME_MODES.includes(v) ? v : "dark";
   }
 
-  function sanitizeColorfulPalette(raw) {
-    const out = { ...DEFAULT_COLORFUL_THEME };
+  function sanitizeThemePair(raw, defaults) {
+    const out = { ...defaults };
     if (!raw || typeof raw !== "object") return out;
     const p = String(raw.primary || "").trim();
     const s = String(raw.secondary || "").trim();
     if (HEX_COLOR_RE.test(p)) out.primary = p.toLowerCase();
     if (HEX_COLOR_RE.test(s)) out.secondary = s.toLowerCase();
     return out;
+  }
+
+  function sanitizeColorfulPalette(raw) {
+    return sanitizeThemePair(raw, DEFAULT_THEMES.colorful);
+  }
+
+  function sanitizeAllThemes(raw) {
+    const src = (raw && typeof raw === "object") ? raw : {};
+    return {
+      dark: sanitizeThemePair(src.dark, DEFAULT_THEMES.dark),
+      light: sanitizeThemePair(src.light, DEFAULT_THEMES.light),
+      colorful: sanitizeThemePair(src.colorful, DEFAULT_THEMES.colorful)
+    };
   }
 
   function hexToRgb(hex) {
@@ -187,6 +206,13 @@
     return hex;
   }
 
+  function readableDarkAccent(hex) {
+    const lum = relativeLuminance(hex);
+    if (lum < 0.08) return mixHex(hex, "#ffffff", 0.48);
+    if (lum < 0.16) return mixHex(hex, "#ffffff", 0.28);
+    return hex;
+  }
+
   function loadStoredThemeMode() {
     try {
       return normalizeThemeMode(localStorage.getItem(THEME_STORAGE_KEY));
@@ -195,16 +221,21 @@
     }
   }
 
-  function loadStoredColorfulPalette() {
+  function loadStoredThemes() {
     try {
-      const raw = localStorage.getItem(COLORFUL_STORAGE_KEY);
-      if (raw) return sanitizeColorfulPalette(JSON.parse(raw));
+      const raw = localStorage.getItem(THEMES_STORAGE_KEY);
+      if (raw) return sanitizeAllThemes(JSON.parse(raw));
     } catch {}
-    return { ...DEFAULT_COLORFUL_THEME };
+    const out = sanitizeAllThemes({});
+    try {
+      const legacy = localStorage.getItem(COLORFUL_STORAGE_KEY);
+      if (legacy) out.colorful = sanitizeColorfulPalette(JSON.parse(legacy));
+    } catch {}
+    return out;
   }
 
   let _currentThemeMode = loadStoredThemeMode();
-  let _currentColorfulPalette = loadStoredColorfulPalette();
+  let _currentThemes = loadStoredThemes();
 
   function formatThemeButtonLabel(mode) {
     const m = normalizeThemeMode(mode);
@@ -213,10 +244,28 @@
     return "Theme: Dark";
   }
 
-  function buildColorfulThemeCss(palette) {
-    const p = sanitizeColorfulPalette(palette);
-    const primary = p.primary;
-    const secondary = p.secondary;
+  function buildAllThemesCss(themes) {
+    const all = sanitizeAllThemes(themes);
+
+    // Dark mode custom accents
+    const dp = all.dark.primary;
+    const ds = all.dark.secondary;
+    const dpInk = readableDarkAccent(dp);
+    const dsInk = readableDarkAccent(ds);
+    const dpContrast = contrastText(dp);
+    const darkBorderHover = mixHex("#2d3540", dp, 0.38);
+
+    // Light mode custom accents
+    const lp = all.light.primary;
+    const ls = all.light.secondary;
+    const lpInk = readableAccent(lp);
+    const lsInk = readableAccent(ls);
+    const lpContrast = contrastText(lp);
+    const lightBorderHover = mixHex("#afb8c1", lp, 0.35);
+
+    // Colorful mode full-canvas palette
+    const primary = all.colorful.primary;
+    const secondary = all.colorful.secondary;
     const primaryInk = readableAccent(primary);
     const secondaryInk = readableAccent(secondary);
     const primaryContrast = contrastText(primary);
@@ -232,6 +281,46 @@
     const textMuted = mixHex(primary, "#475569", 0.74);
 
     return `
+      body:not(.light):not(.colorful) {
+        --accent: ${dpInk};
+        --accent-soft: ${rgbaHex(dp, 0.15)};
+        --purple: ${dsInk};
+        --purple-soft: ${rgbaHex(ds, 0.16)};
+        --border-hover: ${darkBorderHover};
+      }
+      body:not(.light):not(.colorful) nav.tabs a.active,
+      body:not(.light):not(.colorful) .tab.active,
+      body:not(.light):not(.colorful) .lifeos-nav-more-btn.active {
+        background: ${dp};
+        border-color: ${dp};
+        color: ${dpContrast};
+      }
+      body:not(.light):not(.colorful) button.primary,
+      body:not(.light):not(.colorful) .btn.primary {
+        background: ${dp};
+        border-color: ${dp};
+        color: ${dpContrast};
+      }
+      body.light {
+        --accent: ${lpInk};
+        --accent-soft: ${rgbaHex(lp, 0.11)};
+        --purple: ${lsInk};
+        --purple-soft: ${rgbaHex(ls, 0.12)};
+        --border-hover: ${lightBorderHover};
+      }
+      body.light nav.tabs a.active,
+      body.light .tab.active,
+      body.light .lifeos-nav-more-btn.active {
+        background: ${lp};
+        border-color: ${lp};
+        color: ${lpContrast};
+      }
+      body.light button.primary,
+      body.light .btn.primary {
+        background: ${lp};
+        border-color: ${lp};
+        color: ${lpContrast};
+      }
       body.colorful {
         --colorful-primary: ${primary};
         --colorful-secondary: ${secondary};
@@ -310,15 +399,15 @@
     `;
   }
 
-  function injectColorfulThemeStyle(palette) {
-    const p = sanitizeColorfulPalette(palette || _currentColorfulPalette);
+  function injectThemeStyles(themes) {
+    const all = sanitizeAllThemes(themes || _currentThemes);
     let el = document.getElementById("lifeos-colorful-theme-styles");
     if (!el) {
       el = document.createElement("style");
       el.id = "lifeos-colorful-theme-styles";
       document.head.appendChild(el);
     }
-    el.textContent = buildColorfulThemeCss(p);
+    el.textContent = buildAllThemesCss(all);
   }
 
   function updateThemeButtons() {
@@ -336,18 +425,37 @@
     if (_currentThemeMode === "light") {
       meta.setAttribute("content", "#f6f8fa");
     } else if (_currentThemeMode === "colorful") {
-      meta.setAttribute("content", _currentColorfulPalette.primary || DEFAULT_COLORFUL_THEME.primary);
+      meta.setAttribute("content", _currentThemes.colorful.primary || DEFAULT_THEMES.colorful.primary);
     } else {
       meta.setAttribute("content", "#0d1117");
     }
   }
 
   function applyThemeState() {
-    injectColorfulThemeStyle(_currentColorfulPalette);
+    injectThemeStyles(_currentThemes);
     document.body.classList.toggle("light", _currentThemeMode === "light");
     document.body.classList.toggle("colorful", _currentThemeMode === "colorful");
     updateThemeButtons();
     updateThemeColorMeta();
+  }
+
+  function persistThemesToStorage() {
+    try {
+      localStorage.setItem(THEMES_STORAGE_KEY, JSON.stringify(_currentThemes));
+      localStorage.setItem(COLORFUL_STORAGE_KEY, JSON.stringify(_currentThemes.colorful));
+    } catch {}
+  }
+
+  function emitThemeChange() {
+    try {
+      window.dispatchEvent(new CustomEvent("lifeos-theme-change", {
+        detail: {
+          mode: _currentThemeMode,
+          palette: { ..._currentThemes[_currentThemeMode] },
+          themes: sanitizeAllThemes(_currentThemes)
+        }
+      }));
+    } catch {}
   }
 
   function setThemeMode(mode, opts) {
@@ -357,11 +465,7 @@
       try { localStorage.setItem(THEME_STORAGE_KEY, next); } catch {}
     }
     applyThemeState();
-    try {
-      window.dispatchEvent(new CustomEvent("lifeos-theme-change", {
-        detail: { mode: _currentThemeMode, palette: { ..._currentColorfulPalette } }
-      }));
-    } catch {}
+    emitThemeChange();
     return _currentThemeMode;
   }
 
@@ -371,27 +475,48 @@
     return setThemeMode(next);
   }
 
-  function setColorfulPalette(palette, opts) {
-    _currentColorfulPalette = sanitizeColorfulPalette(palette);
+  function setThemePalette(mode, palette, opts) {
+    const m = normalizeThemeMode(mode);
+    _currentThemes[m] = sanitizeThemePair(palette, DEFAULT_THEMES[m]);
     if (!opts || opts.persist !== false) {
-      try { localStorage.setItem(COLORFUL_STORAGE_KEY, JSON.stringify(_currentColorfulPalette)); } catch {}
+      persistThemesToStorage();
     }
     applyThemeState();
-    try {
-      window.dispatchEvent(new CustomEvent("lifeos-theme-change", {
-        detail: { mode: _currentThemeMode, palette: { ..._currentColorfulPalette } }
-      }));
-    } catch {}
-    return { ..._currentColorfulPalette };
+    emitThemeChange();
+    return { ..._currentThemes[m] };
+  }
+
+  function setThemes(themesObj, opts) {
+    if (themesObj && typeof themesObj === "object") {
+      THEME_MODES.forEach(m => {
+        if (themesObj[m] && typeof themesObj[m] === "object") {
+          _currentThemes[m] = sanitizeThemePair(themesObj[m], DEFAULT_THEMES[m]);
+        }
+      });
+    }
+    if (!opts || opts.persist !== false) {
+      persistThemesToStorage();
+    }
+    applyThemeState();
+    emitThemeChange();
+    return sanitizeAllThemes(_currentThemes);
+  }
+
+  function setColorfulPalette(palette, opts) {
+    return setThemePalette("colorful", palette, opts);
   }
 
   window.LIFEOS_THEME = {
     MODES: [...THEME_MODES],
+    DEFAULT_THEMES: sanitizeAllThemes(DEFAULT_THEMES),
     DEFAULT_PALETTE: { ...DEFAULT_COLORFUL_THEME },
     getMode: () => _currentThemeMode,
     setMode: (mode, opts) => setThemeMode(mode, opts),
     cycleMode: () => cycleThemeMode(),
-    getPalette: () => ({ ..._currentColorfulPalette }),
+    getThemes: () => sanitizeAllThemes(_currentThemes),
+    getPalette: (mode) => ({ ..._currentThemes[mode ? normalizeThemeMode(mode) : _currentThemeMode] }),
+    setThemePalette: (mode, palette, opts) => setThemePalette(mode, palette, opts),
+    setThemes: (themesObj, opts) => setThemes(themesObj, opts),
     setPalette: (palette, opts) => setColorfulPalette(palette, opts),
     apply: () => applyThemeState(),
     sanitizePalette: sanitizeColorfulPalette
@@ -2725,8 +2850,12 @@
       if (!meRes.ok) return null;
       const me = await meRes.json();
       const household = hhRes.ok ? await hhRes.json() : null;
-      if (household && household.ui && household.ui.colorfulTheme) {
-        setColorfulPalette(household.ui.colorfulTheme, { persist: true });
+      if (household && household.ui) {
+        if (household.ui.themes) {
+          setThemes(household.ui.themes, { persist: true });
+        } else if (household.ui.colorfulTheme) {
+          setColorfulPalette(household.ui.colorfulTheme, { persist: true });
+        }
       }
       if (!me.authenticated) {
         const next = encodeURIComponent(pagePath() + window.location.search);
