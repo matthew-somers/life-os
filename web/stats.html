@@ -1512,7 +1512,13 @@
 
     function renderAll() {
       if (!state) return;
-      document.body.classList.toggle("light", state.theme === "light");
+      if (window.LIFEOS_THEME) {
+        window.LIFEOS_THEME.apply();
+      } else {
+        const saved = localStorage.getItem("lifeos_theme") || state.theme || "dark";
+        document.body.classList.toggle("light", saved === "light");
+        document.body.classList.toggle("colorful", saved === "colorful");
+      }
 
       const achs = computeAchievements();
       const unlockedAchs = achs.filter(a => a.unlocked);

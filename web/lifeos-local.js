@@ -514,8 +514,21 @@
     return out;
   }
 
+  const DEFAULT_COLORFUL_THEME = { primary: "#6366f1", secondary: "#ec4899" };
+  const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+
+  function sanitizeColorfulTheme(raw) {
+    const out = { ...DEFAULT_COLORFUL_THEME };
+    if (!raw || typeof raw !== "object") return out;
+    const p = String(raw.primary || "").trim();
+    const s = String(raw.secondary || "").trim();
+    if (HEX_COLOR_RE.test(p)) out.primary = p.toLowerCase();
+    if (HEX_COLOR_RE.test(s)) out.secondary = s.toLowerCase();
+    return out;
+  }
+
   function buildPublicHousehold(hh, profileId) {
-    if (!hh) return { version: 1, householdName: "Life OS", timezone: "UTC", members: [], dependents: [], shared: { modules: [] }, ui: { maxNavCategories: 6, navOrder: [], navLabels: {}, aiConsentPages: [] } };
+    if (!hh) return { version: 1, householdName: "Life OS", timezone: "UTC", members: [], dependents: [], shared: { modules: [] }, ui: { maxNavCategories: 6, navOrder: [], navLabels: {}, aiConsentPages: [], colorfulTheme: { ...DEFAULT_COLORFUL_THEME } } };
     const navOrderMap = (hh.ui && hh.ui.navOrderByProfile && typeof hh.ui.navOrderByProfile === "object") ? hh.ui.navOrderByProfile : {};
     const userOrder = (profileId && Array.isArray(navOrderMap[profileId])) ? navOrderMap[profileId].filter(x => typeof x === "string" && x.trim()) : [];
     const navLabelsMap = (hh.ui && hh.ui.navLabelsByProfile && typeof hh.ui.navLabelsByProfile === "object") ? hh.ui.navLabelsByProfile : {};
@@ -551,7 +564,8 @@
         maxNavCategories: typeof (hh.ui && hh.ui.maxNavCategories) === "number" ? hh.ui.maxNavCategories : 6,
         navOrder: userOrder,
         navLabels: userLabels,
-        aiConsentPages: getAiConsentPages(hh, profileId)
+        aiConsentPages: getAiConsentPages(hh, profileId),
+        colorfulTheme: sanitizeColorfulTheme(hh.ui && hh.ui.colorfulTheme)
       }
     };
   }
@@ -1366,14 +1380,33 @@
           }
         });
       }
-      if (body.ui && typeof body.ui === "object" && "maxNavCategories" in body.ui) {
-        const mc = Number(body.ui.maxNavCategories);
-        if (Number.isInteger(mc) && mc >= 0 && mc <= 20) {
-          hh.ui = hh.ui || {};
-          if (mc !== hh.ui.maxNavCategories) {
-            changes.push(`Max visible nav tabs: ${hh.ui.maxNavCategories ?? 6} → ${mc}`);
-            hh.ui.maxNavCategories = mc;
+      if (body.ui && typeof body.ui === "object") {
+        if ("maxNavCategories" in body.ui) {
+          const mc = Number(body.ui.maxNavCategories);
+          if (Number.isInteger(mc) && mc >= 0 && mc <= 20) {
+            hh.ui = hh.ui || {};
+            if (mc !== hh.ui.maxNavCategories) {
+              changes.push(`Max visible nav tabs: ${hh.ui.maxNavCategories ?? 6} → ${mc}`);
+              hh.ui.maxNavCategories = mc;
+            }
           }
+        }
+        if ("colorfulTheme" in body.ui) {
+          const ct = body.ui.colorfulTheme;
+          if (!ct || typeof ct !== "object") {
+            return jsonResponse(400, { error: "colorfulTheme must be an object with primary and secondary hex colors" });
+          }
+          const rawP = String(ct.primary || "").trim();
+          const rawS = String(ct.secondary || "").trim();
+          if (!HEX_COLOR_RE.test(rawP) || !HEX_COLOR_RE.test(rawS)) {
+            return jsonResponse(400, { error: "Colorful theme colors must be valid 6-digit hex values (e.g. #6366f1)" });
+          }
+          hh.ui = hh.ui || {};
+          const oldCt = sanitizeColorfulTheme(hh.ui.colorfulTheme);
+          const newCt = { primary: rawP.toLowerCase(), secondary: rawS.toLowerCase() };
+          if (newCt.primary !== oldCt.primary) changes.push(`Colorful theme primary: ${oldCt.primary} → ${newCt.primary}`);
+          if (newCt.secondary !== oldCt.secondary) changes.push(`Colorful theme secondary: ${oldCt.secondary} → ${newCt.secondary}`);
+          hh.ui.colorfulTheme = newCt;
         }
       }
       if (Array.isArray(body.modules)) {
@@ -1843,8 +1876,8 @@
     if (path === "/api/household/ui" && method === "POST") {
       if (!profile) return jsonResponse(403, { error: "Sign in required" });
       const body = await readJsonBody(init);
-      if (!("maxNavCategories" in body) && !("navOrder" in body) && !("navLabels" in body) && !("aiConsentPage" in body)) {
-        return jsonResponse(400, { error: "Provide maxNavCategories, navOrder, navLabels, and/or aiConsentPage" });
+      if (!("maxNavCategories" in body) && !("navOrder" in body) && !("navLabels" in body) && !("aiConsentPage" in body) && !("colorfulTheme" in body)) {
+        return jsonResponse(400, { error: "Provide maxNavCategories, navOrder, navLabels, aiConsentPage, and/or colorfulTheme" });
       }
       hh.ui = hh.ui && typeof hh.ui === "object" ? hh.ui : {};
       if ("maxNavCategories" in body) {
@@ -1922,6 +1955,18 @@
           hh.ui.aiConsentPages = cur;
         }
       }
+      if ("colorfulTheme" in body) {
+        const ct = body.colorfulTheme;
+        if (!ct || typeof ct !== "object" || Array.isArray(ct)) {
+          return jsonResponse(400, { error: "colorfulTheme must be an object with primary and secondary hex colors" });
+        }
+        const rawP = String(ct.primary || "").trim();
+        const rawS = String(ct.secondary || "").trim();
+        if (!HEX_COLOR_RE.test(rawP) || !HEX_COLOR_RE.test(rawS)) {
+          return jsonResponse(400, { error: "Colorful theme colors must be valid 6-digit hex values (e.g. #6366f1)" });
+        }
+        hh.ui.colorfulTheme = { primary: rawP.toLowerCase(), secondary: rawS.toLowerCase() };
+      }
       await dbSet("system/household.json", hh);
       return jsonResponse(200, {
         ok: true,
@@ -1929,7 +1974,8 @@
           maxNavCategories: typeof hh.ui.maxNavCategories === "number" ? hh.ui.maxNavCategories : 6,
           navOrder: hh.ui.navOrderByProfile[profile] || [],
           navLabels: hh.ui.navLabelsByProfile[profile] || {},
-          aiConsentPages: getAiConsentPages(hh, profile)
+          aiConsentPages: getAiConsentPages(hh, profile),
+          colorfulTheme: sanitizeColorfulTheme(hh.ui.colorfulTheme)
         }
       });
     }

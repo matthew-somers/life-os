@@ -995,6 +995,26 @@ def is_module_ai_consent_restricted(hh: dict, mod: str, current_user: str | None
     return any(p in restricted for p in pages)
 
 
+DEFAULT_COLORFUL_THEME = {
+    "primary": "#6366f1",
+    "secondary": "#ec4899",
+}
+_HEX_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+
+
+def sanitize_colorful_theme(raw: object) -> dict[str, str]:
+    base = dict(DEFAULT_COLORFUL_THEME)
+    if not isinstance(raw, dict):
+        return base
+    p = str(raw.get("primary") or "").strip()
+    s = str(raw.get("secondary") or "").strip()
+    if _HEX_COLOR_RE.match(p):
+        base["primary"] = p.lower()
+    if _HEX_COLOR_RE.match(s):
+        base["secondary"] = s.lower()
+    return base
+
+
 def build_public_household(hh: dict, current_user: str | None = None) -> dict:
     members = []
     for m in (hh.get("members") or []):
@@ -1057,6 +1077,7 @@ def build_public_household(hh: dict, current_user: str | None = None) -> dict:
             "navLabels": user_nav_labels,
             "aiConsentPages": get_ai_consent_pages(hh, current_user),
             "childSelectablePages": list(CHILD_SELECTABLE_PAGES),
+            "colorfulTheme": sanitize_colorful_theme(ui.get("colorfulTheme")),
         },
     }
 
@@ -6405,19 +6426,39 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                                 changes.append(f"Child {did} allowed pages updated ({len(ap)} pages)")
                                 target["allowedPages"] = ap
 
-                if isinstance(body.get("ui"), dict) and "maxNavCategories" in body["ui"]:
-                    try:
-                        max_cats = int(body["ui"]["maxNavCategories"])
-                    except (TypeError, ValueError):
-                        self._send_json(400, {"error": "maxNavCategories must be an integer between 0 and 20"})
-                        return
-                    if max_cats < 0 or max_cats > 20:
-                        self._send_json(400, {"error": "maxNavCategories must be between 0 (all) and 20"})
-                        return
-                    ui = hh.setdefault("ui", {})
-                    if max_cats != ui.get("maxNavCategories", 6):
-                        changes.append(f"Max visible nav tabs: {ui.get('maxNavCategories', 6)} → {max_cats}")
-                        ui["maxNavCategories"] = max_cats
+                if isinstance(body.get("ui"), dict):
+                    ui_in = body["ui"]
+                    if "maxNavCategories" in ui_in:
+                        try:
+                            max_cats = int(ui_in["maxNavCategories"])
+                        except (TypeError, ValueError):
+                            self._send_json(400, {"error": "maxNavCategories must be an integer between 0 and 20"})
+                            return
+                        if max_cats < 0 or max_cats > 20:
+                            self._send_json(400, {"error": "maxNavCategories must be between 0 (all) and 20"})
+                            return
+                        ui = hh.setdefault("ui", {})
+                        if max_cats != ui.get("maxNavCategories", 6):
+                            changes.append(f"Max visible nav tabs: {ui.get('maxNavCategories', 6)} → {max_cats}")
+                            ui["maxNavCategories"] = max_cats
+                    if "colorfulTheme" in ui_in:
+                        ct_in = ui_in.get("colorfulTheme")
+                        if not isinstance(ct_in, dict):
+                            self._send_json(400, {"error": "colorfulTheme must be an object with primary and secondary hex colors"})
+                            return
+                        raw_p = str(ct_in.get("primary") or "").strip()
+                        raw_s = str(ct_in.get("secondary") or "").strip()
+                        if not _HEX_COLOR_RE.match(raw_p) or not _HEX_COLOR_RE.match(raw_s):
+                            self._send_json(400, {"error": "Colorful theme colors must be valid 6-digit hex values (e.g. #6366f1)"})
+                            return
+                        new_ct = {"primary": raw_p.lower(), "secondary": raw_s.lower()}
+                        ui = hh.setdefault("ui", {})
+                        old_ct = sanitize_colorful_theme(ui.get("colorfulTheme"))
+                        if new_ct["primary"] != old_ct["primary"]:
+                            changes.append(f"Colorful theme primary: {old_ct['primary']} → {new_ct['primary']}")
+                        if new_ct["secondary"] != old_ct["secondary"]:
+                            changes.append(f"Colorful theme secondary: {old_ct['secondary']} → {new_ct['secondary']}")
+                        ui["colorfulTheme"] = new_ct
 
                 if isinstance(body.get("modules"), list):
                     mods = hh.setdefault("shared", {}).setdefault("modules", [])
@@ -7135,8 +7176,8 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 if not isinstance(ui, dict):
                     ui = {}
                     hh["ui"] = ui
-                if "maxNavCategories" not in body and "navOrder" not in body and "navLabels" not in body and "aiConsentPage" not in body:
-                    self._send_json(400, {"error": "Provide maxNavCategories, navOrder, navLabels, and/or aiConsentPage"})
+                if "maxNavCategories" not in body and "navOrder" not in body and "navLabels" not in body and "aiConsentPage" not in body and "colorfulTheme" not in body:
+                    self._send_json(400, {"error": "Provide maxNavCategories, navOrder, navLabels, aiConsentPage, and/or colorfulTheme"})
                     return
                 if "maxNavCategories" in body:
                     raw_max = body.get("maxNavCategories")
@@ -7226,6 +7267,26 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                         if restricted:
                             cur.append(page_key)
                         ui["aiConsentPages"] = cur
+                if "colorfulTheme" in body:
+                    ct_in = body.get("colorfulTheme")
+                    if not isinstance(ct_in, dict):
+                        self._send_json(400, {"error": "colorfulTheme must be an object with primary and secondary hex colors"})
+                        return
+                    raw_p = str(ct_in.get("primary") or "").strip()
+                    raw_s = str(ct_in.get("secondary") or "").strip()
+                    if not _HEX_COLOR_RE.match(raw_p) or not _HEX_COLOR_RE.match(raw_s):
+                        self._send_json(400, {"error": "Colorful theme colors must be valid 6-digit hex values (e.g. #6366f1)"})
+                        return
+                    old_ct = sanitize_colorful_theme(ui.get("colorfulTheme"))
+                    new_ct = {"primary": raw_p.lower(), "secondary": raw_s.lower()}
+                    ui["colorfulTheme"] = new_ct
+                    ct_changes = []
+                    if new_ct["primary"] != old_ct["primary"]:
+                        ct_changes.append(f"Primary: {old_ct['primary']} → {new_ct['primary']}")
+                    if new_ct["secondary"] != old_ct["secondary"]:
+                        ct_changes.append(f"Secondary: {old_ct['secondary']} → {new_ct['secondary']}")
+                    if ct_changes:
+                        append_activity(hh, user, "web", "family", "/dashboard-settings.html", "Updated Colorful Mode theme", ct_changes)
                 atomic_write_json(HOUSEHOLD_FILE, hh)
                 self._send_json(200, {
                     "ok": True,
@@ -7234,6 +7295,7 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                         "navOrder": list(nav_order_map.get(user) or []),
                         "navLabels": dict(nav_labels_map.get(user) or {}),
                         "aiConsentPages": get_ai_consent_pages(hh, user),
+                        "colorfulTheme": sanitize_colorful_theme(ui.get("colorfulTheme")),
                     },
                 })
             except Exception as exc:

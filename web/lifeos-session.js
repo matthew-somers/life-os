@@ -116,6 +116,287 @@
     return String(href || "").replace(/^\/+/, "");
   }
 
+  const THEME_MODES = ["dark", "light", "colorful"];
+  const THEME_STORAGE_KEY = "lifeos_theme";
+  const COLORFUL_STORAGE_KEY = "lifeos_colorful_theme";
+  const DEFAULT_COLORFUL_THEME = { primary: "#6366f1", secondary: "#ec4899" };
+  const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+
+  function normalizeThemeMode(raw) {
+    const v = String(raw || "").trim().toLowerCase();
+    return THEME_MODES.includes(v) ? v : "dark";
+  }
+
+  function sanitizeColorfulPalette(raw) {
+    const out = { ...DEFAULT_COLORFUL_THEME };
+    if (!raw || typeof raw !== "object") return out;
+    const p = String(raw.primary || "").trim();
+    const s = String(raw.secondary || "").trim();
+    if (HEX_COLOR_RE.test(p)) out.primary = p.toLowerCase();
+    if (HEX_COLOR_RE.test(s)) out.secondary = s.toLowerCase();
+    return out;
+  }
+
+  function hexToRgb(hex) {
+    const clean = String(hex || "#6366f1").replace("#", "");
+    return {
+      r: parseInt(clean.slice(0, 2), 16) || 0,
+      g: parseInt(clean.slice(2, 4), 16) || 0,
+      b: parseInt(clean.slice(4, 6), 16) || 0
+    };
+  }
+
+  function rgbToHex(r, g, b) {
+    const clamp = (n) => Math.max(0, Math.min(255, Math.round(n)));
+    return "#" + [clamp(r), clamp(g), clamp(b)].map(v => v.toString(16).padStart(2, "0")).join("");
+  }
+
+  function mixHex(hexA, hexB, weightB) {
+    const a = hexToRgb(hexA);
+    const b = hexToRgb(hexB);
+    const w = Math.max(0, Math.min(1, Number(weightB) || 0));
+    return rgbToHex(
+      a.r + (b.r - a.r) * w,
+      a.g + (b.g - a.g) * w,
+      a.b + (b.b - a.b) * w
+    );
+  }
+
+  function rgbaHex(hex, alpha) {
+    const { r, g, b } = hexToRgb(hex);
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  }
+
+  function relativeLuminance(hex) {
+    const { r, g, b } = hexToRgb(hex);
+    const toLin = (c) => {
+      const s = c / 255;
+      return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * toLin(r) + 0.7152 * toLin(g) + 0.0722 * toLin(b);
+  }
+
+  function contrastText(hex) {
+    return relativeLuminance(hex) < 0.44 ? "#ffffff" : "#111827";
+  }
+
+  function readableAccent(hex) {
+    const lum = relativeLuminance(hex);
+    if (lum > 0.55) return mixHex(hex, "#111827", 0.42);
+    if (lum > 0.40) return mixHex(hex, "#111827", 0.24);
+    return hex;
+  }
+
+  function loadStoredThemeMode() {
+    try {
+      return normalizeThemeMode(localStorage.getItem(THEME_STORAGE_KEY));
+    } catch {
+      return "dark";
+    }
+  }
+
+  function loadStoredColorfulPalette() {
+    try {
+      const raw = localStorage.getItem(COLORFUL_STORAGE_KEY);
+      if (raw) return sanitizeColorfulPalette(JSON.parse(raw));
+    } catch {}
+    return { ...DEFAULT_COLORFUL_THEME };
+  }
+
+  let _currentThemeMode = loadStoredThemeMode();
+  let _currentColorfulPalette = loadStoredColorfulPalette();
+
+  function formatThemeButtonLabel(mode) {
+    const m = normalizeThemeMode(mode);
+    if (m === "light") return "Theme: Light";
+    if (m === "colorful") return "Theme: Colorful";
+    return "Theme: Dark";
+  }
+
+  function buildColorfulThemeCss(palette) {
+    const p = sanitizeColorfulPalette(palette);
+    const primary = p.primary;
+    const secondary = p.secondary;
+    const primaryInk = readableAccent(primary);
+    const secondaryInk = readableAccent(secondary);
+    const primaryContrast = contrastText(primary);
+    const secondaryContrast = contrastText(secondary);
+    const bgSolid = mixHex(primary, "#ffffff", 0.90);
+    const bgStart = mixHex(primary, "#ffffff", 0.85);
+    const bgEnd = mixHex(secondary, "#ffffff", 0.86);
+    const surface = mixHex(primary, "#ffffff", 0.97);
+    const surface2 = mixHex(secondary, "#ffffff", 0.91);
+    const border = mixHex(primary, "#ffffff", 0.70);
+    const borderHover = mixHex(secondary, "#ffffff", 0.48);
+    const text = mixHex(primary, "#0f172a", 0.85);
+    const textMuted = mixHex(primary, "#475569", 0.74);
+
+    return `
+      body.colorful {
+        --colorful-primary: ${primary};
+        --colorful-secondary: ${secondary};
+        --colorful-primary-ink: ${primaryInk};
+        --colorful-secondary-ink: ${secondaryInk};
+        --colorful-primary-contrast: ${primaryContrast};
+        --colorful-secondary-contrast: ${secondaryContrast};
+        --bg: ${bgSolid};
+        --surface: ${surface};
+        --surface-2: ${surface2};
+        --border: ${border};
+        --border-hover: ${borderHover};
+        --text: ${text};
+        --text-muted: ${textMuted};
+        --accent: ${primaryInk};
+        --accent-soft: ${rgbaHex(primary, 0.14)};
+        --purple: ${secondaryInk};
+        --purple-soft: ${rgbaHex(secondary, 0.15)};
+        --green: #15803d;
+        --green-soft: rgba(21, 128, 61, 0.12);
+        --yellow: #a16207;
+        --yellow-soft: rgba(161, 98, 7, 0.13);
+        --red: #dc2626;
+        --red-soft: rgba(220, 38, 38, 0.12);
+        --gray-soft: ${rgbaHex(primary, 0.10)};
+        background: linear-gradient(135deg, ${bgStart} 0%, ${bgEnd} 100%) fixed;
+        color-scheme: light;
+      }
+      body.colorful header {
+        border-bottom: 2px solid ${rgbaHex(primary, 0.30)};
+      }
+      body.colorful header .title-group h1 {
+        background: linear-gradient(100deg, ${primaryInk}, ${secondaryInk});
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+      }
+      body.colorful nav.tabs a.active,
+      body.colorful .tab.active,
+      body.colorful .lifeos-nav-more-btn.active {
+        background: linear-gradient(120deg, ${primary}, ${secondary}) !important;
+        border-color: transparent !important;
+        color: ${primaryContrast} !important;
+      }
+      body.colorful button.primary,
+      body.colorful .btn.primary {
+        background: linear-gradient(120deg, ${primary}, ${secondary});
+        border-color: transparent;
+        color: ${primaryContrast};
+      }
+      body.colorful button.primary:hover,
+      body.colorful .btn.primary:hover {
+        filter: brightness(1.06);
+      }
+      body.colorful .card,
+      body.colorful section.card,
+      body.colorful .panel,
+      body.colorful .goal-card,
+      body.colorful .kpi-card {
+        box-shadow: 0 2px 10px ${rgbaHex(primary, 0.08)};
+      }
+      body.colorful .card:hover,
+      body.colorful section.card:hover {
+        border-color: ${rgbaHex(secondary, 0.48)};
+      }
+      body.colorful .lifeos-more-menu,
+      body.colorful .lifeos-mobile-bar {
+        background: ${surface};
+        border-color: ${rgbaHex(primary, 0.28)};
+      }
+      body.colorful input[type="date"],
+      body.colorful input[type="time"],
+      body.colorful select {
+        color-scheme: light;
+      }
+    `;
+  }
+
+  function injectColorfulThemeStyle(palette) {
+    const p = sanitizeColorfulPalette(palette || _currentColorfulPalette);
+    let el = document.getElementById("lifeos-colorful-theme-styles");
+    if (!el) {
+      el = document.createElement("style");
+      el.id = "lifeos-colorful-theme-styles";
+      document.head.appendChild(el);
+    }
+    el.textContent = buildColorfulThemeCss(p);
+  }
+
+  function updateThemeButtons() {
+    const label = formatThemeButtonLabel(_currentThemeMode);
+    document.querySelectorAll("[data-lifeos-theme-btn]").forEach(btn => {
+      btn.textContent = label;
+      btn.title = "Switch theme (Dark → Light → Colorful)";
+      btn.setAttribute("aria-label", `${label} — click to switch theme`);
+    });
+  }
+
+  function updateThemeColorMeta() {
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (!meta) return;
+    if (_currentThemeMode === "light") {
+      meta.setAttribute("content", "#f6f8fa");
+    } else if (_currentThemeMode === "colorful") {
+      meta.setAttribute("content", _currentColorfulPalette.primary || DEFAULT_COLORFUL_THEME.primary);
+    } else {
+      meta.setAttribute("content", "#0d1117");
+    }
+  }
+
+  function applyThemeState() {
+    injectColorfulThemeStyle(_currentColorfulPalette);
+    document.body.classList.toggle("light", _currentThemeMode === "light");
+    document.body.classList.toggle("colorful", _currentThemeMode === "colorful");
+    updateThemeButtons();
+    updateThemeColorMeta();
+  }
+
+  function setThemeMode(mode, opts) {
+    const next = normalizeThemeMode(mode);
+    _currentThemeMode = next;
+    if (!opts || opts.persist !== false) {
+      try { localStorage.setItem(THEME_STORAGE_KEY, next); } catch {}
+    }
+    applyThemeState();
+    try {
+      window.dispatchEvent(new CustomEvent("lifeos-theme-change", {
+        detail: { mode: _currentThemeMode, palette: { ..._currentColorfulPalette } }
+      }));
+    } catch {}
+    return _currentThemeMode;
+  }
+
+  function cycleThemeMode() {
+    const idx = THEME_MODES.indexOf(_currentThemeMode);
+    const next = THEME_MODES[(idx + 1) % THEME_MODES.length];
+    return setThemeMode(next);
+  }
+
+  function setColorfulPalette(palette, opts) {
+    _currentColorfulPalette = sanitizeColorfulPalette(palette);
+    if (!opts || opts.persist !== false) {
+      try { localStorage.setItem(COLORFUL_STORAGE_KEY, JSON.stringify(_currentColorfulPalette)); } catch {}
+    }
+    applyThemeState();
+    try {
+      window.dispatchEvent(new CustomEvent("lifeos-theme-change", {
+        detail: { mode: _currentThemeMode, palette: { ..._currentColorfulPalette } }
+      }));
+    } catch {}
+    return { ..._currentColorfulPalette };
+  }
+
+  window.LIFEOS_THEME = {
+    MODES: [...THEME_MODES],
+    DEFAULT_PALETTE: { ...DEFAULT_COLORFUL_THEME },
+    getMode: () => _currentThemeMode,
+    setMode: (mode, opts) => setThemeMode(mode, opts),
+    cycleMode: () => cycleThemeMode(),
+    getPalette: () => ({ ..._currentColorfulPalette }),
+    setPalette: (palette, opts) => setColorfulPalette(palette, opts),
+    apply: () => applyThemeState(),
+    sanitizePalette: sanitizeColorfulPalette
+  };
+
   let deferredInstallPrompt = null;
   function registerPwaInstall() {
     if ("serviceWorker" in navigator) {
@@ -2355,8 +2636,21 @@
     const hasTheme = toMove.some(b => b.id === "btnTheme" || b.id === "themeBtn");
 
     toMove.forEach(btn => {
-      btn.setAttribute("role", "menuitem");
-      menu.appendChild(btn);
+      if (btn.id === "btnTheme" || btn.id === "themeBtn") {
+        const cleanBtn = document.createElement("button");
+        cleanBtn.type = "button";
+        cleanBtn.id = btn.id;
+        cleanBtn.setAttribute("role", "menuitem");
+        cleanBtn.setAttribute("data-lifeos-theme-btn", "1");
+        cleanBtn.textContent = formatThemeButtonLabel(_currentThemeMode);
+        cleanBtn.title = "Switch theme (Dark → Light → Colorful)";
+        cleanBtn.addEventListener("click", () => cycleThemeMode());
+        btn.remove();
+        menu.appendChild(cleanBtn);
+      } else {
+        btn.setAttribute("role", "menuitem");
+        menu.appendChild(btn);
+      }
     });
 
     if (!hasReload) {
@@ -2370,21 +2664,14 @@
     }
 
     if (!hasTheme) {
-      try {
-        if (localStorage.getItem("lifeos_theme") === "light") {
-          document.body.classList.add("light");
-        }
-      } catch {}
       const fallbackTheme = document.createElement("button");
       fallbackTheme.type = "button";
       fallbackTheme.id = "lifeosFallbackThemeBtn";
       fallbackTheme.setAttribute("role", "menuitem");
-      fallbackTheme.textContent = "Light / Dark";
-      fallbackTheme.addEventListener("click", () => {
-        const next = document.body.classList.contains("light") ? "dark" : "light";
-        document.body.classList.toggle("light", next === "light");
-        try { localStorage.setItem("lifeos_theme", next); } catch {}
-      });
+      fallbackTheme.setAttribute("data-lifeos-theme-btn", "1");
+      fallbackTheme.textContent = formatThemeButtonLabel(_currentThemeMode);
+      fallbackTheme.title = "Switch theme (Dark → Light → Colorful)";
+      fallbackTheme.addEventListener("click", () => cycleThemeMode());
       menu.appendChild(fallbackTheme);
     }
 
@@ -2426,6 +2713,7 @@
 
   window.LIFEOS_CONTEXT = (async function initSession() {
     injectStyles();
+    applyThemeState();
     collapseHeaderUtilities();
     injectPwaTags();
     registerPwaInstall();
@@ -2437,6 +2725,9 @@
       if (!meRes.ok) return null;
       const me = await meRes.json();
       const household = hhRes.ok ? await hhRes.json() : null;
+      if (household && household.ui && household.ui.colorfulTheme) {
+        setColorfulPalette(household.ui.colorfulTheme, { persist: true });
+      }
       if (!me.authenticated) {
         const next = encodeURIComponent(pagePath() + window.location.search);
         window.location.href = `login.html?next=${next}`;

@@ -418,13 +418,115 @@
       return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
     }
 
-    function applyTheme() {
-      const saved = localStorage.getItem("lifeos_theme") || "dark";
-      document.body.classList.toggle("light", saved === "light");
+    const THEME_MODES = ["dark", "light", "colorful"];
+    const DEFAULT_COLORFUL = { primary: "#6366f1", secondary: "#ec4899" };
+    const HEX_RE = /^#[0-9a-fA-F]{6}$/;
+
+    function sanitizeColorful(raw) {
+      const out = { ...DEFAULT_COLORFUL };
+      if (!raw || typeof raw !== "object") return out;
+      if (HEX_RE.test(String(raw.primary || "").trim())) out.primary = String(raw.primary).trim().toLowerCase();
+      if (HEX_RE.test(String(raw.secondary || "").trim())) out.secondary = String(raw.secondary).trim().toLowerCase();
+      return out;
+    }
+
+    function hexRgb(hex) {
+      const h = hex.replace("#", "");
+      return { r: parseInt(h.slice(0, 2), 16) || 0, g: parseInt(h.slice(2, 4), 16) || 0, b: parseInt(h.slice(4, 6), 16) || 0 };
+    }
+    function mixHex(a, b, w) {
+      const ca = hexRgb(a), cb = hexRgb(b);
+      const c = (x) => Math.max(0, Math.min(255, Math.round(x))).toString(16).padStart(2, "0");
+      return "#" + c(ca.r + (cb.r - ca.r) * w) + c(ca.g + (cb.g - ca.g) * w) + c(ca.b + (cb.b - ca.b) * w);
+    }
+    function rgbaHex(hex, a) { const { r, g, b } = hexRgb(hex); return `rgba(${r}, ${g}, ${b}, ${a})`; }
+    function relLum(hex) {
+      const { r, g, b } = hexRgb(hex);
+      const t = (v) => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4); };
+      return 0.2126 * t(r) + 0.7152 * t(g) + 0.0722 * t(b);
+    }
+    function readableAccent(hex) {
+      const l = relLum(hex);
+      if (l > 0.55) return mixHex(hex, "#111827", 0.42);
+      if (l > 0.40) return mixHex(hex, "#111827", 0.24);
+      return hex;
+    }
+
+    function loadColorfulPalette() {
+      try {
+        const raw = localStorage.getItem("lifeos_colorful_theme");
+        if (raw) return sanitizeColorful(JSON.parse(raw));
+      } catch {}
+      return { ...DEFAULT_COLORFUL };
+    }
+
+    function applyColorfulStyle(palette) {
+      const p = sanitizeColorful(palette);
+      const pInk = readableAccent(p.primary);
+      const sInk = readableAccent(p.secondary);
+      const pContrast = relLum(p.primary) < 0.44 ? "#ffffff" : "#111827";
+      let el = document.getElementById("lifeos-colorful-theme-styles");
+      if (!el) {
+        el = document.createElement("style");
+        el.id = "lifeos-colorful-theme-styles";
+        document.head.appendChild(el);
+      }
+      el.textContent = `
+        body.colorful {
+          --bg: ${mixHex(p.primary, "#ffffff", 0.90)};
+          --surface: ${mixHex(p.primary, "#ffffff", 0.97)};
+          --surface-2: ${mixHex(p.secondary, "#ffffff", 0.91)};
+          --border: ${mixHex(p.primary, "#ffffff", 0.70)};
+          --border-hover: ${mixHex(p.secondary, "#ffffff", 0.48)};
+          --text: ${mixHex(p.primary, "#0f172a", 0.85)};
+          --text-muted: ${mixHex(p.primary, "#475569", 0.74)};
+          --accent: ${pInk};
+          --accent-soft: ${rgbaHex(p.primary, 0.14)};
+          --purple: ${sInk};
+          --purple-soft: ${rgbaHex(p.secondary, 0.15)};
+          --green: #15803d;
+          --green-soft: rgba(21, 128, 61, 0.12);
+          --yellow: #a16207;
+          --yellow-soft: rgba(161, 98, 7, 0.13);
+          --red: #dc2626;
+          --red-soft: rgba(220, 38, 38, 0.12);
+          background: linear-gradient(135deg, ${mixHex(p.primary, "#ffffff", 0.85)} 0%, ${mixHex(p.secondary, "#ffffff", 0.86)} 100%) fixed;
+          color-scheme: light;
+        }
+        body.colorful h1 {
+          background: linear-gradient(100deg, ${pInk}, ${sInk});
+          -webkit-background-clip: text;
+          background-clip: text;
+          color: transparent;
+        }
+        body.colorful button.primary {
+          background: linear-gradient(120deg, ${p.primary}, ${p.secondary});
+          border-color: transparent;
+          color: ${pContrast};
+        }
+      `;
+    }
+
+    function applyTheme(paletteOverride) {
+      const raw = (localStorage.getItem("lifeos_theme") || "dark").toLowerCase();
+      const mode = THEME_MODES.includes(raw) ? raw : "dark";
+      const pal = paletteOverride ? sanitizeColorful(paletteOverride) : loadColorfulPalette();
+      applyColorfulStyle(pal);
+      document.body.classList.toggle("light", mode === "light");
+      document.body.classList.toggle("colorful", mode === "colorful");
+      const btn = document.getElementById("btnTheme");
+      if (btn) {
+        btn.textContent = mode === "light" ? "Theme: Light" : (mode === "colorful" ? "Theme: Colorful" : "Theme: Dark");
+        btn.title = "Switch theme (Dark → Light → Colorful)";
+      }
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.setAttribute("content", mode === "light" ? "#f6f8fa" : (mode === "colorful" ? pal.primary : "#0d1117"));
     }
     applyTheme();
     document.getElementById("btnTheme").onclick = () => {
-      const next = document.body.classList.contains("light") ? "dark" : "light";
+      const cur = (localStorage.getItem("lifeos_theme") || "dark").toLowerCase();
+      const idx = THEME_MODES.indexOf(cur);
+      const next = THEME_MODES[(idx + 1) % THEME_MODES.length];
       localStorage.setItem("lifeos_theme", next);
       applyTheme();
     };
@@ -490,6 +592,11 @@
         ]);
         const data = await pRes.json();
         household = hRes.ok ? await hRes.json() : null;
+        if (household && household.ui && household.ui.colorfulTheme) {
+          const pal = sanitizeColorful(household.ui.colorfulTheme);
+          try { localStorage.setItem("lifeos_colorful_theme", JSON.stringify(pal)); } catch {}
+          applyTheme(pal);
+        }
         const hhName = data.householdName || household?.householdName || "Family Life OS";
         document.title = `${hhName} — Select Profile`;
         document.getElementById("householdTitle").textContent = hhName;

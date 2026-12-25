@@ -582,7 +582,7 @@
         <div class="reset-row">
           <div class="reset-info">
             <strong>Clear Local Browser Theme &amp; UI Cache</strong>
-            <span>Resets light/dark theme and local browser UI preferences on this device only.</span>
+            <span>Resets dark/light/colorful theme and local browser UI preferences on this device only.</span>
           </div>
           <button type="button" id="btnResetBrowser">Clear Browser Cache</button>
         </div>
@@ -622,18 +622,15 @@
     }
 
     function applyTheme(theme) {
+      if (window.LIFEOS_THEME) {
+        window.LIFEOS_THEME.setMode(theme);
+        return;
+      }
       document.body.classList.toggle("light", theme === "light");
+      document.body.classList.toggle("colorful", theme === "colorful");
       try { localStorage.setItem("lifeos_theme", theme); } catch {}
     }
 
-    try {
-      const savedTheme = localStorage.getItem("lifeos_theme");
-      if (savedTheme === "light") applyTheme("light");
-    } catch {}
-
-    $("btnTheme").onclick = () => {
-      applyTheme(document.body.classList.contains("light") ? "dark" : "light");
-    };
     $("btnReload").onclick = () => loadAll();
 
     function formatStamp(iso) {
@@ -1571,6 +1568,7 @@
       if (!confirm("Clear local browser theme and UI preferences on this device and reload?")) return;
       try {
         localStorage.removeItem("lifeos_theme");
+        localStorage.removeItem("lifeos_colorful_theme");
         localStorage.removeItem("lifeos_ios_install_dismissed");
       } catch {}
       window.location.reload();

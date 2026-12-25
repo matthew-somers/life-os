@@ -203,6 +203,47 @@
     }
     .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
 
+    /* Colorful Theme Settings */
+    .theme-presets { display: flex; flex-wrap: wrap; gap: 8px; }
+    .theme-preset-btn {
+      display: inline-flex; align-items: center; gap: 7px; padding: 6px 10px;
+      border-radius: 999px; font-size: 12px; font-weight: 500;
+      background: var(--surface-2); border: 1px solid var(--border); color: var(--text);
+      cursor: pointer;
+    }
+    .theme-preset-btn:hover { border-color: var(--border-hover); }
+    .theme-preset-btn.active { border-color: var(--accent); background: var(--accent-soft); }
+    .swatch-pair { display: inline-flex; align-items: center; }
+    .swatch-dot {
+      width: 13px; height: 13px; border-radius: 50%; border: 1.5px solid rgba(255,255,255,0.75);
+      display: inline-block;
+    }
+    .swatch-dot + .swatch-dot { margin-left: -4px; }
+    .color-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    @media (max-width: 640px) { .color-grid { grid-template-columns: 1fr; } }
+    .color-input-row { display: flex; align-items: center; gap: 8px; }
+    .color-input-row input[type="color"] {
+      width: 44px; height: 34px; padding: 2px; border-radius: 7px; cursor: pointer;
+      background: var(--surface-2); border: 1px solid var(--border); flex-shrink: 0;
+    }
+    .color-input-row input[type="text"] {
+      font-family: var(--mono); text-transform: lowercase; max-width: 120px;
+    }
+    .theme-preview-box {
+      border-radius: 10px; padding: 14px; border: 1px solid var(--border);
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .theme-preview-left { display: flex; flex-direction: column; gap: 4px; }
+    .theme-preview-title { font-size: 15px; font-weight: 700; letter-spacing: -0.02em; }
+    .theme-preview-sub { font-size: 12px; }
+    .theme-preview-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .theme-preview-pill { padding: 5px 11px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+    .theme-preview-badge { padding: 4px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 600; }
+    .msg-line { font-size: 12px; min-height: 16px; }
+    .msg-line.ok { color: var(--green); }
+    .msg-line.err { color: var(--red); }
+
     .toast {
       position: fixed; bottom: 18px; right: 18px; background: var(--surface-2); border: 1px solid var(--accent);
       color: var(--text); padding: 8px 14px; border-radius: 8px; font-size: 12px; font-weight: 600;
@@ -234,6 +275,60 @@
     <nav class="tabs" data-lifeos-nav="shared"></nav>
 
     <main class="settings-grid">
+      <!-- Colorful Mode Theme -->
+      <section class="panel span-2" id="colorfulThemePanel">
+        <div class="panel-head">
+          <h2>Colorful Mode Theme</h2>
+          <span class="badge purple mono" id="colorfulThemeBadge">3rd Theme Mode</span>
+        </div>
+        <p class="panel-desc">
+          Choose the household <strong>Primary</strong> and <strong>Secondary</strong> colors used whenever any device switches to <strong>Colorful</strong> mode (via <strong>... → Theme</strong>).
+        </p>
+        <form id="colorfulThemeForm" style="display:flex; flex-direction:column; gap:14px;">
+          <div class="field">
+            <label>Quick Presets</label>
+            <div class="theme-presets" id="colorfulPresets"></div>
+          </div>
+
+          <div class="color-grid">
+            <div class="field">
+              <label for="colorfulPrimaryPicker">Primary Color</label>
+              <div class="color-input-row">
+                <input type="color" id="colorfulPrimaryPicker" value="#6366f1" aria-label="Primary color picker" />
+                <input type="text" id="colorfulPrimaryHex" value="#6366f1" maxlength="7" pattern="^#[0-9a-fA-F]{6}$" aria-label="Primary color hex" />
+              </div>
+            </div>
+            <div class="field">
+              <label for="colorfulSecondaryPicker">Secondary Color</label>
+              <div class="color-input-row">
+                <input type="color" id="colorfulSecondaryPicker" value="#ec4899" aria-label="Secondary color picker" />
+                <input type="text" id="colorfulSecondaryHex" value="#ec4899" maxlength="7" pattern="^#[0-9a-fA-F]{6}$" aria-label="Secondary color hex" />
+              </div>
+            </div>
+          </div>
+
+          <div class="theme-preview-box" id="colorfulPreviewBox">
+            <div class="theme-preview-left">
+              <div class="theme-preview-title" id="colorfulPreviewTitle">Life OS — Colorful Preview</div>
+              <div class="theme-preview-sub" id="colorfulPreviewSub">Primary &amp; secondary accents across headers, active tabs, and buttons.</div>
+            </div>
+            <div class="theme-preview-chips">
+              <span class="theme-preview-pill" id="colorfulPreviewTab">Active Tab</span>
+              <span class="theme-preview-badge" id="colorfulPreviewBadge">Secondary Badge</span>
+            </div>
+          </div>
+
+          <div class="msg-line" id="colorfulThemeMsg"></div>
+          <div class="actions-row" style="justify-content:space-between;">
+            <button type="button" id="btnToggleColorfulPreview">Switch to Colorful Mode</button>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button type="button" id="btnResetColorfulDefault">Reset Default Colors</button>
+              <button type="submit" class="primary" id="btnSaveColorfulTheme">Save Colorful Theme</button>
+            </div>
+          </div>
+        </form>
+      </section>
+
       <!-- Max Tabs -->
       <section class="panel">
         <div class="panel-head">
@@ -370,16 +465,193 @@
       showToast._t = setTimeout(() => el.classList.remove("show"), 2200);
     }
 
-    function applyTheme() {
-      const saved = localStorage.getItem("lifeos_theme") || "dark";
-      document.body.classList.toggle("light", saved === "light");
+    const COLORFUL_PRESETS = [
+      { name: "Indigo & Rose", primary: "#6366f1", secondary: "#ec4899" },
+      { name: "Ocean & Teal", primary: "#0284c7", secondary: "#14b8a6" },
+      { name: "Sunset & Coral", primary: "#ea580c", secondary: "#f43f5e" },
+      { name: "Forest & Mint", primary: "#15803d", secondary: "#0d9488" },
+      { name: "Violet & Amber", primary: "#7c3aed", secondary: "#d97706" },
+      { name: "Berry & Cobalt", primary: "#be185d", secondary: "#2563eb" }
+    ];
+    const DEFAULT_COLORFUL = { primary: "#6366f1", secondary: "#ec4899" };
+    const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+
+    function updateColorfulPreviewToggleBtn() {
+      const btn = document.getElementById("btnToggleColorfulPreview");
+      if (!btn) return;
+      const mode = window.LIFEOS_THEME ? window.LIFEOS_THEME.getMode() : (localStorage.getItem("lifeos_theme") || "dark");
+      btn.textContent = mode === "colorful" ? "Switch to Dark Mode" : "Switch to Colorful Mode";
     }
-    applyTheme();
-    document.getElementById("btnTheme").onclick = () => {
-      const next = document.body.classList.contains("light") ? "dark" : "light";
-      localStorage.setItem("lifeos_theme", next);
-      applyTheme();
+
+    function updateColorfulPreview(primary, secondary) {
+      const p = HEX_COLOR_RE.test(primary) ? primary.toLowerCase() : DEFAULT_COLORFUL.primary;
+      const s = HEX_COLOR_RE.test(secondary) ? secondary.toLowerCase() : DEFAULT_COLORFUL.secondary;
+      const box = document.getElementById("colorfulPreviewBox");
+      const title = document.getElementById("colorfulPreviewTitle");
+      const sub = document.getElementById("colorfulPreviewSub");
+      const tab = document.getElementById("colorfulPreviewTab");
+      const badge = document.getElementById("colorfulPreviewBadge");
+      const headBadge = document.getElementById("colorfulThemeBadge");
+
+      if (box) {
+        box.style.background = `linear-gradient(135deg, ${p}22 0%, ${s}22 100%)`;
+        box.style.borderColor = `${p}66`;
+      }
+      if (title) {
+        title.style.background = `linear-gradient(100deg, ${p}, ${s})`;
+        title.style.webkitBackgroundClip = "text";
+        title.style.backgroundClip = "text";
+        title.style.color = "transparent";
+      }
+      if (sub) sub.style.color = "var(--text-muted)";
+      if (tab) {
+        tab.style.background = `linear-gradient(120deg, ${p}, ${s})`;
+        tab.style.color = "#ffffff";
+      }
+      if (badge) {
+        badge.style.background = `${s}24`;
+        badge.style.color = s;
+        badge.style.border = `1px solid ${s}55`;
+      }
+      if (headBadge) {
+        headBadge.textContent = `${p} · ${s}`;
+      }
+
+      document.querySelectorAll("#colorfulPresets .theme-preset-btn").forEach((el) => {
+        const match = el.dataset.primary === p && el.dataset.secondary === s;
+        el.classList.toggle("active", match);
+      });
+
+      if (window.LIFEOS_THEME && window.LIFEOS_THEME.getMode() === "colorful") {
+        window.LIFEOS_THEME.setPalette({ primary: p, secondary: s }, { persist: false });
+      }
+      updateColorfulPreviewToggleBtn();
+    }
+
+    function renderColorfulThemeForm(hh) {
+      const ct = (hh && hh.ui && hh.ui.colorfulTheme) || DEFAULT_COLORFUL;
+      const p = HEX_COLOR_RE.test(String(ct.primary || "")) ? String(ct.primary).toLowerCase() : DEFAULT_COLORFUL.primary;
+      const s = HEX_COLOR_RE.test(String(ct.secondary || "")) ? String(ct.secondary).toLowerCase() : DEFAULT_COLORFUL.secondary;
+
+      const presetsWrap = document.getElementById("colorfulPresets");
+      if (presetsWrap && !presetsWrap.dataset.rendered) {
+        presetsWrap.dataset.rendered = "1";
+        presetsWrap.innerHTML = COLORFUL_PRESETS.map((pr) => `
+          <button type="button" class="theme-preset-btn" data-primary="${pr.primary}" data-secondary="${pr.secondary}">
+            <span class="swatch-pair">
+              <span class="swatch-dot" style="background:${pr.primary};"></span>
+              <span class="swatch-dot" style="background:${pr.secondary};"></span>
+            </span>
+            <span>${esc(pr.name)}</span>
+          </button>
+        `).join("");
+        presetsWrap.querySelectorAll(".theme-preset-btn").forEach((btn) => {
+          btn.onclick = () => {
+            const pp = btn.dataset.primary;
+            const ss = btn.dataset.secondary;
+            document.getElementById("colorfulPrimaryPicker").value = pp;
+            document.getElementById("colorfulPrimaryHex").value = pp;
+            document.getElementById("colorfulSecondaryPicker").value = ss;
+            document.getElementById("colorfulSecondaryHex").value = ss;
+            document.getElementById("colorfulThemeMsg").textContent = "";
+            updateColorfulPreview(pp, ss);
+          };
+        });
+      }
+
+      document.getElementById("colorfulPrimaryPicker").value = p;
+      document.getElementById("colorfulPrimaryHex").value = p;
+      document.getElementById("colorfulSecondaryPicker").value = s;
+      document.getElementById("colorfulSecondaryHex").value = s;
+      updateColorfulPreview(p, s);
+    }
+
+    document.getElementById("colorfulPrimaryPicker").addEventListener("input", () => {
+      document.getElementById("colorfulPrimaryHex").value = document.getElementById("colorfulPrimaryPicker").value.toLowerCase();
+      updateColorfulPreview(document.getElementById("colorfulPrimaryHex").value, document.getElementById("colorfulSecondaryHex").value);
+    });
+    document.getElementById("colorfulSecondaryPicker").addEventListener("input", () => {
+      document.getElementById("colorfulSecondaryHex").value = document.getElementById("colorfulSecondaryPicker").value.toLowerCase();
+      updateColorfulPreview(document.getElementById("colorfulPrimaryHex").value, document.getElementById("colorfulSecondaryHex").value);
+    });
+    document.getElementById("colorfulPrimaryHex").addEventListener("input", () => {
+      const v = document.getElementById("colorfulPrimaryHex").value.trim().toLowerCase();
+      if (HEX_COLOR_RE.test(v)) {
+        document.getElementById("colorfulPrimaryPicker").value = v;
+        updateColorfulPreview(v, document.getElementById("colorfulSecondaryHex").value.trim().toLowerCase());
+      }
+    });
+    document.getElementById("colorfulSecondaryHex").addEventListener("input", () => {
+      const v = document.getElementById("colorfulSecondaryHex").value.trim().toLowerCase();
+      if (HEX_COLOR_RE.test(v)) {
+        document.getElementById("colorfulSecondaryPicker").value = v;
+        updateColorfulPreview(document.getElementById("colorfulPrimaryHex").value.trim().toLowerCase(), v);
+      }
+    });
+
+    document.getElementById("btnToggleColorfulPreview").onclick = () => {
+      const p = document.getElementById("colorfulPrimaryHex").value.trim().toLowerCase();
+      const s = document.getElementById("colorfulSecondaryHex").value.trim().toLowerCase();
+      if (window.LIFEOS_THEME) {
+        if (HEX_COLOR_RE.test(p) && HEX_COLOR_RE.test(s)) {
+          window.LIFEOS_THEME.setPalette({ primary: p, secondary: s }, { persist: false });
+        }
+        const cur = window.LIFEOS_THEME.getMode();
+        window.LIFEOS_THEME.setMode(cur === "colorful" ? "dark" : "colorful");
+      }
+      updateColorfulPreviewToggleBtn();
     };
+
+    document.getElementById("btnResetColorfulDefault").onclick = () => {
+      document.getElementById("colorfulPrimaryPicker").value = DEFAULT_COLORFUL.primary;
+      document.getElementById("colorfulPrimaryHex").value = DEFAULT_COLORFUL.primary;
+      document.getElementById("colorfulSecondaryPicker").value = DEFAULT_COLORFUL.secondary;
+      document.getElementById("colorfulSecondaryHex").value = DEFAULT_COLORFUL.secondary;
+      document.getElementById("colorfulThemeMsg").textContent = "";
+      updateColorfulPreview(DEFAULT_COLORFUL.primary, DEFAULT_COLORFUL.secondary);
+    };
+
+    document.getElementById("colorfulThemeForm").onsubmit = async (e) => {
+      e.preventDefault();
+      const msg = document.getElementById("colorfulThemeMsg");
+      msg.className = "msg-line";
+      msg.textContent = "";
+      const primary = document.getElementById("colorfulPrimaryHex").value.trim().toLowerCase();
+      const secondary = document.getElementById("colorfulSecondaryHex").value.trim().toLowerCase();
+      if (!HEX_COLOR_RE.test(primary) || !HEX_COLOR_RE.test(secondary)) {
+        msg.className = "msg-line err";
+        msg.textContent = "Enter valid 6-digit hex colors (e.g. #6366f1).";
+        return;
+      }
+      try {
+        const res = await fetch("/api/household/ui", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ colorfulTheme: { primary, secondary } })
+        });
+        const out = await res.json();
+        if (!res.ok) {
+          msg.className = "msg-line err";
+          msg.textContent = out.error || "Could not save colorful theme";
+          return;
+        }
+        if (household) {
+          household.ui = Object.assign({}, household.ui, out.ui || { colorfulTheme: { primary, secondary } });
+        }
+        if (window.LIFEOS_THEME) {
+          window.LIFEOS_THEME.setPalette({ primary, secondary }, { persist: true });
+        }
+        renderColorfulThemeForm(household);
+        msg.className = "msg-line ok";
+        msg.textContent = `Saved colorful theme (${primary} / ${secondary}).`;
+        showToast("Colorful theme saved");
+      } catch {
+        msg.className = "msg-line err";
+        msg.textContent = "Server error saving colorful theme";
+      }
+    };
+
+    window.addEventListener("lifeos-theme-change", () => updateColorfulPreviewToggleBtn());
 
     function renderMaxTabs() {
       if (!window.LIFEOS_NAV) return;
@@ -584,6 +856,7 @@
 
         pill.className = "sync-pill synced";
         pill.textContent = "● Synced to Disk";
+        renderColorfulThemeForm(household);
         syncAllNavControls();
         renderModules();
         if (notify) showToast("Reloaded from disk");

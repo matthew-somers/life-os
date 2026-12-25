@@ -317,7 +317,13 @@
         ]);
         if (sRes && sRes.ok) {
           const st = await sRes.json();
-          document.body.classList.toggle("light", st.theme === "light");
+          if (window.LIFEOS_THEME) {
+            window.LIFEOS_THEME.apply();
+          } else {
+            const saved = localStorage.getItem("lifeos_theme") || st.theme || "dark";
+            document.body.classList.toggle("light", saved === "light");
+            document.body.classList.toggle("colorful", saved === "colorful");
+          }
         }
         if (lRes.ok) {
           const d = await lRes.json();

@@ -505,7 +505,13 @@
       fetch("/api/member/housing", { cache: "no-store" }).then(r => r.ok ? r.json() : null).catch(() => null),
       fetch("/api/member/state", { cache: "no-store" }).then(r => r.ok ? r.json() : null).catch(() => null)
     ]).then(([h, s]) => {
-      if (s && s.theme === "light") document.body.classList.add("light");
+      if (window.LIFEOS_THEME) {
+        window.LIFEOS_THEME.apply();
+      } else {
+        const saved = localStorage.getItem("lifeos_theme") || (s && s.theme) || "dark";
+        document.body.classList.toggle("light", saved === "light");
+        document.body.classList.toggle("colorful", saved === "colorful");
+      }
       if (h && Object.keys(h).length) {
         savedHousing = h;
         applyInputs(h);
