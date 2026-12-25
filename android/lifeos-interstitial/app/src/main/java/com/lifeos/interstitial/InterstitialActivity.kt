@@ -50,8 +50,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -291,13 +294,19 @@ fun InterstitialScreen(
                         }
                         Button(
                             onClick = onDismiss,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier
+                                .weight(1f)
+                                .semantics { contentDescription = "Touch grass to continue" },
+                            border = BorderStroke(1.dp, colors.green.copy(alpha = 0.7f)),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = cardAccent,
-                                contentColor = Color.White
+                                containerColor = colors.green.copy(alpha = 0.18f),
+                                contentColor = colors.green
                             )
                         ) {
-                            Text("Continue")
+                            GrassTuftIcon(
+                                baseGreen = colors.green,
+                                modifier = Modifier.size(width = 34.dp, height = 22.dp)
+                            )
                         }
                     }
                 }
@@ -427,5 +436,71 @@ private fun BreathingBackground(
             center = center,
             style = Stroke(width = outerStrokePx)
         )
+    }
+}
+
+@Composable
+private fun GrassTuftIcon(
+    baseGreen: Color,
+    modifier: Modifier = Modifier
+) {
+    val deepGreen = Color(0xFF238636)
+    val brightGreen = Color(0xFF56D364)
+    val highlightGreen = Color(0xFF7EE787)
+    val turfBase = Color(0xFF2EA043)
+
+    Canvas(modifier = modifier) {
+        val sx = size.width / 36f
+        val sy = size.height / 24f
+
+        fun blade(
+            startX: Float,
+            startY: Float,
+            c1x: Float,
+            c1y: Float,
+            c2x: Float,
+            c2y: Float,
+            tipX: Float,
+            tipY: Float,
+            c3x: Float,
+            c3y: Float,
+            c4x: Float,
+            c4y: Float,
+            endX: Float,
+            endY: Float,
+            color: Color
+        ) {
+            val path = Path().apply {
+                moveTo(startX * sx, startY * sy)
+                cubicTo(c1x * sx, c1y * sy, c2x * sx, c2y * sy, tipX * sx, tipY * sy)
+                cubicTo(c3x * sx, c3y * sy, c4x * sx, c4y * sy, endX * sx, endY * sy)
+                close()
+            }
+            drawPath(path = path, color = color)
+        }
+
+        // Outer blades
+        blade(9.5f, 21f, 7f, 17f, 5f, 14f, 3.2f, 11.2f, 6.4f, 13f, 9.5f, 16.5f, 12.2f, 21f, deepGreen)
+        blade(26.5f, 21f, 29f, 17f, 31f, 14f, 32.8f, 11.2f, 29.6f, 13f, 26.5f, 16.5f, 23.8f, 21f, deepGreen)
+
+        // Mid blades
+        blade(12.2f, 21f, 11f, 14.5f, 10.2f, 9.5f, 9.2f, 4.5f, 12.4f, 9f, 14.5f, 14.5f, 16f, 21f, baseGreen)
+        blade(23.8f, 21f, 25f, 14.5f, 25.8f, 9.5f, 26.8f, 5f, 23.6f, 9.5f, 21.5f, 14.5f, 20f, 21f, baseGreen)
+
+        // Tall center blade
+        blade(15.8f, 21f, 16.3f, 13.5f, 17.2f, 7.5f, 18.6f, 2.2f, 19.8f, 8f, 20.3f, 14f, 20.2f, 21f, brightGreen)
+
+        // Foreground sprouts
+        blade(14.2f, 21f, 13.8f, 16.8f, 13.5f, 13.8f, 13.2f, 11f, 15f, 14f, 16.2f, 17.2f, 16.8f, 21f, highlightGreen)
+        blade(21.8f, 21f, 22.3f, 17f, 22.8f, 14.2f, 23.4f, 11.6f, 21.5f, 14.4f, 20.3f, 17.4f, 19.6f, 21f, highlightGreen)
+
+        // Subtle turf mound base
+        val basePath = Path().apply {
+            moveTo(5f * sx, 21.6f * sy)
+            cubicTo(13f * sx, 19.4f * sy, 23f * sx, 19.4f * sy, 31f * sx, 21.6f * sy)
+            cubicTo(23f * sx, 22.6f * sy, 13f * sx, 22.6f * sy, 5f * sx, 21.6f * sy)
+            close()
+        }
+        drawPath(path = basePath, color = turfBase)
     }
 }

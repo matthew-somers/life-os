@@ -258,6 +258,25 @@
     button.ghost:hover { color: var(--text); }
     button.primary { background: var(--card-color); color: #ffffff; border-color: transparent; }
     button.primary:hover { opacity: 0.92; }
+    button.grass-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: color-mix(in srgb, var(--green) 18%, transparent);
+      border: 1px solid color-mix(in srgb, var(--green) 70%, transparent);
+      color: var(--green);
+      padding: 8px 14px;
+    }
+    button.grass-btn:hover {
+      background: color-mix(in srgb, var(--green) 28%, transparent);
+      border-color: var(--green);
+    }
+    button.grass-btn svg {
+      width: 34px;
+      height: 22px;
+      display: block;
+      overflow: visible;
+    }
     button.danger { color: var(--red); }
     button.small { padding: 4px 9px; font-size: 12px; }
 
@@ -673,7 +692,18 @@
 
       <div class="card-actions">
         <button type="button" id="nextBtn">Next Tip</button>
-        <button type="button" class="primary" id="continueBtn">Continue</button>
+        <button type="button" class="grass-btn" id="continueBtn" aria-label="Touch grass to continue" title="Touch grass to continue">
+          <svg viewBox="0 0 36 24" aria-hidden="true" focusable="false">
+            <path d="M9.5 21 C7 17, 5 14, 3.2 11.2 C6.4 13, 9.5 16.5, 12.2 21 Z" fill="#238636"/>
+            <path d="M26.5 21 C29 17, 31 14, 32.8 11.2 C29.6 13, 26.5 16.5, 23.8 21 Z" fill="#238636"/>
+            <path d="M12.2 21 C11 14.5, 10.2 9.5, 9.2 4.5 C12.4 9, 14.5 14.5, 16 21 Z" fill="var(--green)"/>
+            <path d="M23.8 21 C25 14.5, 25.8 9.5, 26.8 5 C23.6 9.5, 21.5 14.5, 20 21 Z" fill="var(--green)"/>
+            <path d="M15.8 21 C16.3 13.5, 17.2 7.5, 18.6 2.2 C19.8 8, 20.3 14, 20.2 21 Z" fill="#56d364"/>
+            <path d="M14.2 21 C13.8 16.8, 13.5 13.8, 13.2 11 C15 14, 16.2 17.2, 16.8 21 Z" fill="#7ee787"/>
+            <path d="M21.8 21 C22.3 17, 22.8 14.2, 23.4 11.6 C21.5 14.4, 20.3 17.4, 19.6 21 Z" fill="#7ee787"/>
+            <path d="M5 21.6 C13 19.4, 23 19.4, 31 21.6 C23 22.6, 13 22.6, 5 21.6 Z" fill="#2ea043"/>
+          </svg>
+        </button>
       </div>
     </section>
   </main>
