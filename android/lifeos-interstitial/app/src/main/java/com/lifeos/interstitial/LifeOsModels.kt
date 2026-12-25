@@ -42,6 +42,7 @@ data class InterstitialPayload(
     val darkPalette: ThemePalette = DEFAULT_DARK_PALETTE,
     val lightPalette: ThemePalette = DEFAULT_LIGHT_PALETTE,
     val durationSeconds: Int = 8,
+    val touchGrassButton: Boolean = false,
     val schedule: ScheduleConfig = ScheduleConfig(),
     val messages: List<InterstitialMessage> = DEFAULT_MESSAGES
 ) {
@@ -182,6 +183,7 @@ data class InterstitialPayload(
                 darkPalette = parsePalette(palettes?.optJSONObject("dark"), DEFAULT_DARK_PALETTE),
                 lightPalette = parsePalette(palettes?.optJSONObject("light"), DEFAULT_LIGHT_PALETTE),
                 durationSeconds = root.optInt("durationSeconds", 8).coerceIn(3, 60),
+                touchGrassButton = root.optBoolean("touchGrassButton", false),
                 schedule = ScheduleConfig(
                     countPerDay = (schedObj?.optInt("countPerDay", 4) ?: 4).coerceIn(1, 24),
                     startHour = (schedObj?.optInt("startHour", 7) ?: 7).coerceIn(0, 23),

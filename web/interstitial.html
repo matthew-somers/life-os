@@ -259,23 +259,27 @@
     button.primary { background: var(--card-color); color: #ffffff; border-color: transparent; }
     button.primary:hover { opacity: 0.92; }
     button.grass-btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      background: color-mix(in srgb, var(--green) 18%, transparent);
-      border: 1px solid color-mix(in srgb, var(--green) 70%, transparent);
-      color: var(--green);
-      padding: 8px 14px;
+      position: relative;
+      overflow: hidden;
+      padding: 0;
+      min-height: 40px;
+      background: linear-gradient(180deg, #b7f0a8 0%, #6cd174 42%, #2c8a3d 78%, #174f24 100%);
+      border: 1.5px solid #47b858;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
     }
     button.grass-btn:hover {
-      background: color-mix(in srgb, var(--green) 28%, transparent);
-      border-color: var(--green);
+      filter: brightness(1.07);
+      border-color: #67dc6e;
+    }
+    button.grass-btn:active {
+      filter: brightness(0.95);
     }
     button.grass-btn svg {
-      width: 34px;
-      height: 22px;
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
       display: block;
-      overflow: visible;
     }
     button.danger { color: var(--red); }
     button.small { padding: 4px 9px; font-size: 12px; }
@@ -692,18 +696,7 @@
 
       <div class="card-actions">
         <button type="button" id="nextBtn">Next Tip</button>
-        <button type="button" class="grass-btn" id="continueBtn" aria-label="Touch grass to continue" title="Touch grass to continue">
-          <svg viewBox="0 0 36 24" aria-hidden="true" focusable="false">
-            <path d="M9.5 21 C7 17, 5 14, 3.2 11.2 C6.4 13, 9.5 16.5, 12.2 21 Z" fill="#238636"/>
-            <path d="M26.5 21 C29 17, 31 14, 32.8 11.2 C29.6 13, 26.5 16.5, 23.8 21 Z" fill="#238636"/>
-            <path d="M12.2 21 C11 14.5, 10.2 9.5, 9.2 4.5 C12.4 9, 14.5 14.5, 16 21 Z" fill="var(--green)"/>
-            <path d="M23.8 21 C25 14.5, 25.8 9.5, 26.8 5 C23.6 9.5, 21.5 14.5, 20 21 Z" fill="var(--green)"/>
-            <path d="M15.8 21 C16.3 13.5, 17.2 7.5, 18.6 2.2 C19.8 8, 20.3 14, 20.2 21 Z" fill="#56d364"/>
-            <path d="M14.2 21 C13.8 16.8, 13.5 13.8, 13.2 11 C15 14, 16.2 17.2, 16.8 21 Z" fill="#7ee787"/>
-            <path d="M21.8 21 C22.3 17, 22.8 14.2, 23.4 11.6 C21.5 14.4, 20.3 17.4, 19.6 21 Z" fill="#7ee787"/>
-            <path d="M5 21.6 C13 19.4, 23 19.4, 31 21.6 C23 22.6, 13 22.6, 5 21.6 Z" fill="#2ea043"/>
-          </svg>
-        </button>
+        <button type="button" class="primary" id="continueBtn">Continue</button>
       </div>
     </section>
   </main>
@@ -779,6 +772,7 @@
         <label class="check-row"><input type="checkbox" id="cfgGenericTips" checked /> Include generic reminders ("Make good decisions", "Stick to your plan", …)</label>
         <label class="check-row"><input type="checkbox" id="cfgFunnyTips" checked /> Include funny loading tips</label>
         <label class="check-row"><input type="checkbox" id="cfgContext" checked /> Show current household context banner</label>
+        <label class="check-row"><input type="checkbox" id="cfgTouchGrass" /> Touch Grass continue button (replace "Continue" with a patch of grass)</label>
 
         <button type="button" class="primary" id="saveGeneralBtn">Save Settings</button>
       </div>
@@ -999,6 +993,98 @@
       return chosenIdx;
     }
 
+    const TOUCH_GRASS_SVG = `<svg viewBox="0 0 220 44" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+      <path d="M-2 44 Q2 22 -4 8 Q5 20 8 44 Z" fill="#1e6e2f"/>
+      <path d="M7 44 Q12 24 16 14 Q16 26 18 44 Z" fill="#257d37"/>
+      <path d="M16 44 Q21 20 25 6 Q25 22 27 44 Z" fill="#1e6e2f"/>
+      <path d="M26 44 Q28 24 24 12 Q32 23 36 44 Z" fill="#257d37"/>
+      <path d="M35 44 Q41 21 46 7 Q45 23 47 44 Z" fill="#1e6e2f"/>
+      <path d="M46 44 Q49 26 47 15 Q54 25 57 44 Z" fill="#257d37"/>
+      <path d="M56 44 Q62 22 66 9 Q65 24 67 44 Z" fill="#1e6e2f"/>
+      <path d="M66 44 Q69 22 65 8 Q74 22 77 44 Z" fill="#257d37"/>
+      <path d="M76 44 Q82 24 87 13 Q86 26 88 44 Z" fill="#1e6e2f"/>
+      <path d="M87 44 Q92 20 96 6 Q96 22 98 44 Z" fill="#257d37"/>
+      <path d="M97 44 Q100 24 97 11 Q105 24 108 44 Z" fill="#1e6e2f"/>
+      <path d="M107 44 Q113 20 119 7 Q117 22 119 44 Z" fill="#257d37"/>
+      <path d="M118 44 Q121 26 119 15 Q126 25 129 44 Z" fill="#1e6e2f"/>
+      <path d="M128 44 Q134 22 138 9 Q137 24 139 44 Z" fill="#257d37"/>
+      <path d="M138 44 Q141 22 137 8 Q146 22 149 44 Z" fill="#1e6e2f"/>
+      <path d="M148 44 Q154 24 159 13 Q158 26 160 44 Z" fill="#257d37"/>
+      <path d="M159 44 Q164 20 168 6 Q168 22 170 44 Z" fill="#1e6e2f"/>
+      <path d="M169 44 Q172 24 169 11 Q177 24 180 44 Z" fill="#257d37"/>
+      <path d="M179 44 Q185 20 191 7 Q189 22 191 44 Z" fill="#1e6e2f"/>
+      <path d="M190 44 Q193 26 191 15 Q198 25 201 44 Z" fill="#257d37"/>
+      <path d="M200 44 Q206 21 211 9 Q209 24 211 44 Z" fill="#1e6e2f"/>
+      <path d="M210 44 Q214 23 221 11 Q218 25 222 44 Z" fill="#257d37"/>
+      <path d="M2 44 Q7 27 11 16 Q10 29 12 44 Z" fill="#33a346"/>
+      <path d="M12 44 Q15 24 12 11 Q20 25 22 44 Z" fill="#3cb850"/>
+      <path d="M21 44 Q26 28 30 19 Q29 30 31 44 Z" fill="#3cb850"/>
+      <path d="M31 44 Q36 24 41 13 Q39 27 41 44 Z" fill="#33a346"/>
+      <path d="M41 44 Q44 27 41 17 Q49 28 51 44 Z" fill="#3cb850"/>
+      <path d="M51 44 Q56 24 61 12 Q59 27 61 44 Z" fill="#3cb850"/>
+      <path d="M61 44 Q65 26 63 16 Q70 27 72 44 Z" fill="#33a346"/>
+      <path d="M71 44 Q77 24 81 14 Q80 27 82 44 Z" fill="#3cb850"/>
+      <path d="M81 44 Q85 27 83 18 Q90 29 92 44 Z" fill="#3cb850"/>
+      <path d="M91 44 Q97 23 102 12 Q100 26 102 44 Z" fill="#33a346"/>
+      <path d="M101 44 Q105 26 102 15 Q110 27 112 44 Z" fill="#3cb850"/>
+      <path d="M111 44 Q117 25 121 15 Q120 28 122 44 Z" fill="#3cb850"/>
+      <path d="M121 44 Q125 27 123 18 Q130 29 132 44 Z" fill="#33a346"/>
+      <path d="M131 44 Q137 23 142 12 Q140 26 142 44 Z" fill="#3cb850"/>
+      <path d="M141 44 Q145 27 142 17 Q150 28 152 44 Z" fill="#3cb850"/>
+      <path d="M151 44 Q157 24 162 13 Q160 27 162 44 Z" fill="#33a346"/>
+      <path d="M161 44 Q165 27 163 18 Q170 29 172 44 Z" fill="#3cb850"/>
+      <path d="M171 44 Q177 23 182 12 Q180 26 182 44 Z" fill="#3cb850"/>
+      <path d="M181 44 Q185 26 183 16 Q190 27 192 44 Z" fill="#33a346"/>
+      <path d="M191 44 Q197 24 202 14 Q200 27 202 44 Z" fill="#3cb850"/>
+      <path d="M201 44 Q205 27 203 18 Q210 29 212 44 Z" fill="#3cb850"/>
+      <path d="M211 44 Q216 25 220 15 Q218 28 220 44 Z" fill="#33a346"/>
+      <path d="M5 44 Q8 32 5 24 Q11 33 13 44 Z" fill="#67dc6e"/>
+      <path d="M17 44 Q21 34 24 27 Q23 35 25 44 Z" fill="#83eb7f"/>
+      <path d="M28 44 Q31 31 29 22 Q35 32 37 44 Z" fill="#67dc6e"/>
+      <path d="M39 44 Q43 33 46 25 Q45 34 47 44 Z" fill="#83eb7f"/>
+      <path d="M50 44 Q54 31 57 23 Q56 33 58 44 Z" fill="#67dc6e"/>
+      <path d="M62 44 Q65 34 62 28 Q68 35 70 44 Z" fill="#83eb7f"/>
+      <path d="M73 44 Q77 31 80 23 Q79 33 81 44 Z" fill="#67dc6e"/>
+      <path d="M85 44 Q89 34 92 26 Q91 35 93 44 Z" fill="#83eb7f"/>
+      <path d="M96 44 Q99 31 97 22 Q103 32 105 44 Z" fill="#67dc6e"/>
+      <path d="M107 44 Q111 33 114 25 Q113 34 115 44 Z" fill="#83eb7f"/>
+      <path d="M119 44 Q123 31 126 23 Q125 33 127 44 Z" fill="#67dc6e"/>
+      <path d="M131 44 Q134 34 131 28 Q137 35 139 44 Z" fill="#83eb7f"/>
+      <path d="M142 44 Q146 31 149 23 Q148 33 150 44 Z" fill="#67dc6e"/>
+      <path d="M154 44 Q158 34 161 26 Q160 35 162 44 Z" fill="#83eb7f"/>
+      <path d="M165 44 Q168 31 166 22 Q172 32 174 44 Z" fill="#67dc6e"/>
+      <path d="M176 44 Q180 33 183 25 Q182 34 184 44 Z" fill="#83eb7f"/>
+      <path d="M188 44 Q192 31 195 23 Q194 33 196 44 Z" fill="#67dc6e"/>
+      <path d="M200 44 Q203 34 200 28 Q206 35 208 44 Z" fill="#83eb7f"/>
+      <path d="M210 44 Q214 32 217 24 Q216 34 218 44 Z" fill="#67dc6e"/>
+      <defs>
+        <linearGradient id="turfShade" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#133d1b" stop-opacity="0"/>
+          <stop offset="76%" stop-color="#133d1b" stop-opacity="0"/>
+          <stop offset="100%" stop-color="#133d1b" stop-opacity="0.85"/>
+        </linearGradient>
+      </defs>
+      <rect x="0" y="0" width="220" height="44" fill="url(#turfShade)"/>
+    </svg>`;
+
+    function applyContinueButtonStyle(useGrass) {
+      const btn = document.getElementById("continueBtn");
+      if (!btn) return;
+      if (useGrass) {
+        btn.classList.remove("primary");
+        btn.classList.add("grass-btn");
+        btn.setAttribute("aria-label", "Touch grass to continue");
+        btn.setAttribute("title", "Touch grass to continue");
+        btn.innerHTML = TOUCH_GRASS_SVG;
+      } else {
+        btn.classList.remove("grass-btn");
+        btn.classList.add("primary");
+        btn.removeAttribute("aria-label");
+        btn.removeAttribute("title");
+        btn.textContent = "Continue";
+      }
+    }
+
     async function loadData() {
       const syncLabel = document.getElementById("syncLabel");
       try {
@@ -1046,6 +1132,7 @@
       }
 
       applyTheme(payload?.theme?.mode || "dark");
+      applyContinueButtonStyle(Boolean(payload?.touchGrassButton));
       const startIdx = pickNextMessageIndex(payload.messages);
       renderMessage(startIdx);
     }
@@ -1092,6 +1179,7 @@
       document.getElementById("cfgGenericTips").checked = config.includeGenericTips !== false;
       document.getElementById("cfgFunnyTips").checked = config.includeFunnyTips !== false;
       document.getElementById("cfgContext").checked = config.includeContextBanner !== false;
+      document.getElementById("cfgTouchGrass").checked = Boolean(config.touchGrassButton);
 
       const list = document.getElementById("customMsgList");
       const msgs = Array.isArray(config.messages) ? config.messages : [];
@@ -1219,6 +1307,7 @@
       config.includeGenericTips = document.getElementById("cfgGenericTips").checked;
       config.includeFunnyTips = document.getElementById("cfgFunnyTips").checked;
       config.includeContextBanner = document.getElementById("cfgContext").checked;
+      config.touchGrassButton = document.getElementById("cfgTouchGrass").checked;
       await saveConfig("Settings saved & synced");
     });
 

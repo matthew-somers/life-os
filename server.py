@@ -325,6 +325,7 @@ def default_interstitial_config() -> dict:
         "includeGenericTips": True,
         "includeFunnyTips": True,
         "includeContextBanner": True,
+        "touchGrassButton": False,
         "schedule": {
             "countPerDay": 4,
             "startHour": 7,
@@ -380,6 +381,7 @@ def _normalize_interstitial_config(raw: dict | None) -> dict:
     out["includeGenericTips"] = bool(raw.get("includeGenericTips", True))
     out["includeFunnyTips"] = bool(raw.get("includeFunnyTips", True))
     out["includeContextBanner"] = bool(raw.get("includeContextBanner", True))
+    out["touchGrassButton"] = bool(raw.get("touchGrassButton", False))
 
     sched_in = raw.get("schedule") if isinstance(raw.get("schedule"), dict) else {}
     sched = dict(base["schedule"])
@@ -552,6 +554,7 @@ def build_interstitial_payload(hh: dict, user: str | None = None, include_person
             "palettes": LIFEOS_THEME_TOKENS,
         },
         "durationSeconds": cfg.get("durationSeconds", 8),
+        "touchGrassButton": bool(cfg.get("touchGrassButton", False)),
         "schedule": cfg.get("schedule", {}),
         "count": len(messages),
         "messages": messages,

@@ -292,21 +292,22 @@ fun InterstitialScreen(
                         ) {
                             Text("Next Tip")
                         }
-                        Button(
-                            onClick = onDismiss,
-                            modifier = Modifier
-                                .weight(1f)
-                                .semantics { contentDescription = "Touch grass to continue" },
-                            border = BorderStroke(1.dp, colors.green.copy(alpha = 0.7f)),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = colors.green.copy(alpha = 0.18f),
-                                contentColor = colors.green
+                        if (payload.touchGrassButton) {
+                            TouchGrassButton(
+                                onClick = onDismiss,
+                                modifier = Modifier.weight(1f)
                             )
-                        ) {
-                            GrassTuftIcon(
-                                baseGreen = colors.green,
-                                modifier = Modifier.size(width = 34.dp, height = 22.dp)
-                            )
+                        } else {
+                            Button(
+                                onClick = onDismiss,
+                                modifier = Modifier.weight(1f),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = cardAccent,
+                                    contentColor = Color.White
+                                )
+                            ) {
+                                Text("Continue")
+                            }
                         }
                     }
                 }
@@ -440,67 +441,119 @@ private fun BreathingBackground(
 }
 
 @Composable
-private fun GrassTuftIcon(
-    baseGreen: Color,
+private fun TouchGrassButton(
+    onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val deepGreen = Color(0xFF238636)
-    val brightGreen = Color(0xFF56D364)
-    val highlightGreen = Color(0xFF7EE787)
-    val turfBase = Color(0xFF2EA043)
+    Surface(
+        onClick = onClick,
+        modifier = modifier
+            .height(ButtonDefaults.MinHeight)
+            .semantics { contentDescription = "Touch grass to continue" },
+        shape = ButtonDefaults.shape,
+        color = Color(0xFF237A34),
+        border = BorderStroke(1.5.dp, Color(0xFF47B858)),
+        shadowElevation = 2.dp
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+            if (w <= 0f || h <= 0f) return@Canvas
 
-    Canvas(modifier = modifier) {
-        val sx = size.width / 36f
-        val sy = size.height / 24f
+            // Sunlit meadow backdrop so individual grass blades stand out crisply
+            drawRect(
+                brush = Brush.verticalGradient(
+                    0.0f to Color(0xFFB7F0A8),
+                    0.42f to Color(0xFF6CD174),
+                    0.78f to Color(0xFF2C8A3D),
+                    1.0f to Color(0xFF174F24)
+                )
+            )
 
-        fun blade(
-            startX: Float,
-            startY: Float,
-            c1x: Float,
-            c1y: Float,
-            c2x: Float,
-            c2y: Float,
-            tipX: Float,
-            tipY: Float,
-            c3x: Float,
-            c3y: Float,
-            c4x: Float,
-            c4y: Float,
-            endX: Float,
-            endY: Float,
-            color: Color
-        ) {
-            val path = Path().apply {
-                moveTo(startX * sx, startY * sy)
-                cubicTo(c1x * sx, c1y * sy, c2x * sx, c2y * sy, tipX * sx, tipY * sy)
-                cubicTo(c3x * sx, c3y * sy, c4x * sx, c4y * sy, endX * sx, endY * sy)
-                close()
+            fun drawBlade(
+                xNorm: Float,
+                widthNorm: Float,
+                heightNorm: Float,
+                leanNorm: Float,
+                color: Color
+            ) {
+                val baseX = xNorm * w
+                val halfW = (widthNorm * w) * 0.5f
+                val tipX = (xNorm + leanNorm) * w
+                val tipY = h * (1f - heightNorm)
+                val midY = h * (1f - heightNorm * 0.55f)
+                val curveX = (xNorm + leanNorm * 0.35f) * w
+
+                val path = Path().apply {
+                    moveTo(baseX - halfW, h)
+                    cubicTo(
+                        baseX - halfW * 0.6f, midY,
+                        curveX - halfW * 0.25f, tipY + (h - tipY) * 0.28f,
+                        tipX, tipY
+                    )
+                    cubicTo(
+                        curveX + halfW * 0.25f, tipY + (h - tipY) * 0.32f,
+                        baseX + halfW * 0.65f, midY,
+                        baseX + halfW, h
+                    )
+                    close()
+                }
+                drawPath(path = path, color = color)
             }
-            drawPath(path = path, color = color)
+
+            // Back row: taller deep-green lawn blades across the full width
+            val backCount = 24
+            val backHeights = floatArrayOf(0.82f, 0.68f, 0.88f, 0.74f, 0.85f, 0.64f, 0.79f)
+            val backLeans = floatArrayOf(-0.025f, 0.03f, 0.018f, -0.02f, 0.035f, -0.015f, 0.022f)
+            for (i in 0 until backCount) {
+                val x = (i + 0.5f) / backCount
+                drawBlade(
+                    xNorm = x,
+                    widthNorm = 0.055f,
+                    heightNorm = backHeights[i % backHeights.size],
+                    leanNorm = backLeans[i % backLeans.size],
+                    color = if (i % 2 == 0) Color(0xFF1E6E2F) else Color(0xFF257D37)
+                )
+            }
+
+            // Middle row: lush vibrant lawn blades
+            val midCount = 28
+            val midHeights = floatArrayOf(0.62f, 0.76f, 0.54f, 0.71f, 0.58f, 0.74f, 0.65f)
+            val midLeans = floatArrayOf(0.028f, -0.022f, 0.016f, 0.032f, -0.026f, 0.02f, -0.014f)
+            for (i in 0 until midCount) {
+                val x = (i + 0.25f) / midCount
+                drawBlade(
+                    xNorm = x,
+                    widthNorm = 0.048f,
+                    heightNorm = midHeights[i % midHeights.size],
+                    leanNorm = midLeans[i % midLeans.size],
+                    color = if (i % 3 == 0) Color(0xFF33A346) else Color(0xFF3CB850)
+                )
+            }
+
+            // Front row: shorter sunlit fresh blades
+            val frontCount = 22
+            val frontHeights = floatArrayOf(0.46f, 0.36f, 0.52f, 0.41f, 0.49f, 0.34f)
+            val frontLeans = floatArrayOf(-0.018f, 0.024f, -0.012f, 0.02f, 0.028f, -0.022f)
+            for (i in 0 until frontCount) {
+                val x = (i + 0.65f) / frontCount
+                drawBlade(
+                    xNorm = x,
+                    widthNorm = 0.042f,
+                    heightNorm = frontHeights[i % frontHeights.size],
+                    leanNorm = frontLeans[i % frontLeans.size],
+                    color = if (i % 2 == 0) Color(0xFF67DC6E) else Color(0xFF83EB7F)
+                )
+            }
+
+            // Subtle dark turf base along the bottom edge
+            drawRect(
+                brush = Brush.verticalGradient(
+                    0.0f to Color.Transparent,
+                    0.78f to Color.Transparent,
+                    1.0f to Color(0xFF133D1B).copy(alpha = 0.85f)
+                )
+            )
         }
-
-        // Outer blades
-        blade(9.5f, 21f, 7f, 17f, 5f, 14f, 3.2f, 11.2f, 6.4f, 13f, 9.5f, 16.5f, 12.2f, 21f, deepGreen)
-        blade(26.5f, 21f, 29f, 17f, 31f, 14f, 32.8f, 11.2f, 29.6f, 13f, 26.5f, 16.5f, 23.8f, 21f, deepGreen)
-
-        // Mid blades
-        blade(12.2f, 21f, 11f, 14.5f, 10.2f, 9.5f, 9.2f, 4.5f, 12.4f, 9f, 14.5f, 14.5f, 16f, 21f, baseGreen)
-        blade(23.8f, 21f, 25f, 14.5f, 25.8f, 9.5f, 26.8f, 5f, 23.6f, 9.5f, 21.5f, 14.5f, 20f, 21f, baseGreen)
-
-        // Tall center blade
-        blade(15.8f, 21f, 16.3f, 13.5f, 17.2f, 7.5f, 18.6f, 2.2f, 19.8f, 8f, 20.3f, 14f, 20.2f, 21f, brightGreen)
-
-        // Foreground sprouts
-        blade(14.2f, 21f, 13.8f, 16.8f, 13.5f, 13.8f, 13.2f, 11f, 15f, 14f, 16.2f, 17.2f, 16.8f, 21f, highlightGreen)
-        blade(21.8f, 21f, 22.3f, 17f, 22.8f, 14.2f, 23.4f, 11.6f, 21.5f, 14.4f, 20.3f, 17.4f, 19.6f, 21f, highlightGreen)
-
-        // Subtle turf mound base
-        val basePath = Path().apply {
-            moveTo(5f * sx, 21.6f * sy)
-            cubicTo(13f * sx, 19.4f * sy, 23f * sx, 19.4f * sy, 31f * sx, 21.6f * sy)
-            cubicTo(23f * sx, 22.6f * sy, 13f * sx, 22.6f * sy, 5f * sx, 21.6f * sy)
-            close()
-        }
-        drawPath(path = basePath, color = turfBase)
     }
 }
