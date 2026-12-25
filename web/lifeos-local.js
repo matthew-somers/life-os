@@ -1201,6 +1201,40 @@
       return jsonResponse(200, { ok: true, user, isMember: Boolean(member), hasPin, unlocked });
     }
 
+    if (path === "/api/admin/prompt-context" && method === "GET") {
+      if (!user || !hh) return jsonResponse(401, { error: "Not signed in" });
+      const authCfg = await loadAuthConfig(hh);
+      const pin = String((authCfg.admin && authCfg.admin.pin) || "").trim();
+      if (pin) {
+        let ok = false;
+        try { ok = sessionStorage.getItem("lifeos_admin_unlocked") === `${user}:${pin}`; } catch {}
+        if (!ok) return jsonResponse(403, { error: "Admin PIN required", adminLocked: true });
+      }
+      const members = (hh.members || []).map((m) => ({
+        id: m.id,
+        displayName: m.displayName || m.id,
+        accent: m.accent || "accent",
+        role: m.role || "adult",
+        isCurrentUser: m.id === user,
+        accessible: m.id === user,
+        workspacePath: `profiles/${m.id}/GEMINI.md`,
+        briefCommand: `python3 scripts/lifeos_cli.py brief --profile ${m.id} --mark-seen`,
+        files: []
+      }));
+      return jsonResponse(200, {
+        ok: true,
+        offline: true,
+        currentUser: user,
+        note: "Core AI prompt files (GEMINI.md, profiles/*/GEMINI.md, coach_rules.md) live on the host filesystem and require the local server.",
+        shared: { id: "family", displayName: "Core & Family (Shared)", files: [] },
+        members
+      });
+    }
+
+    if (path === "/api/admin/prompt-context" && method === "POST") {
+      return jsonResponse(501, { error: "Editing AI prompt files requires the local server (server.py)." });
+    }
+
     if (path === "/api/admin/unlock" && method === "POST") {
       if (!user) return jsonResponse(401, { error: "Not signed in" });
       const body = await readJsonBody(init);

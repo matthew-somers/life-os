@@ -245,6 +245,81 @@
     .actions-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; }
     .actions-row.left { justify-content: flex-start; }
 
+    .prompt-tabs {
+      display: flex; flex-wrap: wrap; gap: 6px;
+      padding-bottom: 10px; border-bottom: 1px solid var(--border);
+    }
+    .prompt-tab {
+      background: var(--surface-2); border: 1px solid var(--border); color: var(--text-muted);
+      padding: 6px 12px; border-radius: 7px; font-size: 12.5px; font-weight: 600;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+    }
+    .prompt-tab:hover { color: var(--text); border-color: var(--border-hover); }
+    .prompt-tab.active {
+      background: var(--accent-soft); border-color: var(--accent); color: var(--accent);
+    }
+    .prompt-dot {
+      width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; background: var(--accent);
+    }
+    .prompt-dot.accent { background: var(--accent); }
+    .prompt-dot.purple { background: var(--purple); }
+    .prompt-dot.green { background: var(--green); }
+    .prompt-dot.yellow { background: var(--yellow); }
+    .prompt-dot.red { background: var(--red); }
+    .prompt-cmd-bar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 8px; padding: 8px 10px; background: var(--bg); border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+    .prompt-cmd-code {
+      font-family: var(--mono); font-size: 12px; color: var(--text);
+      overflow-x: auto; white-space: nowrap; flex: 1; min-width: 180px;
+    }
+    .prompt-files-list { display: flex; flex-direction: column; gap: 10px; }
+    details.prompt-file {
+      background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px;
+      overflow: hidden;
+    }
+    details.prompt-file > summary {
+      list-style: none; cursor: pointer; padding: 10px 12px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+      user-select: none;
+    }
+    details.prompt-file > summary::-webkit-details-marker { display: none; }
+    .prompt-file-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .prompt-file-title strong { font-size: 13px; font-weight: 650; }
+    .prompt-file-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .prompt-file-body {
+      padding: 0 12px 12px; display: flex; flex-direction: column; gap: 8px;
+      border-top: 1px solid var(--border);
+    }
+    .prompt-file-note { font-size: 12px; color: var(--text-muted); padding-top: 8px; }
+    .prompt-pre {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 7px;
+      padding: 10px 12px; font-family: var(--mono); font-size: 12px; line-height: 1.5;
+      color: var(--text); max-height: 360px; overflow: auto;
+      white-space: pre-wrap; word-break: break-word;
+    }
+    .prompt-editor {
+      width: 100%; min-height: 220px; max-height: 460px; resize: vertical;
+      background: var(--bg); border: 1px solid var(--border); border-radius: 7px;
+      padding: 10px 12px; font-family: var(--mono); font-size: 12px; line-height: 1.5;
+      color: var(--text); tab-size: 2;
+    }
+    .prompt-editor:focus { border-color: var(--accent); }
+    .prompt-file-actions {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 8px; padding-top: 2px;
+    }
+    .prompt-file-btns { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .prompt-privacy-box {
+      padding: 14px; background: var(--surface-2); border: 1px dashed var(--border-hover);
+      border-radius: 8px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .prompt-privacy-box strong { font-size: 13.5px; }
+    .prompt-privacy-box p { font-size: 12.5px; color: var(--text-muted); }
+    .prompt-status-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+
     .toast {
       position: fixed; bottom: 18px; right: 18px; background: var(--surface-2); border: 1px solid var(--accent);
       color: var(--text); padding: 8px 14px; border-radius: 8px; font-size: 12px; font-weight: 600;
@@ -455,6 +530,21 @@
         </form>
       </section>
 
+      <!-- Core AI Prompt Context -->
+      <section class="card span-2" id="promptContextCard">
+        <div class="card-head">
+          <h2>Core AI Prompt Context</h2>
+          <span class="badge accent" id="promptContextBadge">Loading...</span>
+        </div>
+        <p class="card-desc">
+          View and edit the core Life OS AI rules, shared family context, and each person's workspace prompt &amp; coaching rules. Private member prompt files follow the strict privacy firewall and are only viewable or editable when signed in as that person.
+        </p>
+        <div class="prompt-tabs" id="promptPersonTabs"></div>
+        <div id="promptContextBody">
+          <div class="card-desc">Loading AI prompt context...</div>
+        </div>
+      </section>
+
       <!-- Reset Defaults -->
       <section class="card danger-card span-2">
         <div class="card-head">
@@ -520,6 +610,8 @@
     let currentMe = null;
     let currentHousehold = null;
     let adminStatus = { hasPin: false, unlocked: false, isMember: false };
+    let promptContextData = null;
+    let activePromptTabId = null;
 
     function showToast(msg) {
       const t = $("toast");
@@ -653,6 +745,349 @@
       }
     }
 
+    async function copyText(text, okMsg) {
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(text);
+          showToast(okMsg || "Copied to clipboard");
+          return;
+        }
+      } catch {}
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        document.body.removeChild(ta);
+        showToast(okMsg || "Copied to clipboard");
+      } catch {
+        showToast("Copy failed");
+      }
+    }
+
+    function renderPromptFileBlock(file, idx, openByDefault) {
+      const hasContent = Boolean(file.exists && file.content);
+      const hasTpl = Boolean(!file.exists && file.templatePreview);
+      const editable = file.editable !== false;
+      const initialValue = hasContent ? file.content : (hasTpl ? file.templatePreview : "");
+      const badgeHtml = file.exists
+        ? `<span class="badge green" data-file-stats>${file.lines} lines${file.truncated ? " · truncated" : ""}</span>`
+        : `<span class="badge yellow" data-file-stats>Not created</span>`;
+      const copyBtnHtml = `<button type="button" class="small" data-copy-file="${idx}">Copy</button>`;
+
+      let innerHtml = "";
+      if (file.note) {
+        innerHtml += `<div class="prompt-file-note">${esc(file.note)}</div>`;
+      }
+      if (!editable) {
+        innerHtml += `<div class="prompt-file-note">This file is read-only here because it was truncated for display.</div>`;
+        innerHtml += `<pre class="prompt-pre">${esc(file.content || "")}</pre>`;
+      } else {
+        if (!file.exists && hasTpl) {
+          innerHtml += `<div class="prompt-file-note">File not found on disk yet. Pre-filled with starter template — edit below and click <strong>Create File</strong> to save.</div>`;
+        } else if (!file.exists) {
+          innerHtml += `<div class="prompt-file-note">File not found at <span class="mono-id">${esc(file.path)}</span>. Enter content below and click <strong>Create File</strong> to save.</div>`;
+        }
+        const rows = Math.min(20, Math.max(8, (initialValue.split("\n").length || 8) + 2));
+        innerHtml += `<textarea class="prompt-editor" data-editor-idx="${idx}" rows="${rows}" spellcheck="false" placeholder="Write markdown prompt context here...">${esc(initialValue)}</textarea>`;
+        innerHtml += `
+          <div class="prompt-file-actions">
+            <span class="msg-line" data-file-msg="${idx}"></span>
+            <div class="prompt-file-btns">
+              <button type="button" class="small" data-discard-file="${idx}" disabled>Discard</button>
+              <button type="button" class="small primary" data-save-file="${idx}" ${(!file.exists && hasTpl) ? "" : "disabled"}>${file.exists ? "Save Changes" : "Create File"}</button>
+            </div>
+          </div>
+        `;
+      }
+
+      return `
+        <details class="prompt-file" data-prompt-file-idx="${idx}" ${openByDefault ? "open" : ""}>
+          <summary>
+            <div class="prompt-file-title">
+              <strong>${esc(file.title)}</strong>
+              <span class="mono-id">${esc(file.path)}</span>
+            </div>
+            <div class="prompt-file-meta">
+              <span class="badge yellow" data-dirty-badge="${idx}" style="display:none;">Unsaved</span>
+              ${badgeHtml}
+              ${copyBtnHtml}
+            </div>
+          </summary>
+          <div class="prompt-file-body">
+            ${innerHtml}
+          </div>
+        </details>
+      `;
+    }
+
+    function renderPromptContext() {
+      const tabsEl = $("promptPersonTabs");
+      const bodyEl = $("promptContextBody");
+      if (!promptContextData) {
+        tabsEl.innerHTML = "";
+        bodyEl.innerHTML = `<div class="card-desc">AI prompt context unavailable.</div>`;
+        return;
+      }
+
+      const members = Array.isArray(promptContextData.members) ? promptContextData.members : [];
+      const shared = promptContextData.shared || { id: "family", displayName: "Core & Family (Shared)", files: [] };
+
+      if (promptContextData.offline) {
+        $("promptContextBadge").textContent = "Server required";
+      } else {
+        $("promptContextBadge").textContent = `${members.length} ${members.length === 1 ? "person" : "people"} + Shared`;
+      }
+
+      const tabItems = [
+        ...members.map((m) => ({
+          id: m.id,
+          label: m.displayName || m.id,
+          accent: m.accent || "accent",
+          isCurrentUser: Boolean(m.isCurrentUser),
+          accessible: Boolean(m.accessible)
+        })),
+        {
+          id: "family",
+          label: shared.displayName || "Core & Family (Shared)",
+          accent: "green",
+          isCurrentUser: false,
+          accessible: true,
+          isShared: true
+        }
+      ];
+
+      if (!activePromptTabId || !tabItems.some((t) => t.id === activePromptTabId)) {
+        const selfMember = members.find((m) => m.isCurrentUser);
+        activePromptTabId = selfMember ? selfMember.id : "family";
+      }
+
+      tabsEl.innerHTML = tabItems.map((t) => `
+        <button type="button" class="prompt-tab ${t.id === activePromptTabId ? "active" : ""}" data-ptab="${esc(t.id)}">
+          <span class="prompt-dot ${esc(t.accent)}"></span>
+          <span>${esc(t.label)}</span>
+          ${t.isCurrentUser ? `<span class="badge accent">You</span>` : (!t.accessible && !t.isShared ? `<span class="badge">Private</span>` : "")}
+        </button>
+      `).join("");
+
+      tabsEl.querySelectorAll("[data-ptab]").forEach((btn) => {
+        btn.onclick = () => {
+          activePromptTabId = btn.dataset.ptab;
+          renderPromptContext();
+        };
+      });
+
+      if (promptContextData.offline) {
+        bodyEl.innerHTML = `
+          <div class="prompt-privacy-box">
+            <strong>Local Server Required for Prompt Files</strong>
+            <p>${esc(promptContextData.note || "Core AI prompt files (GEMINI.md, profiles/*/GEMINI.md, coach_rules.md) live on the host filesystem and are available when connected to server.py.")}</p>
+          </div>
+        `;
+        return;
+      }
+
+      const isShared = activePromptTabId === "family";
+      const target = isShared ? shared : members.find((m) => m.id === activePromptTabId);
+      if (!target) {
+        bodyEl.innerHTML = `<div class="card-desc">Select a person or shared scope above.</div>`;
+        return;
+      }
+
+      const briefCmd = target.briefCommand || "";
+      const cmdBarHtml = briefCmd ? `
+        <div class="prompt-cmd-bar">
+          <span class="mono-id" style="font-weight:600;">Turn-1 Brief CLI:</span>
+          <code class="prompt-cmd-code">${esc(briefCmd)}</code>
+          <button type="button" class="small" id="btnCopyBriefCmd">Copy Command</button>
+        </div>
+      ` : "";
+
+      if (!isShared && !target.accessible) {
+        bodyEl.innerHTML = `
+          <div style="display:flex; flex-direction:column; gap:10px;">
+            ${cmdBarHtml}
+            <div class="prompt-privacy-box">
+              <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px;">
+                <strong>Privacy Protected — ${esc(target.displayName || target.id)}</strong>
+                <span class="badge yellow">Strict Privacy Firewall</span>
+              </div>
+              <p>${esc(target.reason || `Private AI prompt context is only visible when signed in as ${target.displayName || target.id}.`)}</p>
+              <div class="prompt-status-pills">
+                <span class="badge ${target.hasWorkspacePrompt ? "green" : "yellow"}">Workspace Prompt (${esc(target.workspacePath || "")}): ${target.hasWorkspacePrompt ? "Present" : "Not Created"}</span>
+                <span class="badge ${target.hasCoachRules ? "green" : "yellow"}">Coaching Rules: ${target.hasCoachRules ? "Present" : "Not Created"}</span>
+              </div>
+            </div>
+          </div>
+        `;
+        const copyCmdBtn = $("btnCopyBriefCmd");
+        if (copyCmdBtn) copyCmdBtn.onclick = () => copyText(briefCmd, "Copied brief command");
+        return;
+      }
+
+      const files = Array.isArray(target.files) ? target.files : [];
+      const coreGeminiFile = (shared.files || []).find((f) => f.path === "GEMINI.md" && f.exists && f.content);
+      const copyableFiles = files.filter((f) => f.exists && f.content);
+
+      bodyEl.innerHTML = `
+        <div style="display:flex; flex-direction:column; gap:10px;">
+          ${cmdBarHtml}
+          <div class="actions-row left">
+            ${copyableFiles.length ? `<button type="button" class="small primary" id="btnCopyAllPrompt">Copy ${isShared ? "All Shared Context" : `${esc(target.displayName)}'s Context`}</button>` : ""}
+            ${!isShared && coreGeminiFile && copyableFiles.length ? `<button type="button" class="small" id="btnCopyCorePlusMember">Copy Core GEMINI.md + ${esc(target.displayName)}</button>` : ""}
+          </div>
+          <div class="prompt-files-list">
+            ${files.length
+              ? files.map((f, idx) => renderPromptFileBlock(f, idx, idx === 0 || (f.exists && f.lines <= 80))).join("")
+              : `<div class="card-desc">No prompt context files configured.</div>`}
+          </div>
+        </div>
+      `;
+
+      const copyCmdBtn = $("btnCopyBriefCmd");
+      if (copyCmdBtn) copyCmdBtn.onclick = () => copyText(briefCmd, "Copied brief command");
+
+      const copyAllBtn = $("btnCopyAllPrompt");
+      if (copyAllBtn) {
+        copyAllBtn.onclick = () => {
+          const combined = copyableFiles.map((f) => `# ${f.title} (${f.path})\n\n${f.content}`).join("\n\n---\n\n");
+          copyText(combined, "Copied prompt context");
+        };
+      }
+
+      const copyComboBtn = $("btnCopyCorePlusMember");
+      if (copyComboBtn && coreGeminiFile) {
+        copyComboBtn.onclick = () => {
+          const parts = [
+            `# ${coreGeminiFile.title} (${coreGeminiFile.path})\n\n${coreGeminiFile.content}`,
+            ...copyableFiles.map((f) => `# ${f.title} (${f.path})\n\n${f.content}`)
+          ];
+          copyText(parts.join("\n\n---\n\n"), "Copied Core + Personal prompt context");
+        };
+      }
+
+      bodyEl.querySelectorAll("[data-copy-file]").forEach((btn) => {
+        btn.onclick = (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const idx = Number(btn.dataset.copyFile);
+          const f = files[idx];
+          const ta = bodyEl.querySelector(`[data-editor-idx="${idx}"]`);
+          const txt = ta ? ta.value : (f && (f.content || f.templatePreview || ""));
+          if (txt) copyText(txt, `Copied ${f ? f.path : "prompt"}`);
+          else showToast("Nothing to copy");
+        };
+      });
+
+      const currentScope = isShared ? "family" : target.id;
+
+      bodyEl.querySelectorAll("[data-editor-idx]").forEach((ta) => {
+        const idx = Number(ta.dataset.editorIdx);
+        const f = files[idx];
+        const baseline = f.exists ? (f.content || "") : (f.templatePreview || "");
+        const dirtyBadge = bodyEl.querySelector(`[data-dirty-badge="${idx}"]`);
+        const saveBtn = bodyEl.querySelector(`[data-save-file="${idx}"]`);
+        const discardBtn = bodyEl.querySelector(`[data-discard-file="${idx}"]`);
+        const msgEl = bodyEl.querySelector(`[data-file-msg="${idx}"]`);
+
+        const syncDirty = () => {
+          const isDirty = ta.value !== baseline;
+          if (dirtyBadge) dirtyBadge.style.display = isDirty ? "inline-flex" : "none";
+          if (discardBtn) discardBtn.disabled = !isDirty;
+          if (saveBtn) saveBtn.disabled = f.exists ? !isDirty : (ta.value.length === 0);
+        };
+
+        ta.addEventListener("input", () => {
+          if (msgEl) { msgEl.className = "msg-line"; msgEl.textContent = ""; }
+          syncDirty();
+        });
+
+        ta.addEventListener("keydown", (e) => {
+          if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+            e.preventDefault();
+            if (saveBtn && !saveBtn.disabled) saveBtn.click();
+          }
+        });
+
+        if (discardBtn) {
+          discardBtn.onclick = () => {
+            ta.value = baseline;
+            if (msgEl) { msgEl.className = "msg-line"; msgEl.textContent = ""; }
+            syncDirty();
+            showToast("Discarded unsaved edits");
+          };
+        }
+
+        if (saveBtn) {
+          saveBtn.onclick = async () => {
+            if (msgEl) { msgEl.className = "msg-line"; msgEl.textContent = "Saving..."; }
+            saveBtn.disabled = true;
+            if (discardBtn) discardBtn.disabled = true;
+            try {
+              const res = await fetch("/api/admin/prompt-context", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ scope: currentScope, key: f.key, content: ta.value })
+              });
+              const out = await res.json();
+              if (res.status === 403 && out.adminLocked) {
+                await loadAll();
+                return;
+              }
+              if (!res.ok) {
+                if (msgEl) {
+                  msgEl.className = "msg-line err";
+                  msgEl.textContent = out.error || "Could not save prompt file";
+                }
+                syncDirty();
+                return;
+              }
+              if (out.promptContext) {
+                promptContextData = out.promptContext;
+              }
+              showToast(`Saved ${f.path}`);
+              renderPromptContext();
+              const newMsg = $("promptContextBody").querySelector(`[data-file-msg="${idx}"]`);
+              if (newMsg) {
+                newMsg.className = "msg-line ok";
+                newMsg.textContent = `Saved ${f.path}.`;
+              }
+              loadAuditPreview();
+            } catch {
+              if (msgEl) {
+                msgEl.className = "msg-line err";
+                msgEl.textContent = "Server error saving prompt file";
+              }
+              syncDirty();
+            }
+          };
+        }
+      });
+    }
+
+    async function loadPromptContext() {
+      try {
+        const res = await fetch("/api/admin/prompt-context", { cache: "no-store" });
+        if (res.status === 403) {
+          $("promptContextBadge").textContent = "Locked";
+          return;
+        }
+        if (!res.ok) {
+          $("promptContextBadge").textContent = "Unavailable";
+          $("promptContextBody").innerHTML = `<div class="card-desc">Could not load AI prompt context.</div>`;
+          return;
+        }
+        promptContextData = await res.json();
+        renderPromptContext();
+      } catch {
+        $("promptContextBadge").textContent = "Offline";
+        $("promptContextBody").innerHTML = `<div class="card-desc">AI prompt context unavailable offline.</div>`;
+      }
+    }
+
     async function loadAll() {
       try {
         const [stRes, hhRes] = await Promise.all([
@@ -693,6 +1128,7 @@
         }
 
         loadAuditPreview();
+        loadPromptContext();
       } catch {
         setSyncPill(false, "○ Offline");
       }
@@ -770,6 +1206,7 @@
         msg.textContent = out.hasPin ? "Admin PIN saved." : "Admin PIN removed.";
         showToast(out.hasPin ? "Admin PIN updated" : "Admin PIN removed");
         loadAuditPreview();
+        loadPromptContext();
       } catch {
         msg.className = "msg-line err";
         msg.textContent = "Server error updating PIN";
@@ -840,6 +1277,7 @@
           : "No changes to save.";
         showToast("Household metadata saved");
         loadAuditPreview();
+        loadPromptContext();
       } catch {
         msg.className = "msg-line err";
         msg.textContent = "Server error saving metadata";
@@ -1086,6 +1524,7 @@
         msg.textContent = `Added child "${displayName}".`;
         showToast("Child added");
         loadAuditPreview();
+        loadPromptContext();
       } catch {
         msg.className = "msg-line err";
         msg.textContent = "Server error adding child";

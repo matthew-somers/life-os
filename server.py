@@ -591,6 +591,39 @@ def atomic_write_json(path: Path, data: dict):
         raise
 
 
+def atomic_write_text(path: Path, text: str):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    existing_mode = None
+    try:
+        existing_mode = stat.S_IMODE(path.stat().st_mode)
+    except OSError:
+        pass
+    parent_mode = None
+    try:
+        parent_mode = path.parent.stat().st_mode
+    except OSError:
+        pass
+    fd, tmp_path = tempfile.mkstemp(dir=str(path.parent), suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as tmp:
+            tmp.write(text)
+            if text and not text.endswith("\n"):
+                tmp.write("\n")
+        target_mode = existing_mode
+        if parent_mode is not None and (parent_mode & stat.S_ISGID):
+            target_mode = (existing_mode if existing_mode is not None else 0o660) | 0o660
+        if target_mode is not None:
+            try:
+                os.chmod(tmp_path, target_mode)
+            except OSError:
+                pass
+        os.replace(tmp_path, path)
+    except Exception:
+        if os.path.exists(tmp_path):
+            os.unlink(tmp_path)
+        raise
+
+
 def load_json(path: Path, default: dict) -> dict:
     if not path.exists():
         return default
@@ -3229,6 +3262,255 @@ def build_scoped_backup_zip(hh: dict, member: dict | None) -> bytes:
     return buf.getvalue()
 
 
+def _read_prompt_text(path: Path | None, max_chars: int = 120000) -> tuple[bool, str, bool]:
+    if not path or not path.is_file():
+        return (False, "", False)
+    try:
+        raw = path.read_text(encoding="utf-8", errors="replace")
+    except Exception:
+        return (False, "", False)
+    truncated = len(raw) > max_chars
+    if truncated:
+        raw = raw[:max_chars].rstrip() + "\n\n... [truncated]"
+    return (True, raw, truncated)
+
+
+def _safe_profile_prompt_path(profile_id: str, filename: str) -> Path | None:
+    if not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", str(profile_id or "")):
+        return None
+    profiles_root = (BASE_DIR / "profiles").resolve()
+    candidate = (profiles_root / profile_id / filename).resolve()
+    try:
+        candidate.relative_to(profiles_root)
+    except ValueError:
+        return None
+    return candidate
+
+
+def _render_member_gemini_template(member: dict) -> str:
+    tpl_path = BASE_DIR / "profiles" / "member.GEMINI.template.md"
+    exists, raw, _ = _read_prompt_text(tpl_path)
+    if not exists:
+        return ""
+    mid = str(member.get("id") or "member")
+    disp = str(member.get("displayName") or mid.title())
+    data_dir = str(member.get("dataDir") or mid).strip("/")
+    mods = member.get("personalModules") or member.get("modules") or []
+    mod_labels = [
+        str(x.get("label") or x.get("id") or "")
+        for x in mods
+        if isinstance(x, dict) and x.get("status") != "archived"
+    ]
+    mod_txt = ", ".join([m for m in mod_labels if m]) or "Personal Dashboard"
+    return (
+        raw.replace("<DISPLAY_NAME>", disp)
+        .replace("<MEMBER_ID>", mid)
+        .replace("<DATA_DIR>", data_dir)
+        .replace("<PERSONAL_MODULES>", mod_txt)
+    )
+
+
+def _prompt_file_entry(key: str, title: str, rel_path: str, path: Path | None, note: str = "", template_preview: str = "") -> dict:
+    exists, content, truncated = _read_prompt_text(path)
+    entry = {
+        "key": key,
+        "title": title,
+        "path": rel_path,
+        "exists": exists,
+        "editable": bool(path is not None and not truncated),
+        "content": content,
+        "truncated": truncated,
+        "lines": len(content.splitlines()) if content else 0,
+        "chars": len(content),
+    }
+    if note:
+        entry["note"] = note
+    if not exists and template_preview:
+        entry["templatePreview"] = template_preview
+    return entry
+
+
+def resolve_admin_prompt_target(hh: dict, current_user: str, scope: str, file_key: str) -> tuple[Path | None, str, str, dict | None, str]:
+    """Resolves an allowlisted (scope, file_key) target for editing.
+    Returns (path, rel_path, title, member_or_none, error_msg).
+    Enforces strict privacy: private member files may ONLY be edited by that signed-in member.
+    """
+    scope = str(scope or "").strip()
+    file_key = str(file_key or "").strip()
+    if scope == "family":
+        mapping = {
+            "core-gemini": (BASE_DIR / "GEMINI.md", "GEMINI.md", "Core Workspace Rules"),
+            "family-gemini": (_safe_profile_prompt_path("family", "GEMINI.md"), "profiles/family/GEMINI.md", "Joint Family Workspace Prompt"),
+            "family-context": (DATA_DIR / "shared" / "family_context.md", "shared/family_context.md", "Shared Family Context"),
+        }
+        if file_key not in mapping:
+            return (None, "", "", None, "Unknown shared prompt file key")
+        fp, rel_path, title = mapping[file_key]
+        if fp is None:
+            return (None, "", "", None, "Invalid prompt file path")
+        return (fp, rel_path, title, None, "")
+
+    member = get_member(hh, scope)
+    if not member:
+        return (None, "", "", None, "Unknown profile scope")
+    if scope != current_user:
+        return (None, "", "", None, "You can only edit your own private AI prompt context")
+
+    mid = str(member["id"])
+    data_dir = str(member.get("dataDir") or mid).strip("/")
+    mapping = {
+        "member-gemini": (_safe_profile_prompt_path(mid, "GEMINI.md"), f"profiles/{mid}/GEMINI.md", "Workspace Prompt (GEMINI.md)"),
+        "coach-rules": (get_member_file(member, "coach_rules.md"), f"{data_dir}/coach_rules.md", "Coaching Rules (coach_rules.md)"),
+        "coach-notes": (get_member_file(member, "coach_notes.md"), f"{data_dir}/coach_notes.md", "Coaching Notes (coach_notes.md)"),
+        "member-soul": (_safe_profile_prompt_path(mid, "SOUL.md"), f"profiles/{mid}/SOUL.md", "Agent Charter (SOUL.md)"),
+    }
+    if file_key not in mapping:
+        return (None, "", "", None, "Unknown member prompt file key")
+    fp, rel_path, title = mapping[file_key]
+    if fp is None:
+        return (None, "", "", None, "Invalid prompt file path")
+    return (fp, rel_path, title, member, "")
+
+
+def build_admin_prompt_context(hh: dict, current_user: str) -> dict:
+    """Returns core Life OS AI prompt context for shared family + each member.
+    Enforces strict privacy: private member prompt/coaching files are ONLY read and
+    returned for the currently signed-in member (never for other members or wallboard).
+    """
+    shared_files = [
+        _prompt_file_entry(
+            "core-gemini",
+            "Core Workspace Rules",
+            "GEMINI.md",
+            BASE_DIR / "GEMINI.md",
+            note="Always-on repo rules: realistic coaching principle, code/data separation, strict privacy firewall.",
+        ),
+        _prompt_file_entry(
+            "family-gemini",
+            "Joint Family Workspace Prompt",
+            "profiles/family/GEMINI.md",
+            _safe_profile_prompt_path("family", "GEMINI.md"),
+            note="Shared-only AI workspace prompt (never accesses individual private lanes).",
+        ),
+        _prompt_file_entry(
+            "family-context",
+            "Shared Family Context",
+            "shared/family_context.md",
+            DATA_DIR / "shared" / "family_context.md",
+            note="Shared household overview loaded in Family & member AI briefs.",
+        ),
+    ]
+
+    members_out: list[dict] = []
+    for m in (hh.get("members") or []):
+        if not isinstance(m, dict) or not m.get("id"):
+            continue
+        mid = str(m["id"])
+        disp = str(m.get("displayName") or mid.title())
+        accent = str(m.get("accent") or "accent")
+        role = str(m.get("role") or "adult")
+        data_dir = str(m.get("dataDir") or mid).strip("/")
+        is_self = mid == current_user
+
+        workspace_fp = _safe_profile_prompt_path(mid, "GEMINI.md")
+        soul_fp = _safe_profile_prompt_path(mid, "SOUL.md")
+        rules_fp = get_member_file(m, "coach_rules.md")
+        notes_fp = get_member_file(m, "coach_notes.md")
+        brief_cmd = f"python3 scripts/lifeos_cli.py brief --profile {mid} --mark-seen"
+
+        if is_self:
+            files = [
+                _prompt_file_entry(
+                    "member-gemini",
+                    "Workspace Prompt (GEMINI.md)",
+                    f"profiles/{mid}/GEMINI.md",
+                    workspace_fp,
+                    note="Per-member workspace instructions automatically bound to your profile.",
+                    template_preview=_render_member_gemini_template(m),
+                ),
+            ]
+            if rules_fp.is_file():
+                files.append(
+                    _prompt_file_entry(
+                        "coach-rules",
+                        "Coaching Rules (coach_rules.md)",
+                        f"{data_dir}/coach_rules.md",
+                        rules_fp,
+                        note="Hot evergreen coaching rules injected into turn-1 AI briefs.",
+                    )
+                )
+            elif notes_fp.is_file():
+                files.append(
+                    _prompt_file_entry(
+                        "coach-notes",
+                        "Coaching Notes (coach_notes.md)",
+                        f"{data_dir}/coach_notes.md",
+                        notes_fp,
+                        note="Fallback coaching context (migrate to coach_rules.md for leaner briefs).",
+                    )
+                )
+            else:
+                files.append(
+                    _prompt_file_entry(
+                        "coach-rules",
+                        "Coaching Rules (coach_rules.md)",
+                        f"{data_dir}/coach_rules.md",
+                        rules_fp,
+                        note="Not created yet. Add evergreen tone and coaching rules here.",
+                    )
+                )
+            if soul_fp and soul_fp.is_file():
+                files.append(
+                    _prompt_file_entry(
+                        "member-soul",
+                        "Agent Charter (SOUL.md)",
+                        f"profiles/{mid}/SOUL.md",
+                        soul_fp,
+                        note="Optional local agent charter (e.g. Hermes Agent).",
+                    )
+                )
+            members_out.append({
+                "id": mid,
+                "displayName": disp,
+                "accent": accent,
+                "role": role,
+                "isCurrentUser": True,
+                "accessible": True,
+                "workspacePath": f"profiles/{mid}/GEMINI.md",
+                "briefCommand": brief_cmd,
+                "hasWorkspacePrompt": bool(workspace_fp and workspace_fp.is_file()),
+                "hasCoachRules": bool(rules_fp.is_file() or notes_fp.is_file()),
+                "files": files,
+            })
+        else:
+            members_out.append({
+                "id": mid,
+                "displayName": disp,
+                "accent": accent,
+                "role": role,
+                "isCurrentUser": False,
+                "accessible": False,
+                "reason": f"Private AI prompt context is only visible when signed in as {disp}.",
+                "workspacePath": f"profiles/{mid}/GEMINI.md",
+                "briefCommand": brief_cmd,
+                "hasWorkspacePrompt": bool(workspace_fp and workspace_fp.is_file()),
+                "hasCoachRules": bool(rules_fp.is_file() or notes_fp.is_file()),
+                "files": [],
+            })
+
+    return {
+        "ok": True,
+        "currentUser": current_user,
+        "shared": {
+            "id": "family",
+            "displayName": "Core & Family (Shared)",
+            "briefCommand": "python3 scripts/lifeos_cli.py brief --profile family",
+            "files": shared_files,
+        },
+        "members": members_out,
+    }
+
+
 def _item_merge_key(item, key_fields: tuple[str, ...]) -> str | None:
     if not isinstance(item, dict):
         return f"val:{json.dumps(item, sort_keys=True, ensure_ascii=False)}"
@@ -4852,6 +5134,18 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             )
             return
 
+        if path == "/api/admin/prompt-context":
+            user = self._require_access(hh, adult_wallboard_profiles, is_api=True)
+            if not user:
+                return
+            if not self._require_admin(hh, user):
+                return
+            try:
+                self._send_json(200, build_admin_prompt_context(hh, user))
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
         if path == "/api/activity":
             user = self._require_access(hh, all_profiles, is_api=True)
             if not user:
@@ -5594,6 +5888,75 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 else:
                     cookie_hdr = f"{ADMIN_COOKIE_NAME}=; Max-Age=0; Path=/; HttpOnly; SameSite=Lax"
                 self._send_json(200, {"ok": True, "hasPin": bool(stored_new_pin), "unlocked": True}, extra_headers=[("Set-Cookie", cookie_hdr)])
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/admin/prompt-context":
+            user = self._require_access(hh, adult_wallboard_profiles, is_api=True)
+            if not user:
+                return
+            if not self._require_admin(hh, user):
+                return
+            try:
+                body = json.loads(self._read_body().decode("utf-8"))
+                scope = str(body.get("scope") or "").strip()
+                file_key = str(body.get("key") or "").strip()
+                content = body.get("content")
+                if not isinstance(content, str):
+                    self._send_json(400, {"error": "Content must be a string"})
+                    return
+                if len(content) > 200000:
+                    self._send_json(400, {"error": "Prompt context exceeds 200,000 character limit"})
+                    return
+                fp, rel_path, title, target_member, err = resolve_admin_prompt_target(hh, user, scope, file_key)
+                if err:
+                    status = 403 if "only edit your own" in err else 400
+                    self._send_json(status, {"error": err})
+                    return
+                existed = bool(fp and fp.is_file())
+                atomic_write_text(fp, content)
+                line_count = len(content.splitlines()) if content else 0
+                action_verb = "Updated" if existed else "Created"
+                summary = f"{action_verb} AI prompt context: {rel_path}"
+                details = [f"{title} ({line_count} lines)"]
+                if scope == "family":
+                    append_activity(hh, user, "web", "family", "/admin.html", summary, details)
+                    append_history_entries(
+                        SHARED_HISTORY_FILE,
+                        [{
+                            "scope": "shared",
+                            "area": "family",
+                            "category": "AI Prompt Context",
+                            "subjectId": f"prompt:{file_key}",
+                            "subjectTitle": rel_path,
+                            "actor": user,
+                            "source": "web",
+                            "summary": summary,
+                            "details": details,
+                        }],
+                    )
+                elif target_member:
+                    append_history_entries(
+                        get_member_file(target_member, "history.json"),
+                        [{
+                            "scope": "personal",
+                            "area": "personal",
+                            "category": "AI Prompt Context",
+                            "subjectId": f"prompt:{file_key}",
+                            "subjectTitle": rel_path,
+                            "actor": user,
+                            "source": "web",
+                            "summary": summary,
+                            "details": details,
+                        }],
+                    )
+                self._send_json(200, {
+                    "ok": True,
+                    "savedPath": rel_path,
+                    "summary": summary,
+                    "promptContext": build_admin_prompt_context(hh, user),
+                })
             except Exception as exc:
                 self._send_json(500, {"error": str(exc)})
             return
