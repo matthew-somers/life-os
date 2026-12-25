@@ -640,7 +640,7 @@
           </table>
         </div>
         <p style="font-size:12px; color:var(--text-muted);">
-          Synced via <strong>openScale → openScale Sync → Health Connect → HC Webhook</strong>. Enable <code>Weight</code>, <code>Body fat</code>, <code>Lean body mass</code>, <code>Body water mass</code>, <code>Bone mass</code>, and <code>Basal metabolic rate</code> in Health Connect &amp; HC Webhook to populate all columns.
+          Synced via <strong>openScale → openScale Sync → Health Connect → HC Webhook</strong>. Enable <code>Weight</code>, <code>Body fat</code>, <code>Lean body mass</code>, <code>Body water mass</code>, <code>Bone mass</code>, and <code>Basal metabolic rate</code> in Health Connect &amp; HC Webhook to populate all columns. When BMR is not synced directly, it is estimated via <strong>Katch-McArdle</strong> from lean mass (or weight + body fat %).
         </p>
       </div>
     </section>
@@ -743,11 +743,51 @@
       return null;
     }
 
+    function resolveDailyBmr(rec) {
+      if (!rec) return null;
+      if (rec.bmrKcal !== null && rec.bmrKcal !== undefined && Number.isFinite(Number(rec.bmrKcal))) {
+        const synced = Math.round(Number(rec.bmrKcal));
+        if (synced >= 500 && synced <= 5000) {
+          return { value: synced, estimated: false, method: "Synced" };
+        }
+      }
+      let leanKg = null;
+      if (rec.leanMassLbs !== null && rec.leanMassLbs !== undefined && Number(rec.leanMassLbs) > 0) {
+        leanKg = Number(rec.leanMassLbs) * 0.45359237;
+      } else if (
+        rec.weightLbs !== null && rec.weightLbs !== undefined &&
+        rec.bodyFatPct !== null && rec.bodyFatPct !== undefined
+      ) {
+        const w = Number(rec.weightLbs);
+        const bf = Number(rec.bodyFatPct);
+        if (w > 0 && bf > 0 && bf < 80) {
+          leanKg = w * (1 - bf / 100) * 0.45359237;
+        }
+      }
+      if (leanKg !== null && leanKg > 0) {
+        const est = Math.round(370 + 21.6 * leanKg);
+        if (est >= 500 && est <= 5000) {
+          return { value: est, estimated: true, method: "Katch-McArdle" };
+        }
+      }
+      return null;
+    }
+
+    function findLatestBmr(daily, dates) {
+      for (let i = dates.length - 1; i >= 0; i--) {
+        const d = dates[i];
+        const res = resolveDailyBmr(daily[d]);
+        if (res) return { date: d, ...res };
+      }
+      return null;
+    }
+
     function summarizeUser(uData, sharing, isSharedView, trackCycle) {
       const daily = uData?.daily || {};
       const dates = Object.keys(daily).sort();
       const latestStep = findLatestMetric(daily, dates, "steps");
       const latestWeight = findLatestMetric(daily, dates, "weightLbs");
+      const latestBmr = findLatestBmr(daily, dates);
 
       const stepVals = dates.slice(-7).map(d => daily[d]?.steps).filter(v => typeof v === "number");
       const avgSteps = stepVals.length ? Math.round(stepVals.reduce((a, b) => a + b, 0) / stepVals.length) : null;
@@ -781,6 +821,17 @@
           k: "Latest Weight",
           v: showWeight ? (latestWeight ? `${latestWeight.value} lbs` : "—") : "Private",
           s: showWeight ? (latestWeight ? latestWeight.date : "Not synced") : "Private by default"
+        },
+        {
+          k: "BMR",
+          v: showWeight
+            ? (latestBmr ? `${latestBmr.estimated ? "~" : ""}${latestBmr.value.toLocaleString()} Cal` : "—")
+            : "Private",
+          s: showWeight
+            ? (latestBmr
+              ? (latestBmr.estimated ? `${latestBmr.date} · Est. (Katch-McArdle)` : `${latestBmr.date} · Calories/day`)
+              : "Needs lean mass or body fat %")
+            : "Private by default"
         }
       ];
 
@@ -814,7 +865,7 @@
       const latestWm = findLatestMetric(daily, dates, "waterMassLbs");
       const latestWp = findLatestMetric(daily, dates, "waterPct");
       const latestBm = findLatestMetric(daily, dates, "boneMassLbs");
-      const latestBmr = findLatestMetric(daily, dates, "bmrKcal");
+      const latestBmr = findLatestBmr(daily, dates);
 
       const badgeDate = latestW?.date || latestBmr?.date || latestBf?.date || null;
       document.getElementById("scaleUpdatedBadge").textContent = badgeDate ? `Latest: ${badgeDate}` : "No scale sync yet";
@@ -837,7 +888,13 @@
         { k: "Lean Mass", v: latestLm ? `${latestLm.value} lbs` : "—", s: latestLm ? latestLm.date : "Enable Lean Mass in HC" },
         { k: "Body Water", v: waterVal, s: waterSub },
         { k: "Bone Mass", v: latestBm ? `${latestBm.value} lbs` : "—", s: latestBm ? latestBm.date : "Enable Bone Mass in HC" },
-        { k: "BMR", v: latestBmr ? `${latestBmr.value.toLocaleString()} kcal` : "—", s: latestBmr ? `${latestBmr.date} · kcal/day` : "Enable BMR in HC" }
+        {
+          k: "BMR",
+          v: latestBmr ? `${latestBmr.estimated ? "~" : ""}${latestBmr.value.toLocaleString()} Cal` : "—",
+          s: latestBmr
+            ? (latestBmr.estimated ? `${latestBmr.date} · Est. (Katch-McArdle)` : `${latestBmr.date} · Calories/day`)
+            : "Needs lean mass, body fat %, or HC BMR"
+        }
       ];
       document.getElementById("bodyCompKpis").innerHTML = boxes
         .map(b => `<div class="kpi-box"><div class="k">${b.k}</div><div class="v">${b.v}</div><div class="s">${b.s}</div></div>`).join("");
@@ -860,6 +917,12 @@
           } else if (r.waterPct != null) {
             wStr = `${r.waterPct}%`;
           }
+          const rowBmr = resolveDailyBmr(r);
+          const bmrStr = rowBmr
+            ? (rowBmr.estimated
+              ? `~${rowBmr.value.toLocaleString()} Cal <span style="font-size:11px; color:var(--text-muted);">(est)</span>`
+              : `${rowBmr.value.toLocaleString()} Cal`)
+            : "—";
           return `
           <tr>
             <td style="font-family:var(--mono);">${escapeHtml(d)}</td>
@@ -868,7 +931,7 @@
             <td style="font-family:var(--mono);">${r.leanMassLbs != null ? `${r.leanMassLbs} lbs` : "—"}</td>
             <td style="font-family:var(--mono);">${wStr}</td>
             <td style="font-family:var(--mono);">${r.boneMassLbs != null ? `${r.boneMassLbs} lbs` : "—"}</td>
-            <td style="font-family:var(--mono);">${r.bmrKcal != null ? `${r.bmrKcal.toLocaleString()} kcal` : "—"}</td>
+            <td style="font-family:var(--mono);">${bmrStr}</td>
           </tr>
         `;
         }).join("")

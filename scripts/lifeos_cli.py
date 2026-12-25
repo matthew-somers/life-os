@@ -2423,6 +2423,66 @@ def cmd_tech_note_add(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_reference_category_add(args: argparse.Namespace) -> int:
+    hh = _require_enrolled()
+    pid, _ = _resolve_profile(hh, args.profile)
+    old_data = srv.load_json(srv.REFERENCES_FILE, srv.default_references_data())
+    new_data = json.loads(json.dumps(old_data))
+    cats = new_data.setdefault("categories", [])
+    name = args.name.strip()
+    if not name:
+        raise SystemExit("Error: --name is required")
+    raw_id = (args.id or "").strip()
+    slug_req = re.sub(r"[^a-z0-9]+", "-", (raw_id or name).lower()).strip("-") or f"cat-{secrets.token_hex(2)}"
+
+    cat_obj = None
+    for c in cats:
+        if not isinstance(c, dict):
+            continue
+        cid = str(c.get("id") or "").lower()
+        cname = str(c.get("name") or "").lower()
+        if (raw_id and cid == slug_req) or cid == slug_req or cname == name.lower():
+            cat_obj = c
+            break
+
+    created = False
+    if cat_obj is None:
+        existing_ids = {str(c.get("id") or "") for c in cats if isinstance(c, dict)}
+        slug = slug_req
+        base_slug = slug
+        idx = 2
+        while slug in existing_ids:
+            slug = f"{base_slug}-{idx}"
+            idx += 1
+        cat_obj = {
+            "id": slug,
+            "name": name,
+            "icon": (args.icon or "").strip(),
+            "description": (args.description or "").strip(),
+            "notes": (args.notes or "").strip(),
+        }
+        cats.append(cat_obj)
+        created = True
+    else:
+        cat_obj["name"] = name
+        if args.icon is not None:
+            cat_obj["icon"] = args.icon.strip()
+        if args.description is not None:
+            cat_obj["description"] = args.description.strip()
+        if args.notes is not None:
+            cat_obj["notes"] = args.notes.strip()
+
+    now = srv.now_iso()
+    new_data["updatedAt"] = now
+    srv.atomic_write_json(srv.REFERENCES_FILE, new_data)
+    summary, details = srv.summarize_shared_change(hh, "references", old_data, new_data)
+    if summary:
+        srv.append_activity(hh, pid, args.source, "references", "/references.html", summary, details)
+    verb = "Added" if created else "Updated"
+    print(f"{verb} reference sub-page `{cat_obj['id']}`: {cat_obj['name']}")
+    return 0
+
+
 def cmd_reference_add(args: argparse.Namespace) -> int:
     hh = _require_enrolled()
     pid, _ = _resolve_profile(hh, args.profile)
@@ -2455,7 +2515,16 @@ def cmd_reference_add(args: argparse.Namespace) -> int:
     if not title and not body and not formula:
         raise SystemExit("Error: provide at least one of --title, --body, or --formula")
     now = srv.now_iso()
-    item_id = f"ref-{secrets.token_hex(3)}"
+    raw_item_id = (getattr(args, "id", None) or "").strip()
+    if raw_item_id:
+        item_id = re.sub(r"[^a-z0-9-]+", "-", raw_item_id.lower()).strip("-")
+        if not item_id:
+            raise SystemExit("Error: --id must contain alphanumeric characters")
+        existing_item_ids = {str(it.get("id") or "") for it in (new_data.get("items") or []) if isinstance(it, dict)}
+        if item_id in existing_item_ids:
+            raise SystemExit(f"Error: reference item id `{item_id}` already exists")
+    else:
+        item_id = f"ref-{secrets.token_hex(3)}"
     tags = [t.strip() for t in (args.tags or "").split(",") if t.strip()]
     rec = {
         "id": item_id,
@@ -3258,9 +3327,20 @@ def build_parser() -> argparse.ArgumentParser:
     stna.add_argument("--source", default="chat")
     stna.set_defaults(func=cmd_tech_note_add)
 
+    srefc = sub.add_parser("reference-category-add", help="Add or update a References sub-page/category in shared/references.json + log activity.")
+    srefc.add_argument("--profile", required=True)
+    srefc.add_argument("--name", required=True, help="Display name for the sub-page (e.g., 'Home Improvement').")
+    srefc.add_argument("--id", default="", help="Optional custom slug id (defaults to slugified name).")
+    srefc.add_argument("--icon", default=None, help="Optional emoji or short symbol icon.")
+    srefc.add_argument("--description", default=None, help="Optional concise description shown on the sub-page banner.")
+    srefc.add_argument("--notes", default=None, help="Optional free-form scratchpad notes for the sub-page.")
+    srefc.add_argument("--source", default="chat")
+    srefc.set_defaults(func=cmd_reference_category_add)
+
     sref = sub.add_parser("reference-add", help="Add a formula or free-form reference item to shared/references.json + log activity.")
     sref.add_argument("--profile", required=True)
     sref.add_argument("--category", required=True, help="Subcategory id or name (e.g., electricity, physics, unit-conversion, math, or a new name).")
+    sref.add_argument("--id", default="", help="Optional custom slug id (defaults to random ref-<hex>).")
     sref.add_argument("--title", default="", help="Optional item title.")
     sref.add_argument("--body", default="", help="Free-form text / explanation.")
     sref.add_argument("--formula", default="", help="Optional formula or equation.")
