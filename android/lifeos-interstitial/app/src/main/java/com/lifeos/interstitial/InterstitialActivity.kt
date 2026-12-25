@@ -1,5 +1,6 @@
 package com.lifeos.interstitial
 
+import android.content.Intent
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
@@ -60,21 +61,36 @@ import kotlin.math.min
 import kotlinx.coroutines.delay
 
 class InterstitialActivity : ComponentActivity() {
+    private val activeIndex = mutableIntStateOf(0)
+    private lateinit var store: LifeOsStore
+    private lateinit var payload: InterstitialPayload
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val store = LifeOsStore(this)
-        val payload = store.loadPayload()
-        val initialIdx = intent.getIntExtra(EXTRA_INDEX, -1).let {
-            if (it in payload.messages.indices) it else store.pickNextMessageIndex(payload.messages.size)
-        }
+        store = LifeOsStore(this)
+        payload = store.loadPayload()
+        activeIndex.intValue = resolveIndex(intent)
 
         setContent {
             InterstitialScreen(
                 payload = payload,
-                initialIndex = initialIdx,
-                onDismiss = { finish() }
+                initialIndex = activeIndex.intValue,
+                onDismiss = { finishAndRemoveTask() }
             )
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (::store.isInitialized && ::payload.isInitialized) {
+            activeIndex.intValue = resolveIndex(intent)
+        }
+    }
+
+    private fun resolveIndex(targetIntent: Intent?): Int {
+        val raw = targetIntent?.getIntExtra(EXTRA_INDEX, -1) ?: -1
+        return if (raw in payload.messages.indices) raw else store.pickNextMessageIndex(payload.messages.size)
     }
 
     companion object {
@@ -90,7 +106,9 @@ fun InterstitialScreen(
 ) {
     val colors = rememberLifeOsColors(payload)
     val messages = payload.messages
-    var index by remember { mutableIntStateOf(initialIndex.coerceIn(0, (messages.size - 1).coerceAtLeast(0))) }
+    var index by remember(initialIndex) {
+        mutableIntStateOf(initialIndex.coerceIn(0, (messages.size - 1).coerceAtLeast(0)))
+    }
     val msg = messages[index]
     val cardAccent = colors.accentFor(msg.color)
 
@@ -320,7 +338,7 @@ private fun BreathingBackground(
             initialValue = 0f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 4500, easing = FastOutSlowInEasing),
+                animation = tween(durationMillis = 3800, easing = FastOutSlowInEasing),
                 repeatMode = RepeatMode.Reverse
             ),
             label = "breathPrimary"
@@ -329,9 +347,9 @@ private fun BreathingBackground(
             initialValue = 0f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 4500, easing = FastOutSlowInEasing),
+                animation = tween(durationMillis = 3800, easing = FastOutSlowInEasing),
                 repeatMode = RepeatMode.Reverse,
-                initialStartOffset = StartOffset(600, StartOffsetType.FastForward)
+                initialStartOffset = StartOffset(550, StartOffsetType.FastForward)
             ),
             label = "breathOuter"
         )
@@ -345,16 +363,28 @@ private fun BreathingBackground(
         if (minDim <= 0f || maxDim <= 0f) return@Canvas
         val center = Offset(size.width * 0.5f, size.height * 0.5f)
         val auraCenter = Offset(size.width * 0.5f, size.height * 0.46f)
-        val strokePx = 1.dp.toPx()
+        val innerStrokePx = 1.75.dp.toPx()
+        val outerStrokePx = 1.25.dp.toPx()
 
-        // 1. Primary soft breathing aura
-        val auraScale = 0.86f + 0.26f * breathPhase
-        val auraAlpha = 0.08f + 0.11f * breathPhase
-        val auraRadius = (maxDim * 0.52f) * auraScale
+        // 0. Subtle full-screen ambient color wash so the entire backdrop visibly breathes
+        val washAlpha = 0.04f + 0.14f * breathPhase
+        drawRect(
+            brush = Brush.verticalGradient(
+                0.0f to animatedAccent.copy(alpha = washAlpha * 0.85f),
+                0.5f to animatedAccent.copy(alpha = washAlpha),
+                1.0f to animatedAccent.copy(alpha = washAlpha * 0.65f)
+            )
+        )
+
+        // 1. Primary vivid breathing aura
+        val auraScale = 0.78f + 0.42f * breathPhase
+        val auraAlpha = 0.14f + 0.30f * breathPhase
+        val auraRadius = (maxDim * 0.62f) * auraScale
         drawCircle(
             brush = Brush.radialGradient(
                 0.0f to animatedAccent.copy(alpha = auraAlpha),
-                0.45f to animatedAccent.copy(alpha = auraAlpha * 0.35f),
+                0.48f to animatedAccent.copy(alpha = auraAlpha * 0.52f),
+                0.78f to animatedAccent.copy(alpha = auraAlpha * 0.16f),
                 1.0f to Color.Transparent,
                 center = auraCenter,
                 radius = auraRadius
@@ -364,13 +394,13 @@ private fun BreathingBackground(
         )
 
         // 2. Inner concentric breathing ring
-        val innerScale = 0.82f + 0.32f * breathPhase
-        val innerRadius = (minDim * 0.38f) * innerScale
-        val innerFillAlpha = 0.02f + 0.05f * breathPhase
-        val innerStrokeAlpha = 0.06f + 0.16f * breathPhase
+        val innerScale = 0.76f + 0.42f * breathPhase
+        val innerRadius = (minDim * 0.40f) * innerScale
+        val innerFillAlpha = 0.04f + 0.14f * breathPhase
+        val innerStrokeAlpha = 0.12f + 0.36f * breathPhase
         drawCircle(
             brush = Brush.radialGradient(
-                0.55f to Color.Transparent,
+                0.48f to Color.Transparent,
                 1.0f to animatedAccent.copy(alpha = innerFillAlpha),
                 center = center,
                 radius = innerRadius
@@ -382,18 +412,18 @@ private fun BreathingBackground(
             color = animatedAccent.copy(alpha = innerStrokeAlpha),
             radius = innerRadius,
             center = center,
-            style = Stroke(width = strokePx)
+            style = Stroke(width = innerStrokePx)
         )
 
         // 3. Outer concentric breathing ring (subtle phase offset)
-        val outerScale = 0.88f + 0.30f * outerPhase
-        val outerRadius = (minDim * 0.51f) * outerScale
-        val outerStrokeAlpha = 0.03f + 0.10f * outerPhase
+        val outerScale = 0.82f + 0.40f * outerPhase
+        val outerRadius = (minDim * 0.54f) * outerScale
+        val outerStrokeAlpha = 0.07f + 0.24f * outerPhase
         drawCircle(
             color = animatedAccent.copy(alpha = outerStrokeAlpha),
             radius = outerRadius,
             center = center,
-            style = Stroke(width = strokePx)
+            style = Stroke(width = outerStrokePx)
         )
     }
 }

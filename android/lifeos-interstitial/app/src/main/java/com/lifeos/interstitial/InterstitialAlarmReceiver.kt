@@ -65,7 +65,9 @@ class InterstitialAlarmReceiver : BroadcastReceiver() {
 
         fun launchInterstitial(context: Context, idx: Int) {
             val intent = Intent(context, InterstitialActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS
                 putExtra(InterstitialActivity.EXTRA_INDEX, idx)
             }
             context.startActivity(intent)
@@ -74,7 +76,9 @@ class InterstitialAlarmReceiver : BroadcastReceiver() {
         fun postNotification(context: Context, msg: InterstitialMessage, idx: Int) {
             ensureChannel(context)
             val fullScreenIntent = Intent(context, InterstitialActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS
                 putExtra(InterstitialActivity.EXTRA_INDEX, idx)
             }
             val fullScreenPending = PendingIntent.getActivity(

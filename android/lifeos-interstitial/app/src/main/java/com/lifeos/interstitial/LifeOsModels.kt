@@ -28,7 +28,7 @@ data class ThemePalette(
 
 data class ScheduleConfig(
     val countPerDay: Int = 4,
-    val startHour: Int = 9,
+    val startHour: Int = 7,
     val endHour: Int = 21,
     val randomize: Boolean = true
 )
@@ -184,7 +184,7 @@ data class InterstitialPayload(
                 durationSeconds = root.optInt("durationSeconds", 8).coerceIn(3, 60),
                 schedule = ScheduleConfig(
                     countPerDay = (schedObj?.optInt("countPerDay", 4) ?: 4).coerceIn(1, 24),
-                    startHour = (schedObj?.optInt("startHour", 9) ?: 9).coerceIn(0, 23),
+                    startHour = (schedObj?.optInt("startHour", 7) ?: 7).coerceIn(0, 23),
                     endHour = (schedObj?.optInt("endHour", 21) ?: 21).coerceIn(1, 24),
                     randomize = schedObj?.optBoolean("randomize", true) ?: true
                 ),

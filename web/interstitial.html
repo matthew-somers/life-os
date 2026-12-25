@@ -90,87 +90,89 @@
 
     .breath-aura {
       position: absolute;
-      width: min(120vmax, 920px);
-      height: min(120vmax, 920px);
+      width: min(135vmax, 1080px);
+      height: min(135vmax, 1080px);
       border-radius: 50%;
-      background: radial-gradient(circle at 50% 45%, var(--card-soft) 0%, transparent 68%);
+      background: radial-gradient(circle at 50% 46%, var(--card-soft) 0%, transparent 72%);
       background: radial-gradient(
-        circle at 50% 45%,
-        var(--card-soft) 0%,
-        color-mix(in srgb, var(--card-color) 6%, transparent) 42%,
-        transparent 70%
+        circle at 50% 46%,
+        color-mix(in srgb, var(--card-color) 42%, transparent) 0%,
+        color-mix(in srgb, var(--card-color) 22%, transparent) 46%,
+        color-mix(in srgb, var(--card-color) 7%, transparent) 72%,
+        transparent 88%
       );
       will-change: transform, opacity;
-      animation: breatheAura 9s ease-in-out infinite;
+      animation: breatheAura 7.6s ease-in-out infinite;
       transition: background 0.45s ease;
     }
 
     .breath-ring {
       position: absolute;
-      width: min(76vmin, 520px);
-      height: min(76vmin, 520px);
+      width: min(80vmin, 560px);
+      height: min(80vmin, 560px);
       border-radius: 50%;
-      border: 1px solid var(--card-soft);
-      border-color: color-mix(in srgb, var(--card-color) 22%, transparent);
+      border: 1.5px solid var(--card-soft);
+      border-color: color-mix(in srgb, var(--card-color) 46%, transparent);
       background: radial-gradient(
         circle,
-        transparent 58%,
-        color-mix(in srgb, var(--card-color) 7%, transparent) 100%
+        transparent 48%,
+        color-mix(in srgb, var(--card-color) 18%, transparent) 100%
       );
       will-change: transform, opacity;
-      animation: breatheRing 9s ease-in-out infinite;
+      animation: breatheRing 7.6s ease-in-out infinite;
       transition: border-color 0.45s ease, background 0.45s ease;
     }
 
     .breath-ring--outer {
-      width: min(102vmin, 700px);
-      height: min(102vmin, 700px);
+      width: min(108vmin, 760px);
+      height: min(108vmin, 760px);
+      border-width: 1.25px;
       border-color: var(--card-soft);
-      border-color: color-mix(in srgb, var(--card-color) 14%, transparent);
+      border-color: color-mix(in srgb, var(--card-color) 30%, transparent);
       background: none;
       animation-name: breatheRingOuter;
-      animation-delay: -0.6s;
+      animation-delay: -0.55s;
     }
 
     body.light .breath-ring {
-      border-color: color-mix(in srgb, var(--card-color) 18%, transparent);
+      border-color: color-mix(in srgb, var(--card-color) 34%, transparent);
     }
 
     body.light .breath-ring--outer {
-      border-color: color-mix(in srgb, var(--card-color) 11%, transparent);
+      border-color: color-mix(in srgb, var(--card-color) 22%, transparent);
     }
 
-    /* 9s calming breath cadence: ~4s inhale, brief hold, ~4.5s exhale */
+    /* 7.6s calming breath cadence: pronounced swell & recede */
     @keyframes breatheAura {
       0%, 100% {
-        transform: scale(0.86);
-        opacity: 0.42;
+        transform: scale(0.78);
+        opacity: 0.32;
       }
       44%, 52% {
-        transform: scale(1.12);
-        opacity: 0.92;
+        transform: scale(1.20);
+        opacity: 1;
       }
     }
 
     @keyframes breatheRing {
       0%, 100% {
-        transform: scale(0.82);
-        opacity: 0.2;
+        transform: scale(0.76);
+        opacity: 0.24;
       }
       44%, 52% {
-        transform: scale(1.14);
-        opacity: 0.65;
+        transform: scale(1.18);
+        opacity: 0.92;
       }
     }
 
     @keyframes breatheRingOuter {
       0%, 100% {
-        transform: scale(0.88);
-        opacity: 0.12;
+        transform: scale(0.82);
+        opacity: 0.16;
       }
       46%, 54% {
-        transform: scale(1.18);
-        opacity: 0.42;
+        transform: scale(1.22);
+        opacity: 0.68;
       }
     }
 
@@ -730,13 +732,13 @@
             <button type="button" class="freq-chip" data-count="8">8x</button>
             <button type="button" class="freq-chip" data-count="12">12x</button>
           </div>
-          <div class="freq-hint" id="cfgFreqHint">~every 3 hrs between 9:00–21:00</div>
+          <div class="freq-hint" id="cfgFreqHint">~every 3.5 hrs between 07:00–21:00</div>
         </div>
 
         <div class="field">
           <label for="cfgStart">Active Window (Start–End Hr)</label>
           <div style="display:flex; gap:6px;">
-            <input type="number" id="cfgStart" min="0" max="23" value="9" style="width:50%;" />
+            <input type="number" id="cfgStart" min="0" max="23" value="7" style="width:50%;" />
             <input type="number" id="cfgEnd" min="1" max="24" value="21" style="width:50%;" />
           </div>
         </div>
@@ -1001,7 +1003,7 @@
       if (!config) return;
       document.getElementById("cfgTheme").value = config.themeMode || "dark";
       document.getElementById("cfgDuration").value = config.durationSeconds || 8;
-      document.getElementById("cfgStart").value = config.schedule?.startHour ?? 9;
+      document.getElementById("cfgStart").value = config.schedule?.startHour ?? 7;
       document.getElementById("cfgEnd").value = config.schedule?.endHour ?? 21;
       updateFreqUI(config.schedule?.countPerDay ?? 4);
       document.getElementById("cfgRandomize").checked = config.schedule?.randomize !== false;

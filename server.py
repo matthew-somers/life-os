@@ -314,7 +314,7 @@ def default_interstitial_config() -> dict:
         "includeContextBanner": True,
         "schedule": {
             "countPerDay": 4,
-            "startHour": 9,
+            "startHour": 7,
             "endHour": 21,
             "randomize": True,
         },
