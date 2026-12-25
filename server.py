@@ -64,6 +64,7 @@ MAINTENANCE_FILE = DATA_DIR / "shared" / "maintenance.json"
 STORAGE_FILE = DATA_DIR / "shared" / "storage.json"
 PETS_FILE = DATA_DIR / "shared" / "pets.json"
 VEHICLES_FILE = DATA_DIR / "shared" / "vehicles.json"
+TECH_NOTES_FILE = DATA_DIR / "shared" / "tech_notes.json"
 CONTACTS_FILE = DATA_DIR / "shared" / "contacts.json"
 FAMILY_TREE_FILE = DATA_DIR / "shared" / "family_tree.json"
 MEDIA_FILE = DATA_DIR / "shared" / "media.json"
@@ -109,6 +110,7 @@ SHARED_PAGES = {
     "/storage.html",
     "/pets.html",
     "/vehicles.html",
+    "/tech-notes.html",
     "/contacts.html",
     "/family-tree.html",
     "/media.html",
@@ -149,6 +151,7 @@ SHARED_API_PAGE_MAP = {
     "/api/shared/storage": "/storage.html",
     "/api/shared/pets": "/pets.html",
     "/api/shared/vehicles": "/vehicles.html",
+    "/api/shared/tech-notes": "/tech-notes.html",
     "/api/shared/contacts": "/contacts.html",
     "/api/shared/family-tree": "/family-tree.html",
     "/api/shared/media": "/media.html",
@@ -923,6 +926,7 @@ MODULE_AI_CONSENT_PAGES: dict[str, tuple[str, ...]] = {
     "storage": ("/storage.html",),
     "pets": ("/pets.html",),
     "vehicles": ("/vehicles.html",),
+    "tech-notes": ("/tech-notes.html",),
     "contacts": ("/contacts.html",),
     "family-tree": ("/family-tree.html",),
     "media": ("/media.html",),
@@ -1820,6 +1824,25 @@ def summarize_shared_change(hh: dict, area: str, old_data: dict, new_data: dict)
         if not details and str(old_data.get("notes") or "") != str(new_data.get("notes") or ""):
             details.append("Updated pet notes")
         summary = details[0] if len(details) == 1 else f"Updated Pets ({len(details) or 1} changes)"
+        return summary, details
+
+    if area == "tech-notes":
+        old_e = {str(e.get("id")): e for e in (old_data.get("entries") or []) if isinstance(e, dict) and e.get("id")}
+        new_e = {str(e.get("id")): e for e in (new_data.get("entries") or []) if isinstance(e, dict) and e.get("id")}
+        for eid, entry in new_e.items():
+            etitle = _trunc(entry.get("title") or "Tech Note", 50)
+            if eid not in old_e:
+                cat = str(entry.get("category") or "").strip()
+                cat_s = f" ({cat})" if cat else ""
+                details.append(f"Added tech note: {etitle}{cat_s}")
+            elif _strip_meta(old_e[eid]) != _strip_meta(entry):
+                details.append(f"Updated tech note: {etitle}")
+        for eid, entry in old_e.items():
+            if eid not in new_e:
+                details.append(f"Removed tech note: {_trunc(entry.get('title') or 'Tech Note', 50)}")
+        if not details and str(old_data.get("notes") or "") != str(new_data.get("notes") or ""):
+            details.append("Updated general tech notes")
+        summary = details[0] if len(details) == 1 else f"Updated Tech Notes ({len(details) or 1} changes)"
         return summary, details
 
     if area == "vehicles":
@@ -2784,6 +2807,15 @@ def default_vehicles_data() -> dict:
     }
 
 
+def default_tech_notes_data() -> dict:
+    return {
+        "version": 1,
+        "updatedAt": None,
+        "notes": "",
+        "entries": [],
+    }
+
+
 def default_shopping_data() -> dict:
     return {
         "version": 1,
@@ -3232,6 +3264,30 @@ def run_global_search(hh: dict, user: str, member: dict | None, query: str, limi
             if str(x or "").strip()
         )
         maybe_add(pname, pmeta or "Pet profile", "pets.html", "Pets")
+
+    # Shared: Tech Notes
+    tech_doc = load_json(TECH_NOTES_FILE, {})
+    for entry in (tech_doc.get("entries") or []):
+        if not isinstance(entry, dict):
+            continue
+        etitle = str(entry.get("title") or "").strip() or "Tech Note"
+        tags_s = ", ".join(str(t).strip() for t in (entry.get("tags") or []) if str(t or "").strip())
+        tmeta = " · ".join(
+            str(x).strip()
+            for x in (
+                entry.get("category"),
+                entry.get("url"),
+                entry.get("ipAddress"),
+                entry.get("deviceModel"),
+                entry.get("location"),
+                tags_s,
+                entry.get("notes"),
+            )
+            if str(x or "").strip()
+        )
+        maybe_add(etitle, tmeta or "Tech note", "tech-notes.html", "Tech Notes")
+    if str(tech_doc.get("notes") or "").strip():
+        maybe_add("General Tech Notes", str(tech_doc.get("notes") or "").strip(), "tech-notes.html", "Tech Notes")
 
     # Shared: Vehicles
     vehicles_doc = load_json(VEHICLES_FILE, {})
@@ -3809,6 +3865,9 @@ def _merge_sync_json(rel_key: str, existing: dict, incoming: dict) -> dict:
         ],
         "vehicles.json": [
             ("vehicles", ("id", "vin", "licensePlate", "nickname")),
+        ],
+        "tech_notes.json": [
+            ("entries", ("id", "title")),
         ],
         "shopping.json": [
             ("items", ("id", "name")),
@@ -5701,6 +5760,15 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 self._send_json(500, {"error": str(exc)})
             return
 
+        if path == "/api/shared/tech-notes":
+            if not self._require_access(hh, get_allowed_profiles_for_shared_page(hh, "/tech-notes.html"), is_api=True):
+                return
+            try:
+                self._send_json(200, load_json(TECH_NOTES_FILE, default_tech_notes_data()))
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
         if path == "/api/shared/shopping":
             if not self._require_access(hh, get_allowed_profiles_for_shared_page(hh, "/shopping.html"), is_api=True):
                 return
@@ -7367,6 +7435,7 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             "/api/shared/storage",
             "/api/shared/pets",
             "/api/shared/vehicles",
+            "/api/shared/tech-notes",
             "/api/shared/contacts",
             "/api/shared/family-tree",
             "/api/shared/media",
@@ -7392,6 +7461,7 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 "/api/shared/storage": (STORAGE_FILE, "storage", "/storage.html"),
                 "/api/shared/pets": (PETS_FILE, "pets", "/pets.html"),
                 "/api/shared/vehicles": (VEHICLES_FILE, "vehicles", "/vehicles.html"),
+                "/api/shared/tech-notes": (TECH_NOTES_FILE, "tech-notes", "/tech-notes.html"),
                 "/api/shared/contacts": (CONTACTS_FILE, "contacts", "/contacts.html"),
                 "/api/shared/family-tree": (FAMILY_TREE_FILE, "family-tree", "/family-tree.html"),
                 "/api/shared/media": (MEDIA_FILE, "media", "/media.html"),

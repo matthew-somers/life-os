@@ -895,6 +895,16 @@ def cmd_read(args: argparse.Namespace) -> int:
             "pets": pets,
         }
 
+    elif mod == "tech-notes":
+        td = srv.load_json(srv.TECH_NOTES_FILE, srv.default_tech_notes_data())
+        entries = [e for e in (td.get("entries") or []) if isinstance(e, dict)]
+        result = {
+            "updatedAt": td.get("updatedAt"),
+            "count": len(entries),
+            "notes": td.get("notes") or "",
+            "entries": entries,
+        }
+
     elif mod == "vehicles":
         vd = srv.load_json(srv.VEHICLES_FILE, srv.default_vehicles_data())
         vehs = [v for v in (vd.get("vehicles") or []) if isinstance(v, dict)]
@@ -1276,6 +1286,36 @@ def _render_module_md(mod: str, data: dict, show_all: bool = False) -> str:
                 lines.append(f"- **Vet:** {vet}")
             if str(p.get("notes") or "").strip():
                 lines.append(f"- **Notes:** {p['notes']}")
+        return "\n".join(lines) + "\n"
+
+    if mod == "tech-notes":
+        entries = [e for e in (data.get("entries") or []) if isinstance(e, dict)]
+        lines.append(f"# Tech Notes ({len(entries)})")
+        if not entries and not str(data.get("notes") or "").strip():
+            lines.append("\nNo tech notes logged.")
+            return "\n".join(lines) + "\n"
+        entries_sorted = sorted(
+            entries,
+            key=lambda e: (0 if e.get("pinned") else 1, str(e.get("category") or "Other").lower(), str(e.get("title") or "").lower()),
+        )
+        for e in entries_sorted:
+            pin_s = " ★" if e.get("pinned") else ""
+            cat_s = f" [{e.get('category')}]" if str(e.get("category") or "").strip() else ""
+            lines.append(f"\n## {e.get('title', 'Untitled')}{cat_s}{pin_s} (`{e.get('id', '')}`)")
+            if str(e.get("url") or "").strip():
+                lines.append(f"- **URL:** {e['url']}")
+            if str(e.get("ipAddress") or "").strip():
+                lines.append(f"- **IP / Host:** `{e['ipAddress']}`")
+            meta = " · ".join(str(x).strip() for x in (e.get("location"), e.get("deviceModel")) if str(x or "").strip())
+            if meta:
+                lines.append(f"- **Device / Location:** {meta}")
+            tags = [str(t).strip() for t in (e.get("tags") or []) if str(t or "").strip()]
+            if tags:
+                lines.append(f"- **Tags:** {', '.join('#' + t for t in tags)}")
+            if str(e.get("notes") or "").strip():
+                lines.append(f"- **Notes:** {e['notes']}")
+        if str(data.get("notes") or "").strip():
+            lines.append(f"\n## General Tech Notes\n{data['notes']}")
         return "\n".join(lines) + "\n"
 
     if mod == "storage":
@@ -2303,6 +2343,38 @@ def cmd_pet_feed_add(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_tech_note_add(args: argparse.Namespace) -> int:
+    hh = _require_enrolled()
+    pid, _ = _resolve_profile(hh, args.profile)
+    old_data = srv.load_json(srv.TECH_NOTES_FILE, srv.default_tech_notes_data())
+    new_data = json.loads(json.dumps(old_data))
+    now = srv.now_iso()
+    note_id = f"tech-{secrets.token_hex(3)}"
+    tags = [t.strip() for t in (args.tags or "").split(",") if t.strip()]
+    rec = {
+        "id": note_id,
+        "title": args.title.strip(),
+        "category": args.category.strip() or "NAS & Servers",
+        "url": args.url.strip(),
+        "ipAddress": args.ip.strip(),
+        "location": args.location.strip(),
+        "deviceModel": args.model.strip(),
+        "tags": tags,
+        "pinned": bool(args.pinned),
+        "notes": args.notes.strip(),
+        "createdAt": now,
+        "updatedAt": now,
+    }
+    new_data.setdefault("entries", []).append(rec)
+    new_data["updatedAt"] = now
+    srv.atomic_write_json(srv.TECH_NOTES_FILE, new_data)
+    summary, details = srv.summarize_shared_change(hh, "tech-notes", old_data, new_data)
+    if summary:
+        srv.append_activity(hh, pid, args.source, "tech-notes", "/tech-notes.html", summary, details)
+    print(f"Added tech note `{note_id}`: {rec['title']} ({rec['category']})")
+    return 0
+
+
 def cmd_maintenance_done(args: argparse.Namespace) -> int:
     hh = _require_enrolled()
     pid, member = _resolve_profile(hh, args.profile)
@@ -2886,6 +2958,7 @@ def build_parser() -> argparse.ArgumentParser:
             "storage",
             "pets",
             "vehicles",
+            "tech-notes",
             "contacts",
             "family-tree",
             "media",
@@ -3064,6 +3137,20 @@ def build_parser() -> argparse.ArgumentParser:
     spfa.add_argument("--notes", default="")
     spfa.add_argument("--source", default="chat")
     spfa.set_defaults(func=cmd_pet_feed_add)
+
+    stna = sub.add_parser("tech-note-add", help="Add a device or NAS/smart-home note to shared/tech_notes.json + log activity.")
+    stna.add_argument("--profile", required=True)
+    stna.add_argument("--title", required=True, help="Device or service name.")
+    stna.add_argument("--category", default="NAS & Servers")
+    stna.add_argument("--url", default="", help="Setup or admin URL.")
+    stna.add_argument("--ip", default="", help="Local IP or hostname.")
+    stna.add_argument("--location", default="", help="Physical room/location.")
+    stna.add_argument("--model", default="", help="Device model or hardware.")
+    stna.add_argument("--tags", default="", help="Comma-separated tags.")
+    stna.add_argument("--pinned", action="store_true", help="Pin to top for quick access.")
+    stna.add_argument("--notes", default="")
+    stna.add_argument("--source", default="chat")
+    stna.set_defaults(func=cmd_tech_note_add)
 
     sva = sub.add_parser("vehicle-add", help="Add a vehicle to shared/vehicles.json + log activity.")
     sva.add_argument("--profile", required=True)

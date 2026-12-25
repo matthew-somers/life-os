@@ -33,6 +33,7 @@
     "/storage.html",
     "/pets.html",
     "/vehicles.html",
+    "/tech-notes.html",
     "/contacts.html",
     "/family-tree.html",
     "/media.html",
@@ -788,6 +789,17 @@
       const pmeta = [pet.species, pet.breed, pet.foodBrand, feedBits.join("; "), pet.vetName, pet.notes].filter(Boolean).join(" · ");
       maybeAdd(pet.name || "Pet", pmeta || "Pet profile", "pets.html", "Pets");
     });
+
+    const techDoc = await dbGet("shared/tech_notes.json", {});
+    (techDoc.entries || []).forEach(entry => {
+      if (!entry) return;
+      const tagsS = (entry.tags || []).filter(Boolean).join(", ");
+      const tmeta = [entry.category, entry.url, entry.ipAddress, entry.deviceModel, entry.location, tagsS, entry.notes].filter(Boolean).join(" · ");
+      maybeAdd(entry.title || "Tech Note", tmeta || "Tech note", "tech-notes.html", "Tech Notes");
+    });
+    if (String(techDoc.notes || "").trim()) {
+      maybeAdd("General Tech Notes", String(techDoc.notes || "").trim(), "tech-notes.html", "Tech Notes");
+    }
 
     const vehDoc = await dbGet("shared/vehicles.json", {});
     (vehDoc.vehicles || []).forEach(vh => {
@@ -1680,6 +1692,12 @@
         page: "/vehicles.html",
         def: () => ({ version: 1, updatedAt: null, notes: "", vehicles: [] })
       },
+      "/api/shared/tech-notes": {
+        key: "shared/tech_notes.json",
+        area: "tech-notes",
+        page: "/tech-notes.html",
+        def: () => ({ version: 1, updatedAt: null, notes: "", entries: [] })
+      },
       "/api/shared/shopping": {
         key: "shared/shopping.json",
         area: "shopping",
@@ -2457,6 +2475,7 @@
     "/api/shared/storage",
     "/api/shared/pets",
     "/api/shared/vehicles",
+    "/api/shared/tech-notes",
     "/api/shared/contacts",
     "/api/shared/family-tree",
     "/api/shared/media",
@@ -2761,6 +2780,7 @@
       "/api/shared/storage",
       "/api/shared/pets",
       "/api/shared/vehicles",
+      "/api/shared/tech-notes",
       "/api/shared/contacts",
     "/api/shared/family-tree",
       "/api/shared/media",

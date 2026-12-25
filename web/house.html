@@ -245,6 +245,7 @@
       <a href="storage.html" class="sub-tab">Home Storage</a>
       <a href="pets.html" class="sub-tab">Pets</a>
       <a href="vehicles.html" class="sub-tab">Vehicles</a>
+      <a href="tech-notes.html" class="sub-tab">Tech Notes</a>
       <a href="housing.html" class="sub-tab">Housing Financial Model</a>
     </nav>
 
@@ -281,6 +282,14 @@
         </div>
         <div class="subpage-desc" id="vehiclesSummary">Track household vehicles, specs, registration/insurance, and service logs.</div>
         <span class="subpage-cta">Open Vehicles →</span>
+      </a>
+      <a href="tech-notes.html" class="subpage-card">
+        <div class="subpage-head">
+          <span class="subpage-title">Tech Notes</span>
+          <span class="badge accent" id="techNotesBadge">Loading...</span>
+        </div>
+        <div class="subpage-desc" id="techNotesSummary">Smart home devices, NAS setup URLs, local IPs, and network notes.</div>
+        <span class="subpage-cta">Open Tech Notes →</span>
       </a>
       <a href="housing.html" class="subpage-card purple-top" id="housingSubCard">
         <div class="subpage-head">
@@ -908,7 +917,28 @@
       }
     }
 
-    $("btnReload").onclick = () => { loadHouse(); loadMaintenancePreview(); loadStoragePreview(); loadPetsPreview(); loadVehiclesPreview(); showToast("Reloaded from disk"); };
+    async function loadTechNotesPreview() {
+      try {
+        const res = await fetch("/api/shared/tech-notes", { cache: "no-store" });
+        if (!res.ok) return;
+        const t = await res.json();
+        const entries = Array.isArray(t.entries) ? t.entries : [];
+        const links = entries.filter(e => e && String(e.url || "").trim()).length;
+        const badge = $("techNotesBadge");
+        badge.className = "badge accent";
+        badge.textContent = `${entries.length} note${entries.length === 1 ? "" : "s"}`;
+        if (entries.length) {
+          const names = entries.slice(0, 3).map(e => e.title).filter(Boolean).join(", ");
+          $("techNotesSummary").textContent = `${names}${entries.length > 3 ? "…" : ""}${links ? ` · ${links} link${links === 1 ? "" : "s"}` : ""}`;
+        } else {
+          $("techNotesSummary").textContent = "No tech notes logged yet. Add NAS URLs, smart home devices, and setup notes.";
+        }
+      } catch {
+        $("techNotesBadge").textContent = "Tech Notes";
+      }
+    }
+
+    $("btnReload").onclick = () => { loadHouse(); loadMaintenancePreview(); loadStoragePreview(); loadPetsPreview(); loadVehiclesPreview(); loadTechNotesPreview(); showToast("Reloaded from disk"); };
 
     applyThemeFromStorage();
     loadHouse();
@@ -916,6 +946,7 @@
     loadStoragePreview();
     loadPetsPreview();
     loadVehiclesPreview();
+    loadTechNotesPreview();
   </script>
   <script src="lifeos-session.js"></script>
 </body>

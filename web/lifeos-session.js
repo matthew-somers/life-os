@@ -10,6 +10,7 @@
     "/storage.html",
     "/pets.html",
     "/vehicles.html",
+    "/tech-notes.html",
     "/contacts.html",
     "/family-tree.html",
     "/media.html",
@@ -32,6 +33,7 @@
     "/storage.html",
     "/pets.html",
     "/vehicles.html",
+    "/tech-notes.html",
     "/housing.html",
     "/conflicts.html",
     "/intimacy.html",
@@ -50,6 +52,7 @@
     "/storage.html": "/house.html",
     "/pets.html": "/house.html",
     "/vehicles.html": "/house.html",
+    "/tech-notes.html": "/house.html",
     "/housing.html": "/house.html",
     "/conflicts.html": "/sync.html",
     "/intimacy.html": "/health.html",
@@ -1643,6 +1646,7 @@
         enabledSharedPaths.add("/storage.html");
         enabledSharedPaths.add("/pets.html");
         enabledSharedPaths.add("/vehicles.html");
+        enabledSharedPaths.add("/tech-notes.html");
       }
       if (enabledSharedPaths.has("/sync.html")) {
         enabledSharedPaths.add("/conflicts.html");
@@ -1899,6 +1903,7 @@
       pushJump("/storage.html", "Home Storage Inventory", "Home Sub-page");
       pushJump("/pets.html", "Pets & Food Schedule", "Home Sub-page");
       pushJump("/vehicles.html", "Vehicles", "Home Sub-page");
+      pushJump("/tech-notes.html", "Tech Notes", "Home Sub-page");
       pushJump("/conflicts.html", "Conflicts & Alignment", "Partner Sync Sub-page");
       pushJump("/intimacy.html", "Intimacy", "Health Sub-page");
       pushJump("/family-tree.html", "Family Tree", "People Sub-page");
@@ -2151,6 +2156,7 @@
         storage: "Home Storage",
         pets: "Pets",
         vehicles: "Vehicles",
+        "tech-notes": "Tech Notes",
         intimacy: "Intimacy",
         meals: "Meals",
         sync: "Weekly Sync",
