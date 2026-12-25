@@ -75,6 +75,7 @@ class InterstitialActivity : ComponentActivity() {
             InterstitialScreen(
                 payload = payload,
                 initialIndex = activeIndex.intValue,
+                onNextTip = { store.pickNextMessageIndex(payload.messages) },
                 onDismiss = { finishAndRemoveTask() }
             )
         }
@@ -90,7 +91,7 @@ class InterstitialActivity : ComponentActivity() {
 
     private fun resolveIndex(targetIntent: Intent?): Int {
         val raw = targetIntent?.getIntExtra(EXTRA_INDEX, -1) ?: -1
-        return if (raw in payload.messages.indices) raw else store.pickNextMessageIndex(payload.messages.size)
+        return if (raw in payload.messages.indices) raw else store.pickNextMessageIndex(payload.messages)
     }
 
     companion object {
@@ -102,6 +103,7 @@ class InterstitialActivity : ComponentActivity() {
 fun InterstitialScreen(
     payload: InterstitialPayload,
     initialIndex: Int,
+    onNextTip: () -> Int,
     onDismiss: () -> Unit
 ) {
     val colors = rememberLifeOsColors(payload)
@@ -280,7 +282,7 @@ fun InterstitialScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         OutlinedButton(
-                            onClick = { index = (index + 1) % messages.size },
+                            onClick = { index = onNextTip() },
                             modifier = Modifier.weight(1f),
                             border = BorderStroke(1.dp, colors.border),
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.text)

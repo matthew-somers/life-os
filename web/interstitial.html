@@ -814,6 +814,7 @@
 
   <script>
     const CACHE_KEY = "lifeos_interstitial_cache_v1";
+    const CYCLE_KEY = "lifeos_interstitial_cycle_v1";
     const COLOR_MAP = {
       accent: ["var(--accent)", "var(--accent-soft)"],
       green: ["var(--green)", "var(--green-soft)"],
@@ -918,6 +919,56 @@
       }, 100);
     }
 
+    function pickNextMessageIndex(messages) {
+      if (!Array.isArray(messages) || messages.length === 0) return 0;
+      if (messages.length === 1) {
+        try {
+          localStorage.setItem(CYCLE_KEY, JSON.stringify({ seenIds: [messages[0].id], lastShownId: messages[0].id }));
+        } catch {}
+        return 0;
+      }
+
+      let state = { seenIds: [], lastShownId: "" };
+      try {
+        const raw = localStorage.getItem(CYCLE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.seenIds)) {
+            state = { seenIds: parsed.seenIds, lastShownId: String(parsed.lastShownId || "") };
+          }
+        }
+      } catch {}
+
+      const currentIds = new Set(messages.map((m) => m.id));
+      const seenSet = new Set(state.seenIds.filter((id) => currentIds.has(id)));
+      const unseenIndices = [];
+      for (let i = 0; i < messages.length; i++) {
+        if (!seenSet.has(messages[i].id)) unseenIndices.push(i);
+      }
+
+      let chosenIdx;
+      if (unseenIndices.length > 0) {
+        // Show unseen tips first (including any newly synced tips after a completed cycle).
+        chosenIdx = unseenIndices[Math.floor(Math.random() * unseenIndices.length)];
+      } else {
+        // All tips seen; start a fresh random cycle without repeating the last-shown tip back-to-back.
+        seenSet.clear();
+        const candidates = [];
+        for (let i = 0; i < messages.length; i++) {
+          if (messages[i].id !== state.lastShownId) candidates.push(i);
+        }
+        const pool = candidates.length ? candidates : messages.map((_, i) => i);
+        chosenIdx = pool[Math.floor(Math.random() * pool.length)];
+      }
+
+      const chosenId = messages[chosenIdx].id;
+      seenSet.add(chosenId);
+      try {
+        localStorage.setItem(CYCLE_KEY, JSON.stringify({ seenIds: Array.from(seenSet), lastShownId: chosenId }));
+      } catch {}
+      return chosenIdx;
+    }
+
     async function loadData() {
       const syncLabel = document.getElementById("syncLabel");
       try {
@@ -965,8 +1016,7 @@
       }
 
       applyTheme(payload?.theme?.mode || "dark");
-      const nextId = payload?.next?.id;
-      const startIdx = nextId ? Math.max(0, payload.messages.findIndex((m) => m.id === nextId)) : 0;
+      const startIdx = pickNextMessageIndex(payload.messages);
       renderMessage(startIdx);
     }
 
@@ -1067,7 +1117,11 @@
     }
 
     // Event bindings
-    document.getElementById("nextBtn").addEventListener("click", () => renderMessage(currentIdx + 1));
+    document.getElementById("nextBtn").addEventListener("click", () => {
+      if (payload && Array.isArray(payload.messages) && payload.messages.length) {
+        renderMessage(pickNextMessageIndex(payload.messages));
+      }
+    });
     document.getElementById("continueBtn").addEventListener("click", () => {
       if (window.history.length > 1) {
         window.history.back();

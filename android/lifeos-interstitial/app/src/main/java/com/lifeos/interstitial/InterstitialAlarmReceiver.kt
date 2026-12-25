@@ -22,7 +22,7 @@ class InterstitialAlarmReceiver : BroadcastReceiver() {
         val payload = store.loadPayload()
         if (!store.enabled || !payload.enabled) return
 
-        val idx = store.pickNextMessageIndex(payload.messages.size)
+        val idx = store.pickNextMessageIndex(payload.messages)
         val msg = payload.messages.getOrNull(idx) ?: return
 
         ensureChannel(context)
