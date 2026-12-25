@@ -1,0 +1,1087 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Family Life OS — References</title>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#0d1117" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Life OS" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <link rel="icon" type="image/png" href="reminder.png" />
+  <style>
+    :root {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface-2: #1f2630;
+      --border: #2d3540;
+      --border-hover: #445060;
+      --text: #e6edf3;
+      --text-muted: #8b949e;
+      --accent: #58a6ff;
+      --accent-soft: rgba(88, 166, 255, 0.14);
+      --green: #3fb950;
+      --green-soft: rgba(63, 185, 80, 0.14);
+      --yellow: #d29922;
+      --yellow-soft: rgba(210, 153, 34, 0.15);
+      --red: #f85149;
+      --red-soft: rgba(248, 81, 73, 0.14);
+      --purple: #a371f7;
+      --purple-soft: rgba(163, 113, 247, 0.15);
+      --gray-soft: rgba(139, 148, 158, 0.16);
+      --radius: 10px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body.light {
+      --bg: #f6f8fa;
+      --surface: #ffffff;
+      --surface-2: #f0f3f6;
+      --border: #d0d7de;
+      --border-hover: #afb8c1;
+      --text: #1f2328;
+      --text-muted: #57606a;
+      --accent: #0969da;
+      --accent-soft: rgba(9, 105, 218, 0.1);
+      --green: #1a7f37;
+      --green-soft: rgba(26, 127, 55, 0.1);
+      --yellow: #9a6700;
+      --yellow-soft: rgba(154, 103, 0, 0.12);
+      --red: #cf222e;
+      --red-soft: rgba(207, 34, 46, 0.1);
+      --purple: #8250df;
+      --purple-soft: rgba(130, 80, 223, 0.12);
+      --gray-soft: rgba(87, 96, 106, 0.12);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg); color: var(--text); font-family: var(--sans);
+      font-size: 14px; line-height: 1.45; min-height: 100vh; padding: 20px;
+    }
+    .container { max-width: 1360px; margin: 0 auto; }
+
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--border); margin-bottom: 16px;
+    }
+    .title-group h1 { font-size: 20px; font-weight: 650; letter-spacing: -0.02em; }
+    .subtitle-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 3px; font-size: 12px; color: var(--text-muted); }
+    .sync-pill {
+      display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px;
+      border-radius: 99px; font-size: 11px; font-weight: 600; font-family: var(--mono);
+    }
+    .sync-pill.synced { background: var(--green-soft); color: var(--green); }
+    .sync-pill.local { background: var(--yellow-soft); color: var(--yellow); }
+
+    .header-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .reminder-thumb {
+      width: 52px; height: 52px; border-radius: 10px; object-fit: cover; object-position: center 35%;
+      border: 2px solid var(--accent); flex-shrink: 0;
+    }
+
+    button, select, input, textarea {
+      font-family: inherit; font-size: 13px; color: var(--text);
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 6px; padding: 6px 10px; outline: none;
+    }
+    button { cursor: pointer; font-weight: 500; }
+    button:hover, select:hover, input:focus, textarea:focus { border-color: var(--border-hover); }
+    button.primary { background: var(--accent); color: #fff; border-color: transparent; }
+    button.primary:hover { filter: brightness(1.08); }
+    button.small { padding: 4px 9px; font-size: 12px; }
+    button.danger { color: var(--red); }
+    button.danger:hover { border-color: var(--red); background: var(--red-soft); }
+
+    .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+    .tab-btn {
+      background: transparent; border: 1px solid transparent; color: var(--text-muted);
+      padding: 7px 14px; border-radius: 7px; font-weight: 600; text-decoration: none;
+      display: inline-flex; align-items: center; gap: 5px; font-size: 13px;
+    }
+    .tab-btn:hover { color: var(--text); border-color: var(--border); }
+    .tab-btn.active { background: var(--surface); border-color: var(--border); color: var(--text); }
+
+    .sub-tabs {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+      padding: 7px 10px; margin-bottom: 16px;
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+    }
+    .sub-tabs-label {
+      font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
+      color: var(--text-muted); margin-right: 4px;
+    }
+    .sub-tab {
+      background: transparent; border: 1px solid transparent; color: var(--text-muted);
+      font-size: 12.5px; font-weight: 600; padding: 5px 11px; border-radius: 7px;
+      display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
+    }
+    .sub-tab:hover { color: var(--text); background: var(--surface-2); border-color: var(--border); }
+    .sub-tab.active { color: var(--accent); background: var(--accent-soft); border-color: var(--accent); }
+    .sub-tab .count {
+      font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 99px;
+      background: var(--gray-soft); color: var(--text-muted); font-variant-numeric: tabular-nums;
+    }
+    .sub-tab.active .count { background: var(--accent); color: #fff; }
+    .sub-tab-add {
+      margin-left: auto; border-style: dashed; border-color: var(--border);
+      color: var(--text-muted); font-size: 12px; padding: 4px 10px;
+    }
+    .sub-tab-add:hover { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+
+    .cat-banner {
+      background: var(--surface); border: 1px solid var(--border); border-left: 4px solid var(--accent);
+      border-radius: var(--radius); padding: 14px 16px; margin-bottom: 14px;
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
+    }
+    .cat-banner-left { display: flex; flex-direction: column; gap: 3px; min-width: 220px; flex: 1; }
+    .cat-banner-title { font-size: 17px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+    .cat-banner-desc { font-size: 13px; color: var(--text-muted); }
+    .cat-banner-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+    .toolbar {
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between;
+      margin-bottom: 14px;
+    }
+    .toolbar-left { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; flex: 1; min-width: 240px; }
+    .toolbar input[type="search"] { flex: 1; min-width: 220px; max-width: 460px; }
+
+    .quick-add {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 14px 16px; margin-bottom: 16px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .quick-add-head {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px;
+    }
+    .quick-add-title { font-size: 13.5px; font-weight: 650; display: flex; align-items: center; gap: 6px; }
+    .quick-add-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .quick-add textarea { width: 100%; resize: vertical; min-height: 68px; line-height: 1.45; }
+    .quick-add-extra { display: none; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .quick-add-extra.open { display: grid; }
+    .quick-add-foot {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px;
+    }
+    .quick-add-hint { font-size: 11.5px; color: var(--text-muted); }
+
+    .section-block { margin-bottom: 22px; }
+    .section-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      margin-bottom: 10px; padding-bottom: 6px; border-bottom: 1px solid var(--border);
+    }
+    .section-title { font-size: 14.5px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+
+    .cards-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+      gap: 12px;
+    }
+    .ref-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 14px 16px; display: flex; flex-direction: column; gap: 10px;
+      transition: border-color 0.15s;
+    }
+    .ref-card:hover { border-color: var(--border-hover); }
+    .ref-card.pinned { border-top: 3px solid var(--yellow); }
+
+    .card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+    .card-title-wrap { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+    .card-title { font-size: 15px; font-weight: 650; word-break: break-word; }
+    .card-actions { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
+
+    .pin-btn {
+      background: transparent; border: 1px solid var(--border); color: var(--text-muted);
+      padding: 3px 7px; font-size: 12px; border-radius: 6px; line-height: 1.2;
+    }
+    .pin-btn.active { background: var(--yellow-soft); color: var(--yellow); border-color: var(--yellow); }
+
+    .badge {
+      display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px;
+      border-radius: 99px; font-size: 11px; font-weight: 600;
+      background: var(--gray-soft); color: var(--text-muted);
+    }
+    .badge.accent { background: var(--accent-soft); color: var(--accent); }
+    .badge.green { background: var(--green-soft); color: var(--green); }
+    .badge.yellow { background: var(--yellow-soft); color: var(--yellow); }
+    .badge.purple { background: var(--purple-soft); color: var(--purple); }
+
+    .formula-box {
+      display: flex; align-items: flex-start; justify-content: space-between; gap: 8px;
+      padding: 8px 11px; border-radius: 7px;
+      background: var(--bg); border: 1px solid var(--border); border-left: 3px solid var(--accent);
+    }
+    .formula-text {
+      font-family: var(--mono); font-size: 12.5px; font-weight: 600; color: var(--text);
+      white-space: pre-wrap; word-break: break-word; line-height: 1.5; flex: 1;
+    }
+
+    .body-text {
+      font-size: 13px; color: var(--text); white-space: pre-wrap; word-break: break-word;
+      line-height: 1.52;
+    }
+    .body-text a { color: var(--accent); text-decoration: none; }
+    .body-text a:hover { text-decoration: underline; }
+
+    .example-box {
+      background: var(--green-soft); border: 1px solid var(--border); border-left: 3px solid var(--green);
+      border-radius: 7px; padding: 8px 11px; font-size: 12.5px; line-height: 1.5;
+      white-space: pre-wrap; word-break: break-word;
+    }
+    .example-label {
+      display: block; font-size: 10.5px; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.05em; color: var(--green); margin-bottom: 3px;
+    }
+
+    .tags-row { display: flex; flex-wrap: wrap; gap: 5px; margin-top: auto; }
+    .tag-chip {
+      font-size: 11px; padding: 2px 8px; border-radius: 99px;
+      background: var(--accent-soft); color: var(--accent); font-weight: 500;
+      border: none; cursor: pointer;
+    }
+    .tag-chip:hover { filter: brightness(1.1); }
+
+    .panel {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 16px; margin-top: 18px;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .panel h2 {
+      font-size: 15px; font-weight: 650; display: flex; justify-content: space-between;
+      align-items: center; flex-wrap: wrap; gap: 8px;
+    }
+    .panel textarea { width: 100%; resize: vertical; min-height: 95px; font-family: inherit; line-height: 1.5; }
+
+    .other-matches {
+      background: var(--accent-soft); border: 1px solid var(--accent); border-radius: 8px;
+      padding: 8px 12px; margin-bottom: 12px; font-size: 12.5px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+    }
+
+    .empty-state {
+      background: var(--surface); border: 1px dashed var(--border); border-radius: var(--radius);
+      padding: 34px 20px; text-align: center; color: var(--text-muted);
+      display: flex; flex-direction: column; align-items: center; gap: 10px;
+    }
+    .empty-state h3 { color: var(--text); font-size: 15px; }
+
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.65);
+      display: none; align-items: center; justify-content: center; padding: 16px; z-index: 100;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      width: 100%; max-width: 600px; max-height: 92vh; overflow-y: auto;
+      padding: 18px; display: flex; flex-direction: column; gap: 12px;
+    }
+    .modal h3 { font-size: 16px; font-weight: 650; }
+    .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    .field.wide { grid-column: 1 / -1; }
+    .field label { font-size: 12px; font-weight: 600; color: var(--text-muted); }
+    .field input, .field select, .field textarea { width: 100%; }
+    .field textarea.mono { font-family: var(--mono); font-size: 12.5px; }
+    .field-check { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
+    .field-check input { width: auto; }
+    .modal-actions {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      padding-top: 8px; border-top: 1px solid var(--border);
+    }
+    .modal-actions-right { display: flex; gap: 8px; margin-left: auto; }
+
+    .toast {
+      position: fixed; bottom: 18px; right: 18px; background: var(--surface-2); border: 1px solid var(--accent);
+      color: var(--text); padding: 8px 14px; border-radius: 8px; font-size: 12px; font-weight: 600;
+      opacity: 0; pointer-events: none; transition: opacity 0.2s; z-index: 200;
+    }
+    .toast.show { opacity: 1; }
+
+    @media (max-width: 700px) {
+      body { padding: 12px; }
+      .cards-grid { grid-template-columns: 1fr; }
+      .form-grid, .quick-add-row, .quick-add-extra { grid-template-columns: 1fr; }
+      .sub-tab-add { margin-left: 0; }
+    }
+  </style>
+  <script src="lifeos-local.js"></script>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="title-group">
+        <h1>References</h1>
+        <div class="subtitle-row">
+          <span class="sync-pill local" id="syncPill">○ Connecting...</span>
+          <span id="updatedAtText">Shared file: references.json</span>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button class="primary" id="btnAddItem">+ Add Item</button>
+        <button id="btnAddCat">+ Category</button>
+        <button id="btnReload">Reload Disk</button>
+        <button id="btnTheme">Light / Dark</button>
+        <a href="reminder.png" target="_blank"><img src="reminder.png" alt="Reminder" class="reminder-thumb" /></a>
+      </div>
+    </header>
+
+    <nav class="tabs" data-lifeos-nav="shared"></nav>
+
+    <!-- Subcategory sub-pages bar -->
+    <nav class="sub-tabs" id="catTabs" aria-label="Reference subcategories"></nav>
+
+    <!-- Active Subcategory Header -->
+    <section class="cat-banner" id="catBanner" style="display:none;"></section>
+
+    <!-- Search Toolbar -->
+    <section class="toolbar">
+      <div class="toolbar-left">
+        <input type="search" id="searchInput" placeholder="Search formulas, concepts, examples, or tags…" />
+        <button type="button" class="small" id="btnClearSearch" style="display:none;">Clear</button>
+      </div>
+      <div style="font-size:12px; color:var(--text-muted);" id="countSummary"></div>
+    </section>
+
+    <!-- Cross-category search hint -->
+    <div class="other-matches" id="otherMatchesBar" style="display:none;"></div>
+
+    <!-- Inline Quick-Add Free-Form Text Item -->
+    <section class="quick-add" id="quickAddBox">
+      <div class="quick-add-head">
+        <div class="quick-add-title" id="quickAddTitle">+ Add Free-Form Item</div>
+        <div style="display:flex; gap:6px; align-items:center;">
+          <select id="qCategory" aria-label="Subcategory" style="display:none;"></select>
+          <button type="button" class="small" id="btnToggleQuickExtra">+ Formula / Example / Tags</button>
+        </div>
+      </div>
+      <input type="text" id="qTitle" placeholder="Title (optional — e.g., Voltage Divider, Tire Pressure Rule, Tip Shortcut)" />
+      <textarea id="qBody" rows="2" placeholder="Free-form text, notes, rule of thumb, or explanation..."></textarea>
+      <div class="quick-add-extra" id="quickExtraFields">
+        <input type="text" id="qFormula" placeholder="Formula / equation (optional) — e.g., V_out = V_in × R2 / (R1 + R2)" style="font-family:var(--mono); font-size:12.5px;" />
+        <input type="text" id="qTags" placeholder="Tags (comma-separated, optional) — e.g., circuit, diy" />
+        <textarea id="qExample" rows="2" style="grid-column:1 / -1;" placeholder="Example of use (optional) — e.g., With 12 V and two equal 10 kΩ resistors, V_out = 6 V."></textarea>
+      </div>
+      <div class="quick-add-foot">
+        <span class="quick-add-hint">Enter a title, free-form text, or formula — all other fields are optional.</span>
+        <button type="button" class="primary small" id="btnQuickSave">Add Item</button>
+      </div>
+    </section>
+
+    <!-- Reference Items Content -->
+    <main id="itemsRoot"></main>
+
+    <!-- Per-Subcategory Free-Form Notes Panel -->
+    <section class="panel" id="catNotesPanel" style="display:none;">
+      <h2>
+        <span id="catNotesHeading">Category Notes</span>
+        <button type="button" class="small primary" id="btnSaveCatNotes">Save Notes</button>
+      </h2>
+      <textarea id="fCatNotes" rows="4" placeholder="Add free-form scratchpad notes, lookup tables, personal rules of thumb, or links for this subcategory..."></textarea>
+    </section>
+  </div>
+
+  <!-- Add / Edit Reference Item Modal -->
+  <div class="modal-backdrop" id="itemModal">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="itemModalTitle">
+      <h3 id="itemModalTitle">Add Reference Item</h3>
+      <div class="form-grid">
+        <div class="field wide">
+          <label for="mCategory">Subcategory</label>
+          <select id="mCategory"></select>
+        </div>
+        <div class="field wide">
+          <label for="mTitle">Title</label>
+          <input type="text" id="mTitle" placeholder="e.g., Ohm's Law, Rule of 72, Wire Gauge Rule" />
+        </div>
+        <div class="field wide">
+          <label for="mFormula">Formula / Key Equation (optional)</label>
+          <textarea id="mFormula" class="mono" rows="2" placeholder="e.g., V = I × R   |   P = V × I"></textarea>
+        </div>
+        <div class="field wide">
+          <label for="mBody">Free-Form Text / Explanation</label>
+          <textarea id="mBody" rows="4" placeholder="Write concepts, definitions, rules of thumb, or any free-form notes..."></textarea>
+        </div>
+        <div class="field wide">
+          <label for="mExample">Example of Use (optional)</label>
+          <textarea id="mExample" rows="3" placeholder="Worked calculation or real-world example..."></textarea>
+        </div>
+        <div class="field wide">
+          <label for="mTags">Tags (comma-separated, optional)</label>
+          <input type="text" id="mTags" placeholder="e.g., voltage, power, breaker" />
+        </div>
+        <div class="field wide">
+          <label class="field-check">
+            <input type="checkbox" id="mPinned" />
+            <span>Pin to top of this subcategory</span>
+          </label>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="danger" id="btnDeleteItem" style="display:none;">Delete</button>
+        <div class="modal-actions-right">
+          <button type="button" id="btnCancelItem">Cancel</button>
+          <button type="button" class="primary" id="btnSaveItem">Save</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add / Edit Subcategory Modal -->
+  <div class="modal-backdrop" id="catModal">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="catModalTitle">
+      <h3 id="catModalTitle">New Subcategory</h3>
+      <div class="form-grid">
+        <div class="field">
+          <label for="cName">Subcategory Name *</label>
+          <input type="text" id="cName" placeholder="e.g., Chemistry, Cooking, Woodworking, Finance" />
+        </div>
+        <div class="field">
+          <label for="cIcon">Icon / Symbol (optional)</label>
+          <input type="text" id="cIcon" placeholder="e.g., 🧪, 📐, 🔧, 📖" maxlength="6" />
+        </div>
+        <div class="field wide">
+          <label for="cDesc">Short Description (optional)</label>
+          <input type="text" id="cDesc" placeholder="What belongs on this sub-page?" />
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="danger" id="btnDeleteCat" style="display:none;">Delete Subcategory</button>
+        <div class="modal-actions-right">
+          <button type="button" id="btnCancelCat">Cancel</button>
+          <button type="button" class="primary" id="btnSaveCat">Save</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const $ = id => document.getElementById(id);
+
+    let state = { version: 1, updatedAt: null, categories: [], items: [] };
+    let activeCatId = "";
+    let editingItemId = null;
+    let editingCatId = null;
+
+    function esc(s) {
+      return String(s ?? "").replace(/[&<>"']/g, c => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[c]));
+    }
+
+    function showToast(msg) {
+      const t = $("toast");
+      t.textContent = msg;
+      t.classList.add("show");
+      clearTimeout(showToast._timer);
+      showToast._timer = setTimeout(() => t.classList.remove("show"), 2200);
+    }
+
+    function applyThemeFromStorage() {
+      const saved = localStorage.getItem("lifeos_theme");
+      if (saved === "light") document.body.classList.add("light");
+      else document.body.classList.remove("light");
+    }
+
+    $("btnTheme").onclick = () => {
+      document.body.classList.toggle("light");
+      localStorage.setItem("lifeos_theme", document.body.classList.contains("light") ? "light" : "dark");
+    };
+
+    function setSyncPill(ok, text) {
+      const el = $("syncPill");
+      el.className = "sync-pill " + (ok ? "synced" : "local");
+      el.textContent = (ok ? "● " : "○ ") + text;
+    }
+
+    function linkifyText(raw) {
+      const escaped = esc(raw || "");
+      return escaped.replace(/(https?:\/\/[^\s<]+)/gi, (m) => {
+        return `<a href="${m}" target="_blank" rel="noopener noreferrer">${m}</a>`;
+      });
+    }
+
+    async function copyText(text, label) {
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast(`Copied ${label || "to clipboard"}`);
+      } catch {
+        showToast("Copy failed — select manually");
+      }
+    }
+
+    function slugify(name) {
+      const base = String(name || "").trim().toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "") || "category";
+      const existing = new Set((state.categories || []).map(c => c.id));
+      if (!existing.has(base)) return base;
+      let i = 2;
+      while (existing.has(`${base}-${i}`)) i++;
+      return `${base}-${i}`;
+    }
+
+    function getCategory(id) {
+      return (state.categories || []).find(c => c && c.id === id) || null;
+    }
+
+    function setActiveCategory(catId, updateUrl = true) {
+      activeCatId = catId;
+      try { localStorage.setItem("lifeos_references_cat", catId); } catch {}
+      if (updateUrl && window.history && window.history.replaceState) {
+        const url = new URL(window.location.href);
+        if (catId && catId !== "__all__") url.searchParams.set("cat", catId);
+        else url.searchParams.delete("cat");
+        window.history.replaceState({}, "", url.pathname + url.search);
+      }
+      renderAll();
+    }
+
+    function matchesQuery(item, q) {
+      if (!q) return true;
+      const cat = getCategory(item.categoryId);
+      const hay = [
+        item.title,
+        item.formula,
+        item.body,
+        item.example,
+        (item.tags || []).join(" "),
+        cat ? cat.name : ""
+      ].join(" ").toLowerCase();
+      return hay.includes(q);
+    }
+
+    function sortItems(list) {
+      return list.slice().sort((a, b) => {
+        const pa = a.pinned ? 0 : 1;
+        const pb = b.pinned ? 0 : 1;
+        if (pa !== pb) return pa - pb;
+        return 0;
+      });
+    }
+
+    function renderCategoryTabs() {
+      const cats = Array.isArray(state.categories) ? state.categories : [];
+      const items = Array.isArray(state.items) ? state.items : [];
+      const counts = {};
+      items.forEach(it => {
+        if (!it) return;
+        counts[it.categoryId] = (counts[it.categoryId] || 0) + 1;
+      });
+
+      const parts = [`<span class="sub-tabs-label">Sub-Pages</span>`];
+      cats.forEach(cat => {
+        const active = activeCatId === cat.id ? " active" : "";
+        const icon = cat.icon ? `${esc(cat.icon)} ` : "";
+        parts.push(`
+          <button type="button" class="sub-tab${active}" data-cat-tab="${esc(cat.id)}">
+            <span>${icon}${esc(cat.name)}</span>
+            <span class="count">${counts[cat.id] || 0}</span>
+          </button>
+        `);
+      });
+      parts.push(`
+        <button type="button" class="sub-tab${activeCatId === "__all__" ? " active" : ""}" data-cat-tab="__all__">
+          <span>All</span>
+          <span class="count">${items.length}</span>
+        </button>
+      `);
+      parts.push(`<button type="button" class="sub-tab sub-tab-add" id="btnSubTabAddCat">+ New Sub-Page</button>`);
+      $("catTabs").innerHTML = parts.join("");
+    }
+
+    function syncCategorySelects() {
+      const cats = Array.isArray(state.categories) ? state.categories : [];
+      const opts = cats.map(c => `<option value="${esc(c.id)}">${c.icon ? esc(c.icon) + " " : ""}${esc(c.name)}</option>`).join("");
+      $("mCategory").innerHTML = opts;
+      $("qCategory").innerHTML = opts;
+      if (activeCatId && activeCatId !== "__all__" && cats.some(c => c.id === activeCatId)) {
+        $("qCategory").value = activeCatId;
+        $("qCategory").style.display = "none";
+      } else {
+        $("qCategory").style.display = cats.length ? "inline-block" : "none";
+      }
+    }
+
+    function renderCard(item, showCatBadge) {
+      const cat = getCategory(item.categoryId);
+      const tags = Array.isArray(item.tags) ? item.tags.filter(Boolean) : [];
+      const hasTitle = Boolean(String(item.title || "").trim());
+      return `
+        <article class="ref-card ${item.pinned ? "pinned" : ""}" data-id="${esc(item.id)}">
+          <div class="card-top">
+            <div class="card-title-wrap">
+              ${hasTitle
+                ? `<div class="card-title">${esc(item.title)}</div>`
+                : `<div class="card-title" style="color:var(--text-muted); font-size:13px; font-weight:600;">Note</div>`}
+              ${showCatBadge && cat ? `
+                <div><span class="badge accent">${cat.icon ? esc(cat.icon) + " " : ""}${esc(cat.name)}</span></div>
+              ` : ""}
+            </div>
+            <div class="card-actions">
+              <button type="button" class="pin-btn ${item.pinned ? "active" : ""}" data-action="pin" data-id="${esc(item.id)}" title="${item.pinned ? "Unpin" : "Pin to top"}">${item.pinned ? "★" : "☆"}</button>
+              <button type="button" class="small" data-action="edit" data-id="${esc(item.id)}">Edit</button>
+            </div>
+          </div>
+
+          ${String(item.formula || "").trim() ? `
+            <div class="formula-box">
+              <div class="formula-text">${esc(item.formula)}</div>
+              <button type="button" class="small" data-action="copy-formula" data-val="${esc(item.formula)}" title="Copy formula">Copy</button>
+            </div>
+          ` : ""}
+
+          ${String(item.body || "").trim() ? `
+            <div class="body-text">${linkifyText(item.body)}</div>
+          ` : ""}
+
+          ${String(item.example || "").trim() ? `
+            <div class="example-box">
+              <span class="example-label">Example</span>
+              ${linkifyText(item.example)}
+            </div>
+          ` : ""}
+
+          ${tags.length ? `
+            <div class="tags-row">
+              ${tags.map(t => `<button type="button" class="tag-chip" data-action="filter-tag" data-tag="${esc(t)}">#${esc(t)}</button>`).join("")}
+            </div>
+          ` : ""}
+        </article>
+      `;
+    }
+
+    function renderAll() {
+      const cats = Array.isArray(state.categories) ? state.categories.filter(c => c && c.id) : [];
+      const items = Array.isArray(state.items) ? state.items.filter(it => it && typeof it === "object") : [];
+
+      if (!activeCatId || (activeCatId !== "__all__" && !cats.some(c => c.id === activeCatId))) {
+        activeCatId = cats.length ? cats[0].id : "__all__";
+      }
+
+      $("updatedAtText").textContent = state.updatedAt
+        ? `Updated ${new Date(state.updatedAt).toLocaleString()}`
+        : "Shared file: references.json";
+
+      renderCategoryTabs();
+      syncCategorySelects();
+
+      const activeCat = activeCatId !== "__all__" ? getCategory(activeCatId) : null;
+      const banner = $("catBanner");
+      if (activeCat) {
+        const catCount = items.filter(it => it.categoryId === activeCat.id).length;
+        banner.style.display = "flex";
+        banner.innerHTML = `
+          <div class="cat-banner-left">
+            <div class="cat-banner-title">
+              <span>${activeCat.icon ? esc(activeCat.icon) + " " : ""}${esc(activeCat.name)}</span>
+              <span class="badge accent">${catCount} ${catCount === 1 ? "item" : "items"}</span>
+            </div>
+            ${activeCat.description ? `<div class="cat-banner-desc">${esc(activeCat.description)}</div>` : ""}
+          </div>
+          <div class="cat-banner-actions">
+            <button type="button" class="small" id="btnEditActiveCat">Edit Sub-Page</button>
+          </div>
+        `;
+        $("btnEditActiveCat").onclick = () => openCatModal(activeCat.id);
+        $("quickAddTitle").textContent = `+ Add Free-Form Item to ${activeCat.name}`;
+        $("btnQuickSave").textContent = `Add to ${activeCat.name}`;
+        $("catNotesPanel").style.display = "flex";
+        $("catNotesHeading").textContent = `${activeCat.icon ? activeCat.icon + " " : ""}${activeCat.name} — Free-Form Scratchpad`;
+        $("fCatNotes").value = activeCat.notes || "";
+      } else {
+        banner.style.display = "none";
+        $("quickAddTitle").textContent = "+ Add Free-Form Item";
+        $("btnQuickSave").textContent = "Add Item";
+        $("catNotesPanel").style.display = "none";
+      }
+
+      const q = ($("searchInput").value || "").trim().toLowerCase();
+      $("btnClearSearch").style.display = q ? "inline-flex" : "none";
+
+      const scopedItems = activeCat
+        ? items.filter(it => it.categoryId === activeCat.id)
+        : items;
+      const filtered = scopedItems.filter(it => matchesQuery(it, q));
+
+      $("countSummary").textContent = q
+        ? `${filtered.length} of ${scopedItems.length} shown`
+        : `${scopedItems.length} ${scopedItems.length === 1 ? "item" : "items"}${activeCat ? "" : ` across ${cats.length} subcategories`}`;
+
+      // Show cross-category hint when searching inside a single subcategory
+      const otherBar = $("otherMatchesBar");
+      if (q && activeCat) {
+        const otherCount = items.filter(it => it.categoryId !== activeCat.id && matchesQuery(it, q)).length;
+        if (otherCount > 0) {
+          otherBar.style.display = "flex";
+          otherBar.innerHTML = `
+            <span>Also found <strong>${otherCount}</strong> matching ${otherCount === 1 ? "item" : "items"} in other subcategories.</span>
+            <button type="button" class="small primary" id="btnSwitchAllSearch">View All Matches</button>
+          `;
+          $("btnSwitchAllSearch").onclick = () => setActiveCategory("__all__");
+        } else {
+          otherBar.style.display = "none";
+        }
+      } else {
+        otherBar.style.display = "none";
+      }
+
+      const root = $("itemsRoot");
+      if (!scopedItems.length) {
+        root.innerHTML = `
+          <div class="empty-state">
+            <h3>No items in ${activeCat ? esc(activeCat.name) : "References"} yet</h3>
+            <p>Use the free-form box above or click <strong>+ Add Item</strong> to add formulas, ideas, notes, or examples.</p>
+          </div>
+        `;
+        return;
+      }
+
+      if (!filtered.length) {
+        root.innerHTML = `
+          <div class="empty-state">
+            <h3>No matching items</h3>
+            <p>Try a different search term or check <strong>All</strong> subcategories.</p>
+          </div>
+        `;
+        return;
+      }
+
+      if (activeCat) {
+        const sorted = sortItems(filtered);
+        root.innerHTML = `<div class="cards-grid">${sorted.map(it => renderCard(it, false)).join("")}</div>`;
+        return;
+      }
+
+      // All view: group by subcategory
+      const groups = new Map();
+      cats.forEach(c => groups.set(c.id, []));
+      filtered.forEach(it => {
+        const cid = groups.has(it.categoryId) ? it.categoryId : "__other__";
+        if (!groups.has(cid)) groups.set(cid, []);
+        groups.get(cid).push(it);
+      });
+
+      let html = "";
+      groups.forEach((list, cid) => {
+        if (!list.length) return;
+        const cat = getCategory(cid);
+        const label = cat ? `${cat.icon ? esc(cat.icon) + " " : ""}${esc(cat.name)}` : "Uncategorized";
+        html += `
+          <section class="section-block">
+            <div class="section-head">
+              <div class="section-title">${label} <span class="badge">${list.length}</span></div>
+              ${cat ? `<button type="button" class="small" data-open-cat="${esc(cat.id)}">Open Sub-Page →</button>` : ""}
+            </div>
+            <div class="cards-grid">${sortItems(list).map(it => renderCard(it, false)).join("")}</div>
+          </section>
+        `;
+      });
+      root.innerHTML = html;
+    }
+
+    async function saveReferences(toastMsg) {
+      setSyncPill(false, "Saving...");
+      try {
+        const res = await fetch("/api/shared/references", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(state)
+        });
+        if (!res.ok) throw new Error("Save failed");
+        const out = await res.json().catch(() => ({}));
+        state.updatedAt = out.updatedAt || new Date().toISOString();
+        setSyncPill(true, "Synced");
+        renderAll();
+        if (toastMsg) showToast(toastMsg);
+      } catch {
+        setSyncPill(false, "Save failed");
+        showToast("Could not save references");
+      }
+    }
+
+    // Inline Quick Add
+    $("btnToggleQuickExtra").onclick = () => {
+      const box = $("quickExtraFields");
+      const open = box.classList.toggle("open");
+      $("btnToggleQuickExtra").textContent = open ? "− Hide Formula / Example" : "+ Formula / Example / Tags";
+    };
+
+    $("btnQuickSave").onclick = async () => {
+      const title = $("qTitle").value.trim();
+      const body = $("qBody").value.trim();
+      const formula = $("qFormula").value.trim();
+      const example = $("qExample").value.trim();
+      const tags = $("qTags").value.split(",").map(t => t.trim()).filter(Boolean);
+      if (!title && !body && !formula) {
+        showToast("Enter a title, free-form text, or formula");
+        $("qBody").focus();
+        return;
+      }
+      const targetCatId = (activeCatId && activeCatId !== "__all__")
+        ? activeCatId
+        : ($("qCategory").value || (state.categories[0] && state.categories[0].id) || "");
+      if (!targetCatId) {
+        showToast("Create a subcategory first");
+        return;
+      }
+      const now = new Date().toISOString();
+      state.items = Array.isArray(state.items) ? state.items : [];
+      state.items.push({
+        id: "ref-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+        categoryId: targetCatId,
+        title,
+        formula,
+        body,
+        example,
+        tags,
+        pinned: false,
+        createdAt: now,
+        updatedAt: now
+      });
+      $("qTitle").value = "";
+      $("qBody").value = "";
+      $("qFormula").value = "";
+      $("qExample").value = "";
+      $("qTags").value = "";
+      renderAll();
+      await saveReferences("Reference item added");
+    };
+
+    // Per-subcategory scratchpad notes
+    $("btnSaveCatNotes").onclick = async () => {
+      const cat = getCategory(activeCatId);
+      if (!cat) return;
+      cat.notes = $("fCatNotes").value.trim();
+      await saveReferences(`${cat.name} notes saved`);
+    };
+
+    // Item Modal
+    function openItemModal(id) {
+      editingItemId = id || null;
+      const rec = id ? (state.items || []).find(it => it.id === id) : null;
+      syncCategorySelects();
+      $("itemModalTitle").textContent = rec ? "Edit Reference Item" : "Add Reference Item";
+      const defaultCat = rec?.categoryId
+        || (activeCatId && activeCatId !== "__all__" ? activeCatId : (state.categories[0]?.id || ""));
+      $("mCategory").value = defaultCat;
+      $("mTitle").value = rec?.title || "";
+      $("mFormula").value = rec?.formula || "";
+      $("mBody").value = rec?.body || "";
+      $("mExample").value = rec?.example || "";
+      $("mTags").value = Array.isArray(rec?.tags) ? rec.tags.join(", ") : "";
+      $("mPinned").checked = Boolean(rec?.pinned);
+      $("btnDeleteItem").style.display = rec ? "inline-flex" : "none";
+      $("itemModal").classList.add("open");
+      setTimeout(() => $("mTitle").focus(), 30);
+    }
+
+    function closeItemModal() {
+      $("itemModal").classList.remove("open");
+      editingItemId = null;
+    }
+
+    $("btnAddItem").onclick = () => openItemModal(null);
+    $("btnCancelItem").onclick = closeItemModal;
+    $("itemModal").onclick = (e) => { if (e.target === $("itemModal")) closeItemModal(); };
+
+    $("btnSaveItem").onclick = async () => {
+      const title = $("mTitle").value.trim();
+      const formula = $("mFormula").value.trim();
+      const body = $("mBody").value.trim();
+      const example = $("mExample").value.trim();
+      const categoryId = $("mCategory").value;
+      if (!title && !body && !formula) {
+        showToast("Enter a title, free-form text, or formula");
+        $("mTitle").focus();
+        return;
+      }
+      const now = new Date().toISOString();
+      const existing = editingItemId ? (state.items || []).find(it => it.id === editingItemId) : null;
+      const tags = $("mTags").value.split(",").map(t => t.trim()).filter(Boolean);
+      const rec = {
+        id: editingItemId || ("ref-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)),
+        categoryId,
+        title,
+        formula,
+        body,
+        example,
+        tags,
+        pinned: $("mPinned").checked,
+        createdAt: existing?.createdAt || now,
+        updatedAt: now
+      };
+      state.items = Array.isArray(state.items) ? state.items : [];
+      if (editingItemId) {
+        const idx = state.items.findIndex(it => it.id === editingItemId);
+        if (idx >= 0) state.items[idx] = rec;
+        else state.items.push(rec);
+      } else {
+        state.items.push(rec);
+      }
+      closeItemModal();
+      renderAll();
+      await saveReferences(existing ? "Reference item updated" : "Reference item added");
+    };
+
+    $("btnDeleteItem").onclick = async () => {
+      if (!editingItemId) return;
+      state.items = (state.items || []).filter(it => it.id !== editingItemId);
+      closeItemModal();
+      renderAll();
+      await saveReferences("Reference item removed");
+    };
+
+    // Category Modal
+    function openCatModal(id) {
+      editingCatId = id || null;
+      const cat = id ? getCategory(id) : null;
+      $("catModalTitle").textContent = cat ? "Edit Subcategory" : "New Subcategory";
+      $("cName").value = cat?.name || "";
+      $("cIcon").value = cat?.icon || "";
+      $("cDesc").value = cat?.description || "";
+      $("btnDeleteCat").style.display = cat && (state.categories || []).length > 1 ? "inline-flex" : "none";
+      $("catModal").classList.add("open");
+      setTimeout(() => $("cName").focus(), 30);
+    }
+
+    function closeCatModal() {
+      $("catModal").classList.remove("open");
+      editingCatId = null;
+    }
+
+    $("btnAddCat").onclick = () => openCatModal(null);
+    $("btnCancelCat").onclick = closeCatModal;
+    $("catModal").onclick = (e) => { if (e.target === $("catModal")) closeCatModal(); };
+
+    $("btnSaveCat").onclick = async () => {
+      const name = $("cName").value.trim();
+      if (!name) { showToast("Enter a subcategory name"); $("cName").focus(); return; }
+      const icon = $("cIcon").value.trim();
+      const description = $("cDesc").value.trim();
+      state.categories = Array.isArray(state.categories) ? state.categories : [];
+      if (editingCatId) {
+        const cat = getCategory(editingCatId);
+        if (cat) {
+          cat.name = name;
+          cat.icon = icon;
+          cat.description = description;
+        }
+        closeCatModal();
+        renderAll();
+        await saveReferences("Subcategory updated");
+      } else {
+        const newId = slugify(name);
+        state.categories.push({ id: newId, name, icon, description, notes: "" });
+        closeCatModal();
+        setActiveCategory(newId);
+        await saveReferences(`Added "${name}" sub-page`);
+      }
+    };
+
+    $("btnDeleteCat").onclick = async () => {
+      if (!editingCatId) return;
+      const cat = getCategory(editingCatId);
+      const itemCount = (state.items || []).filter(it => it.categoryId === editingCatId).length;
+      const msg = itemCount
+        ? `Delete "${cat?.name || editingCatId}" and its ${itemCount} ${itemCount === 1 ? "item" : "items"}?`
+        : `Delete "${cat?.name || editingCatId}"?`;
+      if (!window.confirm(msg)) return;
+      state.categories = (state.categories || []).filter(c => c.id !== editingCatId);
+      state.items = (state.items || []).filter(it => it.categoryId !== editingCatId);
+      const nextCat = state.categories[0]?.id || "__all__";
+      closeCatModal();
+      setActiveCategory(nextCat);
+      await saveReferences("Subcategory deleted");
+    };
+
+    // Event delegation for tabs & cards
+    $("catTabs").onclick = (e) => {
+      if (e.target.closest("#btnSubTabAddCat")) {
+        openCatModal(null);
+        return;
+      }
+      const btn = e.target.closest("[data-cat-tab]");
+      if (btn) setActiveCategory(btn.dataset.catTab);
+    };
+
+    $("itemsRoot").onclick = async (e) => {
+      const openCat = e.target.closest("[data-open-cat]");
+      if (openCat) {
+        setActiveCategory(openCat.dataset.openCat);
+        return;
+      }
+      const target = e.target.closest("[data-action]");
+      if (!target) return;
+      const action = target.dataset.action;
+      if (action === "edit") {
+        openItemModal(target.dataset.id);
+      } else if (action === "pin") {
+        const rec = (state.items || []).find(it => it.id === target.dataset.id);
+        if (!rec) return;
+        rec.pinned = !rec.pinned;
+        rec.updatedAt = new Date().toISOString();
+        renderAll();
+        await saveReferences(rec.pinned ? "Pinned to top" : "Unpinned");
+      } else if (action === "copy-formula") {
+        await copyText(target.dataset.val || "", "formula");
+      } else if (action === "filter-tag") {
+        $("searchInput").value = target.dataset.tag || "";
+        renderAll();
+      }
+    };
+
+    $("searchInput").oninput = renderAll;
+    $("btnClearSearch").onclick = () => {
+      $("searchInput").value = "";
+      renderAll();
+    };
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        closeItemModal();
+        closeCatModal();
+      }
+    });
+
+    async function loadReferences() {
+      setSyncPill(false, "Loading...");
+      try {
+        const res = await fetch("/api/shared/references", { cache: "no-store" });
+        if (!res.ok) throw new Error("Failed");
+        const data = await res.json();
+        state = {
+          version: data.version || 1,
+          updatedAt: data.updatedAt || null,
+          categories: Array.isArray(data.categories) ? data.categories : [],
+          items: Array.isArray(data.items) ? data.items : []
+        };
+        const urlCat = new URLSearchParams(window.location.search).get("cat") || "";
+        const savedCat = localStorage.getItem("lifeos_references_cat") || "";
+        if (urlCat && (urlCat === "__all__" || state.categories.some(c => c.id === urlCat))) {
+          activeCatId = urlCat;
+        } else if (!activeCatId) {
+          if (savedCat && (savedCat === "__all__" || state.categories.some(c => c.id === savedCat))) {
+            activeCatId = savedCat;
+          } else {
+            activeCatId = state.categories[0]?.id || "__all__";
+          }
+        }
+        setSyncPill(true, "Synced");
+        renderAll();
+      } catch {
+        setSyncPill(false, "Offline");
+        renderAll();
+      }
+    }
+
+    $("btnReload").onclick = () => { loadReferences(); showToast("Reloaded from disk"); };
+
+    applyThemeFromStorage();
+    loadReferences();
+  </script>
+  <script src="lifeos-session.js"></script>
+</body>
+</html>

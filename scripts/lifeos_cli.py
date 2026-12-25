@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import secrets
 import sys
 import time
@@ -905,6 +906,18 @@ def cmd_read(args: argparse.Namespace) -> int:
             "entries": entries,
         }
 
+    elif mod == "references":
+        rd = srv.load_json(srv.REFERENCES_FILE, srv.default_references_data())
+        cats = [c for c in (rd.get("categories") or []) if isinstance(c, dict)]
+        items = [it for it in (rd.get("items") or []) if isinstance(it, dict)]
+        result = {
+            "updatedAt": rd.get("updatedAt"),
+            "categoryCount": len(cats),
+            "itemCount": len(items),
+            "categories": cats,
+            "items": items,
+        }
+
     elif mod == "vehicles":
         vd = srv.load_json(srv.VEHICLES_FILE, srv.default_vehicles_data())
         vehs = [v for v in (vd.get("vehicles") or []) if isinstance(v, dict)]
@@ -1316,6 +1329,41 @@ def _render_module_md(mod: str, data: dict, show_all: bool = False) -> str:
                 lines.append(f"- **Notes:** {e['notes']}")
         if str(data.get("notes") or "").strip():
             lines.append(f"\n## General Tech Notes\n{data['notes']}")
+        return "\n".join(lines) + "\n"
+
+    if mod == "references":
+        cats = [c for c in (data.get("categories") or []) if isinstance(c, dict)]
+        items = [it for it in (data.get("items") or []) if isinstance(it, dict)]
+        lines.append(f"# References ({len(cats)} subcategories · {len(items)} items)")
+        if not cats and not items:
+            lines.append("\nNo reference items yet.")
+            return "\n".join(lines) + "\n"
+        by_cat: dict[str, list[dict]] = {}
+        for it in items:
+            by_cat.setdefault(str(it.get("categoryId") or ""), []).append(it)
+        for cat in cats:
+            cid = str(cat.get("id") or "")
+            cname = str(cat.get("name") or cid).strip()
+            icon = f"{cat['icon']} " if str(cat.get("icon") or "").strip() else ""
+            citems = by_cat.pop(cid, [])
+            lines.append(f"\n## {icon}{cname} ({len(citems)}) (`{cid}`)")
+            if str(cat.get("description") or "").strip():
+                lines.append(f"*{cat['description']}*")
+            for it in sorted(citems, key=lambda x: (0 if x.get("pinned") else 1)):
+                pin_s = " ★" if it.get("pinned") else ""
+                title = str(it.get("title") or "").strip() or "Note"
+                lines.append(f"\n### {title}{pin_s} (`{it.get('id', '')}`)")
+                if str(it.get("formula") or "").strip():
+                    lines.append(f"- **Formula:** `{it['formula']}`")
+                if str(it.get("body") or "").strip():
+                    lines.append(f"- **Details:** {it['body']}")
+                if str(it.get("example") or "").strip():
+                    lines.append(f"- **Example:** {it['example']}")
+                tags = [str(t).strip() for t in (it.get("tags") or []) if str(t or "").strip()]
+                if tags:
+                    lines.append(f"- **Tags:** {', '.join('#' + t for t in tags)}")
+            if str(cat.get("notes") or "").strip():
+                lines.append(f"\n- **Sub-page Notes:** {cat['notes']}")
         return "\n".join(lines) + "\n"
 
     if mod == "storage":
@@ -2375,6 +2423,63 @@ def cmd_tech_note_add(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_reference_add(args: argparse.Namespace) -> int:
+    hh = _require_enrolled()
+    pid, _ = _resolve_profile(hh, args.profile)
+    old_data = srv.load_json(srv.REFERENCES_FILE, srv.default_references_data())
+    new_data = json.loads(json.dumps(old_data))
+    cats = new_data.setdefault("categories", [])
+    raw_cat = args.category.strip()
+    if not raw_cat:
+        raise SystemExit("Error: --category is required")
+    cat_obj = None
+    for c in cats:
+        if not isinstance(c, dict):
+            continue
+        if str(c.get("id") or "").lower() == raw_cat.lower() or str(c.get("name") or "").lower() == raw_cat.lower():
+            cat_obj = c
+            break
+    if cat_obj is None:
+        slug = re.sub(r"[^a-z0-9]+", "-", raw_cat.lower()).strip("-") or f"cat-{secrets.token_hex(2)}"
+        existing_ids = {str(c.get("id") or "") for c in cats if isinstance(c, dict)}
+        base_slug = slug
+        idx = 2
+        while slug in existing_ids:
+            slug = f"{base_slug}-{idx}"
+            idx += 1
+        cat_obj = {"id": slug, "name": raw_cat, "icon": "", "description": "", "notes": ""}
+        cats.append(cat_obj)
+    title = args.title.strip()
+    body = args.body.strip()
+    formula = args.formula.strip()
+    if not title and not body and not formula:
+        raise SystemExit("Error: provide at least one of --title, --body, or --formula")
+    now = srv.now_iso()
+    item_id = f"ref-{secrets.token_hex(3)}"
+    tags = [t.strip() for t in (args.tags or "").split(",") if t.strip()]
+    rec = {
+        "id": item_id,
+        "categoryId": cat_obj["id"],
+        "title": title,
+        "formula": formula,
+        "body": body,
+        "example": args.example.strip(),
+        "tags": tags,
+        "pinned": bool(args.pinned),
+        "createdAt": now,
+        "updatedAt": now,
+    }
+    new_data.setdefault("items", []).append(rec)
+    new_data["updatedAt"] = now
+    srv.atomic_write_json(srv.REFERENCES_FILE, new_data)
+    summary, details = srv.summarize_shared_change(hh, "references", old_data, new_data)
+    if summary:
+        srv.append_activity(hh, pid, args.source, "references", "/references.html", summary, details)
+    label = title or (body[:50] + ("…" if len(body) > 50 else "")) or formula
+    print(f"Added reference `{item_id}` to {cat_obj['name']}: {label}")
+    return 0
+
+
 def cmd_maintenance_done(args: argparse.Namespace) -> int:
     hh = _require_enrolled()
     pid, member = _resolve_profile(hh, args.profile)
@@ -2962,6 +3067,7 @@ def build_parser() -> argparse.ArgumentParser:
             "contacts",
             "family-tree",
             "media",
+            "references",
             "diary",
             "intimacy",
             "sync",
@@ -3151,6 +3257,18 @@ def build_parser() -> argparse.ArgumentParser:
     stna.add_argument("--notes", default="")
     stna.add_argument("--source", default="chat")
     stna.set_defaults(func=cmd_tech_note_add)
+
+    sref = sub.add_parser("reference-add", help="Add a formula or free-form reference item to shared/references.json + log activity.")
+    sref.add_argument("--profile", required=True)
+    sref.add_argument("--category", required=True, help="Subcategory id or name (e.g., electricity, physics, unit-conversion, math, or a new name).")
+    sref.add_argument("--title", default="", help="Optional item title.")
+    sref.add_argument("--body", default="", help="Free-form text / explanation.")
+    sref.add_argument("--formula", default="", help="Optional formula or equation.")
+    sref.add_argument("--example", default="", help="Optional worked example.")
+    sref.add_argument("--tags", default="", help="Optional comma-separated tags.")
+    sref.add_argument("--pinned", action="store_true", help="Pin item to top of subcategory.")
+    sref.add_argument("--source", default="chat")
+    sref.set_defaults(func=cmd_reference_add)
 
     sva = sub.add_parser("vehicle-add", help="Add a vehicle to shared/vehicles.json + log activity.")
     sva.add_argument("--profile", required=True)

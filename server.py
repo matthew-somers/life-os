@@ -65,6 +65,7 @@ STORAGE_FILE = DATA_DIR / "shared" / "storage.json"
 PETS_FILE = DATA_DIR / "shared" / "pets.json"
 VEHICLES_FILE = DATA_DIR / "shared" / "vehicles.json"
 TECH_NOTES_FILE = DATA_DIR / "shared" / "tech_notes.json"
+REFERENCES_FILE = DATA_DIR / "shared" / "references.json"
 CONTACTS_FILE = DATA_DIR / "shared" / "contacts.json"
 FAMILY_TREE_FILE = DATA_DIR / "shared" / "family_tree.json"
 MEDIA_FILE = DATA_DIR / "shared" / "media.json"
@@ -114,6 +115,7 @@ SHARED_PAGES = {
     "/contacts.html",
     "/family-tree.html",
     "/media.html",
+    "/references.html",
     "/diary.html",
     "/sync.html",
     "/conflicts.html",
@@ -132,6 +134,7 @@ CHILD_SELECTABLE_PAGES = (
     {"path": "/meals.html", "label": "Weekly Meals"},
     {"path": "/shopping.html", "label": "Shopping List"},
     {"path": "/media.html", "label": "Media & Books"},
+    {"path": "/references.html", "label": "References"},
     {"path": "/priorities.html", "label": "Priority Goals"},
     {"path": "/contacts.html", "label": "Contacts"},
     {"path": "/family-tree.html", "label": "Family Tree"},
@@ -155,6 +158,7 @@ SHARED_API_PAGE_MAP = {
     "/api/shared/contacts": "/contacts.html",
     "/api/shared/family-tree": "/family-tree.html",
     "/api/shared/media": "/media.html",
+    "/api/shared/references": "/references.html",
     "/api/shared/diary": "/diary.html",
     "/api/shared/intimacy": "/intimacy.html",
 }
@@ -701,6 +705,7 @@ def _default_household() -> dict:
                 {"id": "contacts", "label": "People", "href": "/contacts.html", "enabled": True, "status": "active"},
                 {"id": "family-tree", "label": "Family Tree", "href": "/family-tree.html", "enabled": True, "status": "active"},
                 {"id": "media", "label": "Media", "href": "/media.html", "enabled": True, "status": "active"},
+                {"id": "references", "label": "References", "href": "/references.html", "enabled": True, "status": "active"},
                 {"id": "diary", "label": "Diary", "href": "/diary.html", "enabled": True, "status": "active"},
             ],
         },
@@ -930,6 +935,7 @@ MODULE_AI_CONSENT_PAGES: dict[str, tuple[str, ...]] = {
     "contacts": ("/contacts.html",),
     "family-tree": ("/family-tree.html",),
     "media": ("/media.html",),
+    "references": ("/references.html",),
     "diary": ("/diary.html",),
     "private-diary": ("/diary.html",),
     "intimacy": ("/intimacy.html",),
@@ -1882,6 +1888,41 @@ def summarize_shared_change(hh: dict, area: str, old_data: dict, new_data: dict)
         if not details and str(old_data.get("notes") or "") != str(new_data.get("notes") or ""):
             details.append("Updated general tech notes")
         summary = details[0] if len(details) == 1 else f"Updated Tech Notes ({len(details) or 1} changes)"
+        return summary, details
+
+    if area == "references":
+        if not old_data:
+            old_data = default_references_data()
+        old_cats = {str(c.get("id")): c for c in (old_data.get("categories") or []) if isinstance(c, dict) and c.get("id")}
+        new_cats = {str(c.get("id")): c for c in (new_data.get("categories") or []) if isinstance(c, dict) and c.get("id")}
+        cat_names = {cid: str(c.get("name") or cid).strip() for cid, c in new_cats.items()}
+        for cid, cat in new_cats.items():
+            cname = _trunc(cat.get("name") or cid, 45)
+            if cid not in old_cats:
+                details.append(f"Added reference category: {cname}")
+            elif _strip_meta(old_cats[cid]) != _strip_meta(cat):
+                if str(old_cats[cid].get("notes") or "") != str(cat.get("notes") or "") and str(old_cats[cid].get("name") or "") == str(cat.get("name") or ""):
+                    details.append(f"Updated {cname} notes")
+                else:
+                    details.append(f"Updated reference category: {cname}")
+        for cid, cat in old_cats.items():
+            if cid not in new_cats:
+                details.append(f"Removed reference category: {_trunc(cat.get('name') or cid, 45)}")
+
+        old_items = {str(it.get("id")): it for it in (old_data.get("items") or []) if isinstance(it, dict) and it.get("id")}
+        new_items = {str(it.get("id")): it for it in (new_data.get("items") or []) if isinstance(it, dict) and it.get("id")}
+        for iid, item in new_items.items():
+            ititle = _trunc(item.get("title") or item.get("body") or "Reference item", 50)
+            cname = cat_names.get(str(item.get("categoryId") or ""), str(item.get("categoryId") or ""))
+            cat_s = f" ({cname})" if cname else ""
+            if iid not in old_items:
+                details.append(f"Added reference: {ititle}{cat_s}")
+            elif _strip_meta(old_items[iid]) != _strip_meta(item):
+                details.append(f"Updated reference: {ititle}{cat_s}")
+        for iid, item in old_items.items():
+            if iid not in new_items:
+                details.append(f"Removed reference: {_trunc(item.get('title') or item.get('body') or 'Reference item', 50)}")
+        summary = details[0] if len(details) == 1 else f"Updated References ({len(details) or 1} changes)"
         return summary, details
 
     if area == "vehicles":
@@ -2855,6 +2896,356 @@ def default_tech_notes_data() -> dict:
     }
 
 
+def default_references_data() -> dict:
+    categories = [
+        {
+            "id": "electricity",
+            "name": "Electricity",
+            "icon": "⚡",
+            "description": "Ohm's Law, electrical power, household circuits, wiring, EV charging & plugs, and battery math.",
+            "notes": "",
+        },
+        {
+            "id": "physics",
+            "name": "Physics",
+            "icon": "⚛",
+            "description": "Forces, kinematics, energy, pressure, heat transfer, and waves.",
+            "notes": "",
+        },
+        {
+            "id": "unit-conversion",
+            "name": "Unit Conversion",
+            "icon": "⇄",
+            "description": "Quick conversions for temperature, length, weight, volume, pressure, and data.",
+            "notes": "",
+        },
+        {
+            "id": "math",
+            "name": "Math",
+            "icon": "∑",
+            "description": "Percentages, compound growth, geometry, trigonometry, algebra, and statistics.",
+            "notes": "",
+        },
+    ]
+    starter_items = [
+        # Electricity
+        (
+            "ref-elec-ohms-law",
+            "electricity",
+            "Ohm's Law",
+            "V = I × R   |   I = V / R   |   R = V / I",
+            "Relates voltage (V, volts), current (I, amps), and resistance (R, ohms Ω) in a DC or resistive AC circuit.",
+            "A 12 V power supply connected to a 4 Ω load draws I = 12 / 4 = 3 A of current.",
+            ["voltage", "current", "resistance", "ohms-law"],
+            True,
+        ),
+        (
+            "ref-elec-power",
+            "electricity",
+            "Electrical Power (Watt's Law)",
+            "P = V × I   |   P = I² × R   |   P = V² / R",
+            "Power (P, watts W) is the rate of electrical energy transfer. Use I = P / V to check how many amps an appliance draws on a breaker.",
+            "A 1,500 W space heater on a 120 V outlet draws I = 1500 / 120 = 12.5 A — leaving almost no headroom on a 15 A breaker (12 A continuous max under the 80% rule).",
+            ["watts", "power", "amps", "breaker"],
+            True,
+        ),
+        (
+            "ref-elec-energy-cost",
+            "electricity",
+            "Energy Usage & Electricity Cost (kWh)",
+            "kWh = (Watts × Hours) / 1,000   |   Cost = kWh × Rate ($/kWh)",
+            "Utilities bill by kilowatt-hours (kWh), measuring total energy consumed over time (1 kWh = 3.6 MJ).",
+            "A 200 W home server running 24/7 uses (200 × 24 × 30) / 1000 = 144 kWh/month. At $0.25/kWh, that costs $36.00/month.",
+            ["kwh", "energy", "cost", "utility"],
+            False,
+        ),
+        (
+            "ref-elec-resistors",
+            "electricity",
+            "Resistors in Series vs. Parallel",
+            "Series: R_total = R₁ + R₂ + ...   |   Parallel: 1/R_total = 1/R₁ + 1/R₂ + ...",
+            "In series, current is identical through every component and resistances add directly. In parallel, voltage is identical across branches and total resistance is smaller than the smallest resistor. For two parallel resistors: R_total = (R₁ × R₂) / (R₁ + R₂).",
+            "Two 100 Ω resistors in series = 200 Ω. In parallel = (100 × 100) / (100 + 100) = 50 Ω.",
+            ["resistors", "series", "parallel", "circuits"],
+            False,
+        ),
+        (
+            "ref-elec-household-awg",
+            "electricity",
+            "US Household Circuits & Wire Gauge (AWG)",
+            "15 A → 14 AWG (1,800 W peak / 1,440 W cont.)   |   20 A → 12 AWG (2,400 W peak / 1,920 W cont.)",
+            "Standard US branch circuits are 120 V AC (single-pole) or 240 V AC (double-pole for dryers, ranges, EVs). Continuous loads (>3 hrs) should stay at or below 80% of breaker rating. Smaller AWG = thicker copper: 10 AWG = 30 A, 8 AWG = 40 A, 6 AWG = 50–55 A.",
+            "A 240 V EV charger on a 50 A circuit should run continuously at 80% max = 40 A, delivering 240 × 40 = 9.6 kW.",
+            ["wiring", "awg", "breakers", "household"],
+            False,
+        ),
+        (
+            "ref-elec-battery",
+            "electricity",
+            "Battery Capacity & Runtime (Wh & Ah)",
+            "Wh = V × Ah   |   Runtime (hrs) ≈ (Wh × Efficiency) / Load_Watts",
+            "Amp-hours (Ah) depend on voltage, so convert to watt-hours (Wh) to compare batteries across voltages. Account for ~85% inverter efficiency when powering AC devices.",
+            "A 12.8 V, 100 Ah LiFePO4 battery stores 1,280 Wh. Running a 100 W AC load through an 85% efficient inverter gives (1280 × 0.85) / 100 ≈ 10.9 hours.",
+            ["battery", "watt-hours", "amp-hours", "backup"],
+            False,
+        ),
+        (
+            "ref-elec-ev-levels",
+            "electricity",
+            "EV Charging Levels (Level 1, Level 2, DC Fast)",
+            "L1: 120 V · 12 A → ~1.4 kW (3–5 mi/hr)   |   L2: 240 V · 16–48 A → 3.8–11.5 kW (15–44 mi/hr)   |   DCFC: 400–800 V DC → 50–350 kW",
+            "• Level 1 (120 V AC): Standard wall outlet; fine for plug-in hybrids or ~30–50 mi/day overnight.\n• Level 2 (240 V AC): Home wallboxes & public AC chargers. Speed is capped by the lowest of: breaker 80% rule, EVSE rating, or the car's onboard AC charger (typically 7.2–11.5 kW).\n• DC Fast Charging (Level 3): Feeds DC straight to the battery pack. Fastest between 10–80% state of charge; tapers sharply above 80%.",
+            "Adding 40 kWh (~140 miles): Level 1 (1.4 kW) takes ~29 hrs; Level 2 at 32 A (7.7 kW) takes ~5.5 hrs; a 120 kW average DC fast charger takes ~20 min.",
+            ["ev", "charging", "level-1", "level-2", "dcfc"],
+            False,
+        ),
+        (
+            "ref-elec-ev-plugs",
+            "electricity",
+            "EV Charging Plug & Connector Types",
+            "NACS (J3400): AC + DC (North America)   |   J1772: AC only (L1/L2)   |   CCS1: J1772 + 2 DC pins   |   CHAdeMO: legacy DC",
+            "• NACS / SAE J3400 (Tesla & 2025+ North American standard): Single compact plug handles L1/L2 AC and DC Fast Charging up to 1,000 V / 350+ kW.\n• SAE J1772 (Type 1): Standard North American AC plug (up to 80 A / 19.2 kW). Uses a compact passive adapter with NACS for AC charging.\n• CCS1 (Combined Charging System): J1772 top + two heavy DC pins below for fast charging.\n• CHAdeMO: Older DC fast-charge plug (legacy Nissan Leaf); largely phased out in North America.\n• Type 2 / CCS2: European standard (supports 3-phase AC).",
+            "A small J1772-to-NACS adapter works at home or hotel Level 2 chargers, but DC Fast Charging a CCS1 car at a NACS Supercharger requires a dedicated high-current NACS-to-CCS1 DC adapter.",
+            ["ev", "plugs", "nacs", "j1772", "ccs1", "connectors"],
+            False,
+        ),
+        (
+            "ref-elec-nema-outlets",
+            "electricity",
+            "Garage & EV NEMA Wall Outlet Types",
+            "5-15 (120V/15A → 12A) · 5-20 (120V/20A → 16A) · 6-20 (240V/20A → 16A) · 14-30 (240V/30A → 24A) · 14-50 (240V/50A → 40A)",
+            "• NEMA 5-15: Standard 3-prong household outlet (1.4 kW continuous).\n• NEMA 5-20: T-slot 120 V outlet (1.9 kW continuous).\n• NEMA 6-20: 240 V / 20 A outlet (3.8 kW, ~12–15 mi/hr — uses 12 AWG wire).\n• NEMA 14-30 (4-prong) / 10-30 (older 3-prong): Electric dryer outlet (5.8 kW, ~20–22 mi/hr).\n• NEMA 14-50 (4-prong) / 6-50 (3-prong): Range / RV / EV outlet (9.6 kW, ~30–36 mi/hr). Use heavy-duty EV-rated receptacles (e.g., Hubbell/Bryant) instead of cheap builder-grade outlets — or hardwire a wallbox (required for 48 A on a 60 A breaker → 11.5 kW).",
+            "Hardwiring a 48 A wallbox on a 60 A breaker (6 AWG copper) eliminates plug-heat failure points and delivers 240 × 48 = 11.5 kW vs. 9.6 kW max on a NEMA 14-50 outlet.",
+            ["ev", "nema", "14-50", "outlets", "hardwire", "wiring"],
+            False,
+        ),
+        (
+            "ref-elec-ev-math",
+            "electricity",
+            "EV Charging Time, Range & Cost per Mile",
+            "Charge Hrs ≈ (kWh_added / Charger_kW) ÷ 0.90   |   EV $/mi = ($/kWh) / (mi/kWh)   |   Gas $/mi = ($/gal) / MPG",
+            "Account for wall-to-battery losses (~88–92% efficient on Level 2; ~80–85% on Level 1). Typical EV efficiency: sedans ~3.5–4.2 mi/kWh, crossovers/SUVs ~2.8–3.5 mi/kWh, trucks ~2.0–2.5 mi/kWh. Cold weather and 70+ mph speeds cut efficiency 15–30%. Energy needed = Battery_kWh × (Target_% − Current_%).",
+            "Charging a 75 kWh EV from 20% to 80% adds 45 kWh. On a 40 A (9.6 kW) L2 charger at 90% efficiency: 45 / (9.6 × 0.90) ≈ 5.2 hrs (~50 kWh drawn from wall). At $0.20/kWh and 3.5 mi/kWh, driving costs $0.057/mi vs. $0.15/mi for a 30 MPG car at $4.50/gal.",
+            ["ev", "range", "efficiency", "cost-per-mile", "charging-time"],
+            False,
+        ),
+        (
+            "ref-elec-ev-battery-pack",
+            "electricity",
+            "EV Battery Chemistry, 400 V vs. 800 V & Regen",
+            "400 V pack (most EVs) vs. 800 V pack (half the amps for same kW)   |   Daily target: 80% (NMC) or 100% weekly (LFP)",
+            "• NMC / NCA packs (most long-range trims): Best kept between 20–80% daily; charge to 90–100% right before road trips.\n• LFP packs (many standard-range trims): Handle 100% well and benefit from charging to 100% weekly for BMS calibration.\n• 800 V packs deliver the same power at half the current (P = V × I), keeping cables cooler for faster 10–80% DCFC (~18–22 min).\n• Regenerative braking recovers ~60–70% of braking energy; limited when cold or near 100% full.",
+            "Delivering 240 kW DC fast charge requires 600 A on a 400 V pack, but only 300 A on an 800 V pack — allowing thinner cables and longer peak charging speeds.",
+            ["ev", "battery", "lfp", "nmc", "800v", "regen"],
+            False,
+        ),
+        # Physics
+        (
+            "ref-phys-newton",
+            "physics",
+            "Newton's Second Law & Weight",
+            "F = m × a   |   Weight: W = m × g   (g ≈ 9.81 m/s²)",
+            "Net force (F, newtons N) equals mass (m, kg) times acceleration (a, m/s²). Gravity near Earth's surface accelerates objects at g ≈ 9.81 m/s² (32.17 ft/s²).",
+            "Lifting a 10 kg box requires overcoming its weight of W = 10 × 9.81 = 98.1 N (~22 lbf).",
+            ["newton", "force", "gravity", "mechanics"],
+            True,
+        ),
+        (
+            "ref-phys-kinematics",
+            "physics",
+            "Kinematics (Constant Acceleration)",
+            "v = v₀ + a·t   |   d = v₀·t + ½·a·t²   |   v² = v₀² + 2·a·d",
+            "Straight-line motion with constant acceleration (v₀ = initial velocity, v = final velocity, a = acceleration, t = time, d = displacement). For constant speed: v = d / t.",
+            "A ball dropped from rest (v₀ = 0) falls for 2 s: distance d = ½ × 9.81 × 2² = 19.6 m, reaching speed v = 9.81 × 2 = 19.6 m/s.",
+            ["motion", "velocity", "acceleration", "kinematics"],
+            True,
+        ),
+        (
+            "ref-phys-energy",
+            "physics",
+            "Kinetic Energy, Potential Energy & Work",
+            "KE = ½·m·v²   |   PE = m·g·h   |   Work: W = F·d·cos(θ)   |   Power: P = W / t",
+            "Energy is measured in joules (J). Doubling speed quadruples kinetic energy (why braking distance grows with the square of speed). Mechanical power is work per second in watts (1 W = 1 J/s).",
+            "A 1,500 kg car at 30 m/s (~67 mph) has KE = 0.5 × 1500 × 900 = 675 kJ — 4× the kinetic energy of going 15 m/s (~34 mph).",
+            ["energy", "kinetic", "potential", "work"],
+            False,
+        ),
+        (
+            "ref-phys-pressure",
+            "physics",
+            "Density & Fluid Pressure",
+            "ρ = m / V   |   P = F / A   |   Hydrostatic: P = ρ·g·h",
+            "Density (ρ) is mass per unit volume (fresh water ≈ 1,000 kg/m³ = 1 g/cm³ = 8.34 lb/gal). Pressure (P, pascals Pa or psi) is force divided by area.",
+            "Water pressure at 10 m depth increases by 1000 × 9.81 × 10 = 98,100 Pa ≈ 0.97 atm (~14.2 psi) above atmospheric pressure.",
+            ["density", "pressure", "fluids", "water"],
+            False,
+        ),
+        (
+            "ref-phys-heat",
+            "physics",
+            "Heat Transfer & Specific Heat",
+            "Q = m × c × ΔT",
+            "Thermal energy (Q, joules) needed to raise mass m by temperature change ΔT. Water has a high specific heat capacity: c ≈ 4,186 J/(kg·°C). In imperial units, 1 BTU raises 1 lb of water by 1 °F.",
+            "Heating 1 L (1 kg) of water from 20 °C to 100 °C (ΔT = 80 °C) takes Q = 1 × 4186 × 80 = 334,880 J. A 1,500 W kettle takes 334,880 / 1500 ≈ 223 s (~3 min 43 s) ideally.",
+            ["heat", "thermodynamics", "temperature", "water"],
+            False,
+        ),
+        (
+            "ref-phys-waves",
+            "physics",
+            "Waves, Frequency & Speed of Sound / Light",
+            "v = f × λ   |   Period: T = 1 / f",
+            "Wave speed (v) equals frequency (f, Hz) times wavelength (λ, m). Speed of light in vacuum c ≈ 3.00 × 10⁸ m/s; speed of sound in dry air at 20 °C ≈ 343 m/s (~1,125 ft/s, or ~1 mile every 4.7 seconds).",
+            "If you see lightning and hear thunder 10 seconds later, the strike was roughly 10 × 343 = 3,430 m (~2.1 miles) away.",
+            ["waves", "frequency", "sound", "light"],
+            False,
+        ),
+        # Unit Conversion
+        (
+            "ref-unit-temp",
+            "unit-conversion",
+            "Temperature (°F, °C, K)",
+            "°C = (°F − 32) × 5/9   |   °F = (°C × 9/5) + 32   |   K = °C + 273.15",
+            "Benchmarks: Freezing = 0 °C / 32 °F · Room = 20–22 °C / 68–72 °F · Body = 37 °C / 98.6 °F · Boiling = 100 °C / 212 °F. Mental shortcut: °F ≈ (°C × 2) + 30.",
+            "Oven at 180 °C → (180 × 9/5) + 32 = 356 °F (~350 °F). Fever at 101.3 °F → (101.3 − 32) × 5/9 = 38.5 °C.",
+            ["temperature", "celsius", "fahrenheit", "kelvin"],
+            True,
+        ),
+        (
+            "ref-unit-length",
+            "unit-conversion",
+            "Length & Distance (Metric ↔ Imperial)",
+            "1 in = 2.54 cm   |   1 ft = 0.3048 m   |   1 m = 3.2808 ft   |   1 mi = 1.6093 km   |   1 km = 0.6214 mi",
+            "Exact definitions: 1 inch = 25.4 mm exactly, 1 yard = 3 ft = 0.9144 m, 1 mile = 5,280 ft.",
+            "A 5K run is 5 × 0.6214 = 3.11 miles. A 10 mm socket is 10 / 25.4 ≈ 0.394 in (closest fractional is 3/8\" = 9.5 mm, slightly too small).",
+            ["length", "distance", "metric", "imperial"],
+            True,
+        ),
+        (
+            "ref-unit-weight",
+            "unit-conversion",
+            "Mass & Weight",
+            "1 kg = 2.2046 lb   |   1 lb = 16 oz = 453.59 g   |   1 oz = 28.35 g",
+            "Metric steps scale by 1,000: 1,000 mg = 1 g, 1,000 g = 1 kg, 1,000 kg = 1 metric ton (tonne).",
+            "A 50 lb luggage limit equals 50 / 2.2046 ≈ 22.7 kg. A recipe asking for 250 g of flour is 250 / 28.35 ≈ 8.8 oz.",
+            ["weight", "mass", "kg", "pounds", "grams"],
+            False,
+        ),
+        (
+            "ref-unit-volume",
+            "unit-conversion",
+            "Volume & Kitchen Measures",
+            "1 tsp = 5 mL   |   1 tbsp = 3 tsp = 15 mL   |   1 cup = 16 tbsp = 8 fl oz ≈ 237 mL   |   1 US gal = 4 qt = 3.785 L",
+            "1 L = 1,000 mL ≈ 33.81 fl oz ≈ 4.23 US cups. Fluid ounces (fl oz) measure volume; ounces (oz) measure weight (only equal for water).",
+            "Converting 1.5 cups of broth to metric: 1.5 × 237 ≈ 355 mL.",
+            ["volume", "cooking", "kitchen", "liters", "cups"],
+            False,
+        ),
+        (
+            "ref-unit-speed-pressure",
+            "unit-conversion",
+            "Speed, Area & Pressure",
+            "1 m/s = 3.6 km/h = 2.237 mph   |   1 acre = 43,560 sq ft ≈ 4,047 m²   |   1 atm = 101.3 kPa = 14.696 psi = 1.013 bar",
+            "Handy for weather, tires, real estate, and travel. 1 sq m = 10.764 sq ft; 1 bar ≈ 14.504 psi.",
+            "Tire spec says 2.4 bar → 2.4 × 14.504 ≈ 35 psi. A 0.25 acre lot is 0.25 × 43,560 = 10,890 sq ft.",
+            ["speed", "area", "pressure", "psi", "acres"],
+            False,
+        ),
+        (
+            "ref-unit-si-data",
+            "unit-conversion",
+            "SI Metric Prefixes & Digital Storage",
+            "kilo (10³) · mega (10⁶) · giga (10⁹) · tera (10¹²)   |   milli (10⁻³) · micro (10⁻⁶) · nano (10⁻⁹)",
+            "Network speeds are in bits/sec (Mbps) while file sizes are in bytes (MB): 1 Byte = 8 bits (100 Mbps ≈ 12.5 MB/s max). Binary storage uses powers of 1,024 (1 GiB = 1,024 MiB ≈ 1.074 GB).",
+            "Downloading a 5 GB (40,000 Mb) file on a 200 Mbps connection takes at least 40,000 / 200 = 200 seconds (~3 min 20 s).",
+            ["prefixes", "metric", "bytes", "bits", "bandwidth"],
+            False,
+        ),
+        # Math
+        (
+            "ref-math-percent",
+            "math",
+            "Percentages, Discounts & Reverse Tax",
+            "% Change = ((New − Old) / Old) × 100   |   After x% off: Price × (1 − x/100)   |   Before x% tax: Total / (1 + x/100)",
+            "Percent changes are asymmetric: −20% then +20% gives 0.80 × 1.20 = 0.96 (−4%). Always divide by the original value when computing percent change.",
+            "An item costs $86.40 including 8% sales tax. Pre-tax price = 86.40 / 1.08 = $80.00.",
+            ["percent", "discount", "tax", "change"],
+            True,
+        ),
+        (
+            "ref-math-compound",
+            "math",
+            "Compound Interest & Rule of 72",
+            "A = P × (1 + r/n)^(n·t)   |   Doubling Time ≈ 72 / (% annual rate)",
+            "P = principal, r = annual rate (decimal), n = compounding periods per year, t = years. The Rule of 72 gives a fast mental estimate of how many years it takes to double money.",
+            "$10,000 invested at 7% compounded annually for 10 years: 10000 × (1.07)^10 ≈ $19,672. Rule of 72 check: 72 / 7 ≈ 10.3 years to double.",
+            ["compound-interest", "rule-of-72", "finance", "exponential"],
+            True,
+        ),
+        (
+            "ref-math-geometry",
+            "math",
+            "Geometry: Areas & Volumes",
+            "Circle: A = πr², C = 2πr   |   Triangle: A = ½bh   |   Cylinder: V = πr²h   |   Sphere: V = (4/3)πr³",
+            "π ≈ 3.14159. Box volume V = l × w × h. Scaling all lengths by factor k scales area by k² and volume by k³.",
+            "A 16\" pizza (r = 8\") has area π × 64 ≈ 201 in², while two 10\" pizzas (r = 5\") total only 2 × π × 25 ≈ 157 in² — the single 16\" has 28% more pizza.",
+            ["geometry", "area", "volume", "circle"],
+            False,
+        ),
+        (
+            "ref-math-pythagorean",
+            "math",
+            "Pythagorean Theorem & Right-Triangle Trig",
+            "a² + b² = c²   |   sin θ = Opp/Hyp   |   cos θ = Adj/Hyp   |   tan θ = Opp/Adj",
+            "Applies to any right triangle (c is the hypotenuse opposite the 90° angle). Classic integer right triangles for squaring corners: 3-4-5 and 5-12-13.",
+            "To verify a deck or frame corner is square, mark 3 ft along one side and 4 ft along the other; the diagonal between marks must be exactly 5 ft.",
+            ["pythagorean", "trigonometry", "triangles", "carpentry"],
+            False,
+        ),
+        (
+            "ref-math-algebra",
+            "math",
+            "Linear Slope & Quadratic Formula",
+            "y = m·x + b,  m = (y₂ − y₁)/(x₂ − x₁)   |   ax² + bx + c = 0 ⇒ x = (−b ± √(b² − 4ac)) / (2a)",
+            "In the quadratic formula, the discriminant D = b² − 4ac gives the number of real solutions: D > 0 (two), D = 0 (one), D < 0 (none).",
+            "Solve x² − 5x + 6 = 0 (a=1, b=−5, c=6): x = (5 ± √(25 − 24)) / 2 = (5 ± 1)/2, giving x = 3 or x = 2.",
+            ["algebra", "quadratic", "slope", "linear"],
+            False,
+        ),
+        (
+            "ref-math-stats",
+            "math",
+            "Statistics: Mean, Median, Std Dev & Combinations",
+            "Mean = (Σx)/n   |   Sample Variance s² = Σ(x − x̄)²/(n − 1)   |   nCr = n! / (r!(n − r)!)",
+            "Use median (middle value) when data has outliers like home prices; use mean for symmetric sets. In a normal distribution, ~68% / 95% / 99.7% of values fall within 1 / 2 / 3 standard deviations.",
+            "Choosing 3 toppings from 8 options (order doesn't matter): 8C3 = (8 × 7 × 6) / (3 × 2 × 1) = 56 combinations.",
+            ["statistics", "mean", "median", "probability"],
+            False,
+        ),
+    ]
+    items = [
+        {
+            "id": iid,
+            "categoryId": cid,
+            "title": title,
+            "formula": formula,
+            "body": body,
+            "example": example,
+            "tags": tags,
+            "pinned": pinned,
+            "createdAt": None,
+            "updatedAt": None,
+        }
+        for iid, cid, title, formula, body, example, tags, pinned in starter_items
+    ]
+    return {
+        "version": 1,
+        "updatedAt": None,
+        "categories": categories,
+        "items": items,
+    }
+
+
 def default_shopping_data() -> dict:
     return {
         "version": 1,
@@ -3327,6 +3718,38 @@ def run_global_search(hh: dict, user: str, member: dict | None, query: str, limi
         maybe_add(etitle, tmeta or "Tech note", "tech-notes.html", "Tech Notes")
     if str(tech_doc.get("notes") or "").strip():
         maybe_add("General Tech Notes", str(tech_doc.get("notes") or "").strip(), "tech-notes.html", "Tech Notes")
+
+    # Shared: References
+    ref_doc = load_json(REFERENCES_FILE, default_references_data())
+    ref_cats = {
+        str(c.get("id") or ""): c
+        for c in (ref_doc.get("categories") or [])
+        if isinstance(c, dict) and c.get("id")
+    }
+    for cid, cat in ref_cats.items():
+        cname = str(cat.get("name") or cid).strip()
+        cnotes = str(cat.get("notes") or "").strip()
+        if cnotes:
+            maybe_add(f"{cname} Notes", cnotes, f"references.html?cat={cid}", f"References · {cname}")
+    for item in (ref_doc.get("items") or []):
+        if not isinstance(item, dict):
+            continue
+        cid = str(item.get("categoryId") or "").strip()
+        cname = str((ref_cats.get(cid) or {}).get("name") or cid or "General").strip()
+        rtitle = str(item.get("title") or "").strip() or _trunc(item.get("body") or "Reference", 60)
+        tags_s = ", ".join(str(t).strip() for t in (item.get("tags") or []) if str(t or "").strip())
+        rmeta = " · ".join(
+            str(x).strip()
+            for x in (
+                item.get("formula"),
+                item.get("body"),
+                item.get("example"),
+                tags_s,
+            )
+            if str(x or "").strip()
+        )
+        ref_href = f"references.html?cat={cid}" if cid else "references.html"
+        maybe_add(rtitle, rmeta or cname, ref_href, f"References · {cname}")
 
     # Shared: Vehicles
     vehicles_doc = load_json(VEHICLES_FILE, {})
@@ -3907,6 +4330,10 @@ def _merge_sync_json(rel_key: str, existing: dict, incoming: dict) -> dict:
         ],
         "tech_notes.json": [
             ("entries", ("id", "title")),
+        ],
+        "references.json": [
+            ("categories", ("id", "name")),
+            ("items", ("id", "title")),
         ],
         "shopping.json": [
             ("items", ("id", "name")),
@@ -5844,6 +6271,15 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 self._send_json(500, {"error": str(exc)})
             return
 
+        if path == "/api/shared/references":
+            if not self._require_access(hh, get_allowed_profiles_for_shared_page(hh, "/references.html"), is_api=True):
+                return
+            try:
+                self._send_json(200, load_json(REFERENCES_FILE, default_references_data()))
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
         if path == "/api/shared/diary":
             if not self._require_access(hh, get_allowed_profiles_for_shared_page(hh, "/diary.html"), is_api=True):
                 return
@@ -7555,6 +7991,7 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             "/api/shared/contacts",
             "/api/shared/family-tree",
             "/api/shared/media",
+            "/api/shared/references",
             "/api/shared/diary",
             "/api/shared/intimacy",
         ):
@@ -7581,6 +8018,7 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 "/api/shared/contacts": (CONTACTS_FILE, "contacts", "/contacts.html"),
                 "/api/shared/family-tree": (FAMILY_TREE_FILE, "family-tree", "/family-tree.html"),
                 "/api/shared/media": (MEDIA_FILE, "media", "/media.html"),
+                "/api/shared/references": (REFERENCES_FILE, "references", "/references.html"),
                 "/api/shared/diary": (DIARY_FILE, "diary", "/diary.html"),
                 "/api/shared/intimacy": (INTIMACY_FILE, "intimacy", "/intimacy.html"),
             }

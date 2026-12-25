@@ -14,6 +14,7 @@
     "/contacts.html",
     "/family-tree.html",
     "/media.html",
+    "/references.html",
     "/diary.html",
     "/sync.html",
     "/conflicts.html",
@@ -1578,6 +1579,7 @@
         "/meals.html": "Meals",
         "/shopping.html": "Shopping List",
         "/media.html": "Media",
+        "/references.html": "References",
         "/priorities.html": "Priorities",
         "/contacts.html": "People",
         "/family-tree.html": "Family Tree"
@@ -2242,6 +2244,7 @@
         "/meals.html": "Meals",
         "/shopping.html": "Shop",
         "/media.html": "Media",
+        "/references.html": "Refs",
         "/priorities.html": "Focus",
         "/contacts.html": "Contacts",
         "/family-tree.html": "Family Tree"
@@ -2563,6 +2566,7 @@
         pets: "Pets",
         vehicles: "Vehicles",
         "tech-notes": "Tech Notes",
+        references: "References",
         intimacy: "Intimacy",
         meals: "Meals",
         sync: "Weekly Sync",

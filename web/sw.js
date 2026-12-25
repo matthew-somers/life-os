@@ -1,7 +1,7 @@
 /* Life OS Service Worker — offline app shell caching.
  * Never caches /api/* responses (handled by server.py or lifeos-local.js IndexedDB).
  */
-const CACHE_NAME = "lifeos-shell-v62";
+const CACHE_NAME = "lifeos-shell-v63";
 const APP_SHELL = [
   "./",
   "./login.html",
@@ -22,6 +22,7 @@ const APP_SHELL = [
   "./contacts.html",
   "./family-tree.html",
   "./media.html",
+  "./references.html",
   "./diary.html",
   "./sync.html",
   "./conflicts.html",
