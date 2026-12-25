@@ -672,6 +672,29 @@
       return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     }
 
+    function formatBirthday(raw) {
+      const s = String(raw ?? "").trim();
+      if (!s) return "";
+      let m = s.match(/^(\d{4})(\d{2})(\d{2})(?:T.*)?$/);
+      if (m) return `${m[2]}/${m[3]}/${m[1]}`;
+      m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:T.*)?$/);
+      if (m) return `${m[2].padStart(2, "0")}/${m[3].padStart(2, "0")}/${m[1]}`;
+      m = s.match(/^--(\d{2})-?(\d{2})$/);
+      if (m) return `${m[1]}/${m[2]}`;
+      m = s.match(/^(\d{1,2})-(\d{1,2})$/);
+      if (m) return `${m[1].padStart(2, "0")}/${m[2].padStart(2, "0")}`;
+      return s;
+    }
+
+    function extractBirthYear(raw) {
+      const s = String(raw ?? "").trim();
+      if (!s) return "";
+      let m = s.match(/^((?:19|20)\d{2})\d{4}(?:T.*)?$/);
+      if (m) return m[1];
+      m = s.match(/\b((?:19|20)\d{2})\b/);
+      return m ? m[1] : "";
+    }
+
     function showToast(msg) {
       const t = $("toast");
       t.textContent = msg;
@@ -867,7 +890,7 @@
         const c = resolveContactForPerson(p);
         const hay = [
           p.name, p.relationLabel, p.branch, p.birthYear, p.deathYear, p.location, p.notes,
-          c ? c.phone : "", c ? c.email : "", c ? c.address : ""
+          c ? c.phone : "", c ? c.email : "", c ? c.address : "", c ? c.birthday : "", c ? formatBirthday(c.birthday) : ""
         ].join(" ").toLowerCase();
         return hay.includes(q);
       });
@@ -895,7 +918,7 @@
       const href = buildContactHref(p);
       const lifespan = [p.birthYear, p.deathYear].filter(Boolean).join("–");
       const contactSnippet = c
-        ? [c.phone, c.birthday ? `B-Day: ${c.birthday}` : "", c.email].filter(Boolean).slice(0, 2).join(" · ")
+        ? [c.phone, c.birthday ? `B-Day: ${formatBirthday(c.birthday)}` : "", c.email].filter(Boolean).slice(0, 2).join(" · ")
         : "";
       const metaBits = [];
       if (p.branch) metaBits.push(`<span class="badge ${branchBadgeClass(p.branch)}">${esc(p.branch)}</span>`);
@@ -1635,8 +1658,8 @@
           if (!$("pName").value.trim() && c.name) $("pName").value = c.name;
           if (!$("pRelation").value.trim() && c.relationship) $("pRelation").value = c.relationship;
           if (!$("pBirthYear").value.trim() && c.birthday) {
-            const m = String(c.birthday).match(/\b(19|20)\d{2}\b/);
-            if (m) $("pBirthYear").value = m[0];
+            const yr = extractBirthYear(c.birthday);
+            if (yr) $("pBirthYear").value = yr;
           }
           if (!$("pLocation").value.trim() && c.address) $("pLocation").value = c.address;
         }
@@ -1774,14 +1797,14 @@
       selected.forEach(cid => {
         const c = contactsList.find(x => x.id === cid);
         if (!c) return;
-        const m = String(c.birthday || "").match(/\b(19|20)\d{2}\b/);
+        const yr = extractBirthYear(c.birthday);
         state.people.push(normalizePerson({
           id: makeId("ft"),
           name: c.name,
           relationLabel: c.relationship || "",
           generation: defaultGen,
           branch: "",
-          birthYear: m ? m[0] : "",
+          birthYear: yr,
           deathYear: "",
           location: c.address || "",
           contactId: c.id,

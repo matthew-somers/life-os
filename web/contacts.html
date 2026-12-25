@@ -436,7 +436,7 @@
         </div>
         <div class="field">
           <label for="fBirthday">Birthday</label>
-          <input type="text" id="fBirthday" placeholder="YYYY-MM-DD or MM-DD" />
+          <input type="text" id="fBirthday" placeholder="MM/DD/YYYY or MM/DD" />
         </div>
       </div>
       <div class="field">
@@ -581,6 +581,20 @@
     function todayIso() {
       const d = new Date();
       return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    }
+
+    function formatBirthday(raw) {
+      const s = String(raw ?? "").trim();
+      if (!s) return "";
+      let m = s.match(/^(\d{4})(\d{2})(\d{2})(?:T.*)?$/);
+      if (m) return `${m[2]}/${m[3]}/${m[1]}`;
+      m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:T.*)?$/);
+      if (m) return `${m[2].padStart(2, "0")}/${m[3].padStart(2, "0")}/${m[1]}`;
+      m = s.match(/^--(\d{2})-?(\d{2})$/);
+      if (m) return `${m[1]}/${m[2]}`;
+      m = s.match(/^(\d{1,2})-(\d{1,2})$/);
+      if (m) return `${m[1].padStart(2, "0")}/${m[2].padStart(2, "0")}`;
+      return s;
     }
 
     function makeId(prefix) {
@@ -773,7 +787,7 @@
         out = out.filter(c => {
           const hay = [
             c.name, c.category, c.relationship, c.company, c.role,
-            c.phone, c.email, c.address, c.birthday, c.website,
+            c.phone, c.email, c.address, c.birthday, formatBirthday(c.birthday), c.website,
             (c.tags || []).join(" "), c.notes,
             (c.noteLog || []).map(n => n.text).join(" ")
           ].join(" ").toLowerCase();
@@ -845,7 +859,7 @@
         if (c.phone) lines.push(`<div class="card-line"><span class="card-line-lbl">Phone</span><a href="tel:${esc(c.phone)}">${esc(c.phone)}</a></div>`);
         if (c.email) lines.push(`<div class="card-line"><span class="card-line-lbl">Email</span><a href="mailto:${esc(c.email)}">${esc(c.email)}</a></div>`);
         if (c.address) lines.push(`<div class="card-line"><span class="card-line-lbl">Addr</span><span>${esc(c.address)}</span></div>`);
-        if (c.birthday) lines.push(`<div class="card-line"><span class="card-line-lbl">B-Day</span><span>${esc(c.birthday)}</span></div>`);
+        if (c.birthday) lines.push(`<div class="card-line"><span class="card-line-lbl">B-Day</span><span>${esc(formatBirthday(c.birthday))}</span></div>`);
         if (c.website) {
           const href = /^https?:\/\//i.test(c.website) ? c.website : `https://${c.website}`;
           lines.push(`<div class="card-line"><span class="card-line-lbl">Web</span><a href="${esc(href)}" target="_blank" rel="noopener">${esc(c.website)}</a></div>`);
@@ -985,7 +999,7 @@
       $("fPhone").value = c ? c.phone : "";
       $("fEmail").value = c ? c.email : "";
       $("fAddress").value = c ? c.address : "";
-      $("fBirthday").value = c ? c.birthday : "";
+      $("fBirthday").value = c ? formatBirthday(c.birthday) : "";
       $("fWebsite").value = c ? c.website : "";
       $("fTags").value = c ? (c.tags || []).join(", ") : "";
       $("fNotes").value = c ? c.notes : "";
@@ -1088,7 +1102,7 @@
         ["Phone", c.phone, c.phone ? `tel:${c.phone}` : null],
         ["Email", c.email, c.email ? `mailto:${c.email}` : null],
         ["Address", c.address],
-        ["Birthday", c.birthday],
+        ["Birthday", formatBirthday(c.birthday)],
         ["Website", c.website, c.website ? (/^https?:\/\//i.test(c.website) ? c.website : `https://${c.website}`) : null],
         ["Tags", (c.tags || []).join(", ")]
       ].filter(([, val]) => val);
