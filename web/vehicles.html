@@ -98,7 +98,7 @@
     button.danger { color: var(--red); }
     button.danger:hover { border-color: var(--red); background: var(--red-soft); }
 
-    .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+    .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
     .tab-btn {
       background: transparent; border: 1px solid transparent; color: var(--text-muted);
       padding: 7px 14px; border-radius: 7px; font-weight: 600; text-decoration: none;
@@ -106,6 +106,23 @@
     }
     .tab-btn:hover { color: var(--text); border-color: var(--border); }
     .tab-btn.active { background: var(--surface); border-color: var(--border); color: var(--text); }
+
+    .sub-tabs {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+      padding: 6px 10px; margin-bottom: 16px;
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+    }
+    .sub-tabs-label {
+      font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
+      color: var(--text-muted); margin-right: 4px;
+    }
+    .sub-tab {
+      text-decoration: none; color: var(--text-muted); font-size: 12.5px; font-weight: 600;
+      padding: 5px 11px; border-radius: 7px; border: 1px solid transparent;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .sub-tab:hover { color: var(--text); background: var(--surface-2); border-color: var(--border); }
+    .sub-tab.active { color: var(--accent); background: var(--accent-soft); border-color: var(--accent); }
 
     .toolbar {
       display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between;
@@ -296,6 +313,16 @@
     </header>
 
     <nav class="tabs" data-lifeos-nav="shared"></nav>
+
+    <nav class="sub-tabs" aria-label="Home sub-pages">
+      <span class="sub-tabs-label">Home</span>
+      <a href="house.html" class="sub-tab">House Facts</a>
+      <a href="maintenance.html" class="sub-tab">Home Maintenance</a>
+      <a href="storage.html" class="sub-tab">Home Storage</a>
+      <a href="pets.html" class="sub-tab">Pets</a>
+      <a href="vehicles.html" class="sub-tab active">Vehicles</a>
+      <a href="housing.html" class="sub-tab">Housing Financial Model</a>
+    </nav>
 
     <div class="toolbar">
       <div class="toolbar-left">

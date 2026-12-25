@@ -31,6 +31,7 @@
     "/house.html",
     "/maintenance.html",
     "/storage.html",
+    "/pets.html",
     "/vehicles.html",
     "/contacts.html",
     "/family-tree.html",
@@ -40,6 +41,7 @@
     "/conflicts.html",
     "/finances.html",
     "/health.html",
+    "/intimacy.html",
     "/history.html",
     "/goal-page.html",
     "/admin.html",
@@ -292,21 +294,20 @@
   /* ---------------- Default Data Builders ---------------- */
   function defaultModules(includeChild) {
     return [
-      { id: "family", label: "Family Today", href: "/family.html", enabled: true, status: "active" },
-      { id: "priorities", label: "Priority Goals", href: "/priorities.html", enabled: true, status: "active" },
+      { id: "family", label: "Family", href: "/family.html", enabled: true, status: "active" },
+      { id: "priorities", label: "Priorities", href: "/priorities.html", enabled: true, status: "active" },
       { id: "child", label: "Child", href: "/child.html", enabled: Boolean(includeChild), status: includeChild ? "active" : "archived" },
-      { id: "meals", label: "Weekly Meals", href: "/meals.html", enabled: true, status: "active" },
+      { id: "meals", label: "Meals", href: "/meals.html", enabled: true, status: "active" },
       { id: "shopping", label: "Shopping List", href: "/shopping.html", enabled: true, status: "active" },
-      { id: "house", label: "House", href: "/house.html", enabled: true, status: "active" },
-      { id: "vehicles", label: "Vehicles", href: "/vehicles.html", enabled: true, status: "active" },
-      { id: "contacts", label: "Contacts", href: "/contacts.html", enabled: true, status: "active" },
-      { id: "family-tree", label: "Family Tree", href: "/family-tree.html", enabled: true, status: "active" },
-      { id: "media", label: "Media & Books", href: "/media.html", enabled: true, status: "active" },
-      { id: "diary", label: "Diary", href: "/diary.html", enabled: true, status: "active" },
-      { id: "sync", label: "Weekly Sync", href: "/sync.html", enabled: true, status: "active" },
+      { id: "house", label: "Home", href: "/house.html", enabled: true, status: "active" },
+      { id: "sync", label: "Partner Sync", href: "/sync.html", enabled: true, status: "active" },
       { id: "conflicts", label: "Conflicts", href: "/conflicts.html", enabled: true, status: "active" },
-      { id: "finances", label: "Financial Health", href: "/finances.html", enabled: true, status: "active" },
-      { id: "health", label: "Shared Health", href: "/health.html", enabled: true, status: "active" }
+      { id: "finances", label: "Finance", href: "/finances.html", enabled: true, status: "active" },
+      { id: "health", label: "Health", href: "/health.html", enabled: true, status: "active" },
+      { id: "contacts", label: "People", href: "/contacts.html", enabled: true, status: "active" },
+      { id: "family-tree", label: "Family Tree", href: "/family-tree.html", enabled: true, status: "active" },
+      { id: "media", label: "Media", href: "/media.html", enabled: true, status: "active" },
+      { id: "diary", label: "Diary", href: "/diary.html", enabled: true, status: "active" }
     ];
   }
 
@@ -441,7 +442,8 @@
         modules
       },
       ui: {
-        maxNavCategories: 6
+        maxNavCategories: 6,
+        aiConsentPages: ["/diary.html", "/intimacy.html"]
       },
       legacyRedirects: {}
     };
@@ -471,6 +473,7 @@
     "/index.html",
     "/personal.html",
     "/health.html",
+    "/intimacy.html",
     "/housing.html",
     "/care-log.html",
     "/stats.html"
@@ -776,6 +779,14 @@
         const imeta = [locName, si.category, qtyS, si.notes].filter(Boolean).join(" · ");
         maybeAdd(si.name || "Storage Item", imeta, "storage.html", "Home Storage");
       }
+    });
+
+    const petsDoc = await dbGet("shared/pets.json", {});
+    (petsDoc.pets || []).forEach(pet => {
+      if (!pet) return;
+      const feedBits = (pet.feedingSchedule || []).map(s => [s.label, s.time, s.amount, s.food].filter(Boolean).join(" ")).filter(Boolean);
+      const pmeta = [pet.species, pet.breed, pet.foodBrand, feedBits.join("; "), pet.vetName, pet.notes].filter(Boolean).join(" · ");
+      maybeAdd(pet.name || "Pet", pmeta || "Pet profile", "pets.html", "Pets");
     });
 
     const vehDoc = await dbGet("shared/vehicles.json", {});
@@ -1657,6 +1668,12 @@
         page: "/storage.html",
         def: () => ({ version: 1, updatedAt: null, notes: "", locations: [], items: [] })
       },
+      "/api/shared/pets": {
+        key: "shared/pets.json",
+        area: "pets",
+        page: "/pets.html",
+        def: () => ({ version: 1, updatedAt: null, notes: "", pets: [] })
+      },
       "/api/shared/vehicles": {
         key: "shared/vehicles.json",
         area: "vehicles",
@@ -1714,6 +1731,19 @@
         area: "diary",
         page: "/diary.html",
         def: () => ({ version: 1, updatedAt: null, entries: [] })
+      },
+      "/api/shared/intimacy": {
+        key: "shared/intimacy.json",
+        area: "intimacy",
+        page: "/intimacy.html",
+        def: () => ({
+          version: 1,
+          updatedAt: null,
+          starterSeeded: false,
+          goals: { targetCount: 2, period: "week", checkInNotes: "", preferences: "", updatedAt: null },
+          entries: [],
+          ideas: []
+        })
       }
     };
 
@@ -2114,6 +2144,114 @@
     }
 
     /* --- Health --- */
+    function computeCycleSummaryLocal(cycleObj) {
+      const cycle = cycleObj && typeof cycleObj === "object" ? cycleObj : {};
+      const rawPeriods = Array.isArray(cycle.periods) ? cycle.periods.filter(p => p && p.startDate) : [];
+      const rawFlows = Array.isArray(cycle.flows) ? cycle.flows.filter(f => f && f.date) : [];
+      const byStart = {};
+      rawPeriods.forEach((p, idx) => {
+        const sd = String(p.startDate).slice(0, 10);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(sd)) return;
+        const rawEd = String(p.endDate || "").trim().slice(0, 10);
+        const ed = /^\d{4}-\d{2}-\d{2}$/.test(rawEd) && rawEd >= sd ? rawEd : "";
+        const rec = {
+          id: String(p.id || `period|${sd}|${idx}`),
+          startDate: sd,
+          endDate: ed,
+          flow: String(p.flow || "").trim().toLowerCase(),
+          notes: String(p.notes || "").trim(),
+          source: String(p.source || "Health Connect"),
+          updatedAt: String(p.updatedAt || "")
+        };
+        const prev = byStart[sd];
+        if (!prev) {
+          byStart[sd] = rec;
+        } else {
+          const prevMan = prev.source.toLowerCase() === "manual";
+          const curMan = rec.source.toLowerCase() === "manual";
+          if ((curMan && !prevMan) || (curMan === prevMan && rec.endDate >= prev.endDate)) {
+            byStart[sd] = rec;
+          }
+        }
+      });
+
+      const periodsAsc = Object.values(byStart).sort((a, b) => a.startDate.localeCompare(b.startDate));
+      const flows = rawFlows.slice().sort((a, b) => String(b.date || "").localeCompare(String(a.date || ""))).slice(0, 30);
+      if (!periodsAsc.length) {
+        return {
+          hasData: false,
+          lastPeriodStart: null,
+          lastPeriodEnd: null,
+          cycleDay: null,
+          avgCycleLength: null,
+          avgPeriodLength: null,
+          nextExpectedStart: null,
+          nextExpectedEnd: null,
+          estimatedOvulationDate: null,
+          nextExpectedIsDefault28: true,
+          periods: [],
+          flows
+        };
+      }
+
+      const dayDiff = (a, b) => {
+        const da = new Date(a + "T00:00:00");
+        const db = new Date(b + "T00:00:00");
+        return Math.round((db - da) / 86400000);
+      };
+      const addDays = (iso, n) => {
+        const d = new Date(iso + "T00:00:00");
+        d.setDate(d.getDate() + n);
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      };
+
+      const gaps = [];
+      const durations = [];
+      const enriched = periodsAsc.map((p, i) => {
+        const item = { ...p, durationDays: null, cycleLength: null };
+        if (p.endDate) {
+          const d = dayDiff(p.startDate, p.endDate) + 1;
+          if (d >= 1 && d <= 20) {
+            item.durationDays = d;
+            if (d <= 15) durations.push(d);
+          }
+        }
+        if (i + 1 < periodsAsc.length) {
+          const gap = dayDiff(p.startDate, periodsAsc[i + 1].startDate);
+          if (gap > 0) item.cycleLength = gap;
+          if (gap >= 18 && gap <= 60) gaps.push(gap);
+        }
+        return item;
+      });
+
+      const avgLen = gaps.length ? Math.round(gaps.reduce((a, b) => a + b, 0) / gaps.length) : null;
+      const avgPeriodLen = durations.length ? Math.round(durations.reduce((a, b) => a + b, 0) / durations.length) : null;
+      const latest = enriched[enriched.length - 1];
+      const now = new Date();
+      const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+      const cycleDay = dayDiff(latest.startDate, todayIso) + 1;
+      const estLen = avgLen || 28;
+      const estDur = avgPeriodLen || 5;
+      const nextExpectedStart = addDays(latest.startDate, estLen);
+      const nextExpectedEnd = addDays(nextExpectedStart, Math.max(estDur - 1, 0));
+      const estimatedOvulationDate = addDays(nextExpectedStart, -14);
+
+      return {
+        hasData: true,
+        lastPeriodStart: latest.startDate,
+        lastPeriodEnd: latest.endDate || null,
+        cycleDay,
+        avgCycleLength: avgLen,
+        avgPeriodLength: avgPeriodLen,
+        nextExpectedStart,
+        nextExpectedEnd,
+        estimatedOvulationDate,
+        nextExpectedIsDefault28: avgLen === null,
+        periods: enriched.slice().reverse(),
+        flows
+      };
+    }
+
     if (path === "/api/health" && method === "GET") {
       const health = await dbGet("system/health_data.json", { updatedAt: null, users: {} });
       const cfg = await dbGet("system/sync_config.json", { users: {} });
@@ -2126,7 +2264,7 @@
         const uid = m.id;
         const ucfg = (cfg.users && cfg.users[uid]) || {
           token: "local-device-only",
-          sharing: { steps: true, workouts: true, sleep: false, weight: false, cycle: false }
+          sharing: { steps: true, workouts: true, sleep: false, weight: false, cycle: false, cycleEdit: false }
         };
         const prefs = ucfg.sharing || {};
         const udata = (health.users && health.users[uid]) || { daily: {}, workouts: [] };
@@ -2135,7 +2273,7 @@
           sharing: prefs,
           daily: udata.daily || {},
           workouts: prefs.workouts ? (udata.workouts || []).slice(0, 30) : [],
-          cycle: null
+          cycle: prefs.cycle ? computeCycleSummaryLocal(udata.cycle) : null
         };
         scopedConfig[uid] = {
           displayName: m.displayName || uid,
@@ -2150,7 +2288,10 @@
         });
       });
       const scopedUsers = {};
-      if (member) scopedUsers[user] = (health.users && health.users[user]) || { daily: {}, workouts: [] };
+      if (member) {
+        const ownRaw = (health.users && health.users[user]) || { daily: {}, workouts: [] };
+        scopedUsers[user] = { ...ownRaw, cycleSummary: computeCycleSummaryLocal(ownRaw.cycle) };
+      }
       return jsonResponse(200, {
         currentUser: user,
         updatedAt: health.updatedAt || null,
@@ -2167,11 +2308,84 @@
       const cfg = await dbGet("system/sync_config.json", { users: {} });
       cfg.users = cfg.users || {};
       cfg.users[user] = cfg.users[user] || { token: "local-device-only", sharing: {} };
-      ["steps", "workouts", "sleep", "weight", "cycle"].forEach(k => {
+      ["steps", "workouts", "sleep", "weight", "cycle", "cycleEdit"].forEach(k => {
         if (body.sharing && k in body.sharing) cfg.users[user].sharing[k] = Boolean(body.sharing[k]);
       });
+      if (body.sharing && "cycle" in body.sharing && !body.sharing.cycle && !body.sharing.cycleEdit) {
+        cfg.users[user].sharing.cycleEdit = false;
+      } else if (cfg.users[user].sharing.cycleEdit) {
+        cfg.users[user].sharing.cycle = true;
+      }
       await dbSet("system/sync_config.json", cfg);
       return jsonResponse(200, { ok: true, sharing: cfg.users[user].sharing });
+    }
+
+    if (path === "/api/health-cycle" && method === "POST") {
+      const body = await readJsonBody(init);
+      const userId = String(body.user || user);
+      if (userId !== user) {
+        const cfg = await dbGet("system/sync_config.json", { users: {} });
+        const targetSharing = (cfg.users && cfg.users[userId] && cfg.users[userId].sharing) || {};
+        if (!(targetSharing.cycle && targetSharing.cycleEdit)) {
+          return jsonResponse(403, { error: "You do not have permission to edit this member's cycle log" });
+        }
+      }
+      const action = String(body.action || "upsert").trim().toLowerCase();
+      const health = await dbGet("system/health_data.json", { updatedAt: null, users: {} });
+      health.users = health.users || {};
+      health.users[userId] = health.users[userId] || { daily: {}, workouts: [] };
+      const cycleStore = health.users[userId].cycle || { periods: [], flows: [] };
+      cycleStore.periods = Array.isArray(cycleStore.periods) ? cycleStore.periods : [];
+      cycleStore.flows = Array.isArray(cycleStore.flows) ? cycleStore.flows : [];
+      const ts = nowIso();
+
+      if (action === "delete") {
+        const recId = String(body.id || "").trim();
+        const startMatch = String(body.startDate || "").trim().slice(0, 10);
+        const before = cycleStore.periods.length;
+        cycleStore.periods = cycleStore.periods.filter(p => {
+          if (!p) return false;
+          if (recId && String(p.id || "") === recId) return false;
+          if (!recId && startMatch && String(p.startDate || "").slice(0, 10) === startMatch) return false;
+          return true;
+        });
+        if (cycleStore.periods.length === before) return jsonResponse(404, { error: "Period entry not found" });
+      } else if (action === "upsert") {
+        const startDate = String(body.startDate || "").trim().slice(0, 10);
+        const endDate = String(body.endDate || "").trim().slice(0, 10);
+        const flow = String(body.flow || "").trim().toLowerCase();
+        const notes = String(body.notes || "").trim().slice(0, 500);
+        let recId = String(body.id || "").trim();
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate)) return jsonResponse(400, { error: "startDate is required (YYYY-MM-DD)" });
+        if (endDate && (!/^\d{4}-\d{2}-\d{2}$/.test(endDate) || endDate < startDate)) {
+          return jsonResponse(400, { error: "endDate must be YYYY-MM-DD and >= startDate" });
+        }
+        let idx = recId ? cycleStore.periods.findIndex(p => p && String(p.id || "") === recId) : -1;
+        if (idx < 0) {
+          idx = cycleStore.periods.findIndex(p => p && String(p.startDate || "").slice(0, 10) === startDate);
+          if (idx >= 0) recId = String(cycleStore.periods[idx].id || `manual|${startDate}|${Math.random().toString(16).slice(2, 10)}`);
+        }
+        const source = String(body.source || "").trim() || (idx >= 0 ? String(cycleStore.periods[idx].source || "Manual") : "Manual");
+        const item = {
+          id: recId || `manual|${startDate}|${Math.random().toString(16).slice(2, 10)}`,
+          startDate,
+          endDate,
+          flow,
+          notes,
+          source,
+          updatedAt: ts
+        };
+        if (idx >= 0) cycleStore.periods[idx] = item;
+        else cycleStore.periods.push(item);
+        cycleStore.periods.sort((a, b) => String(a.startDate || "").localeCompare(String(b.startDate || "")));
+      } else {
+        return jsonResponse(400, { error: "Unsupported action: " + action });
+      }
+
+      health.users[userId].cycle = cycleStore;
+      health.updatedAt = ts;
+      await dbSet("system/health_data.json", health);
+      return jsonResponse(200, { ok: true, user: userId, cycle: computeCycleSummaryLocal(cycleStore), updatedAt: ts });
     }
 
     if (path === "/api/health-import" && method === "POST") {
@@ -2241,11 +2455,13 @@
     "/api/shared/house",
     "/api/shared/maintenance",
     "/api/shared/storage",
+    "/api/shared/pets",
     "/api/shared/vehicles",
     "/api/shared/contacts",
     "/api/shared/family-tree",
     "/api/shared/media",
     "/api/shared/diary",
+    "/api/shared/intimacy",
     "/api/shared/priorities",
     "/api/shared/sync",
     "/api/shared/child",
@@ -2543,11 +2759,13 @@
       "/api/shared/house",
       "/api/shared/maintenance",
       "/api/shared/storage",
+      "/api/shared/pets",
       "/api/shared/vehicles",
       "/api/shared/contacts",
     "/api/shared/family-tree",
       "/api/shared/media",
       "/api/shared/diary",
+    "/api/shared/intimacy",
       "/api/shared/priorities",
       "/api/shared/sync",
       "/api/shared/child",

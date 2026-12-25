@@ -8,6 +8,7 @@
     "/house.html",
     "/maintenance.html",
     "/storage.html",
+    "/pets.html",
     "/vehicles.html",
     "/contacts.html",
     "/family-tree.html",
@@ -17,6 +18,7 @@
     "/conflicts.html",
     "/finances.html",
     "/health.html",
+    "/intimacy.html",
     "/history.html",
     "/goal-page.html",
     "/admin.html",
@@ -24,18 +26,36 @@
   ]);
 
   const TOP_NAV_EXCLUDED_PATHS = new Set([
+    "/priorities.html",
+    "/shopping.html",
     "/maintenance.html",
     "/storage.html",
+    "/pets.html",
+    "/vehicles.html",
     "/housing.html",
+    "/conflicts.html",
+    "/intimacy.html",
+    "/family-tree.html",
+    "/stats.html",
+    "/care-log.html",
     "/history.html",
     "/admin.html",
     "/dashboard-settings.html"
   ]);
 
   const NAV_PARENT_MAP = {
+    "/priorities.html": "/family.html",
+    "/shopping.html": "/meals.html",
     "/maintenance.html": "/house.html",
     "/storage.html": "/house.html",
-    "/housing.html": "/house.html"
+    "/pets.html": "/house.html",
+    "/vehicles.html": "/house.html",
+    "/housing.html": "/house.html",
+    "/conflicts.html": "/sync.html",
+    "/intimacy.html": "/health.html",
+    "/family-tree.html": "/contacts.html",
+    "/stats.html": "/index.html",
+    "/care-log.html": "/index.html"
   };
 
   function esc(s) {
@@ -515,6 +535,47 @@
         background: var(--surface, #161b22);
         border-color: var(--border, #2d3540);
         color: var(--text, #e6edf3);
+      }
+      nav.sub-tabs {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 10px;
+        margin-bottom: 16px;
+        background: var(--surface, #161b22);
+        border: 1px solid var(--border, #2d3540);
+        border-radius: var(--radius, 10px);
+      }
+      nav.sub-tabs .sub-tabs-label {
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--text-muted, #8b949e);
+        margin-right: 4px;
+      }
+      nav.sub-tabs .sub-tab {
+        text-decoration: none;
+        color: var(--text-muted, #8b949e);
+        font-size: 12.5px;
+        font-weight: 600;
+        padding: 5px 11px;
+        border-radius: 7px;
+        border: 1px solid transparent;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+      nav.sub-tabs .sub-tab:hover {
+        color: var(--text, #e6edf3);
+        background: var(--surface-2, #1f2630);
+        border-color: var(--border, #2d3540);
+      }
+      nav.sub-tabs .sub-tab.active {
+        color: var(--accent, #58a6ff);
+        background: var(--accent-soft, rgba(88, 166, 255, 0.14));
+        border-color: var(--accent, #58a6ff);
       }
       .lifeos-cat-more-wrap {
         position: relative;
@@ -1104,12 +1165,12 @@
     if (isChild) {
       const fallbackLabels = {
         "/child.html": me.displayName || "Child",
-        "/family.html": "Family Today",
-        "/meals.html": "Weekly Meals",
+        "/family.html": "Family",
+        "/meals.html": "Meals",
         "/shopping.html": "Shopping List",
-        "/media.html": "Media & Books",
-        "/priorities.html": "Priority Goals",
-        "/contacts.html": "Contacts",
+        "/media.html": "Media",
+        "/priorities.html": "Priorities",
+        "/contacts.html": "People",
         "/family-tree.html": "Family Tree"
       };
       (me.pages || []).forEach(p => {
@@ -1389,6 +1450,10 @@
     if (item.key.includes("?")) {
       return curFull === item.key;
     }
+    if ((curPath === "/stats.html" || curPath === "/care-log.html") && _navState.me?.home) {
+      const homePath = normPath(_navState.me.home);
+      if (homePath && item.path === homePath) return true;
+    }
     return curPath === item.path || NAV_PARENT_MAP[curPath] === item.path;
   }
 
@@ -1567,9 +1632,26 @@
       });
     } else {
       enabledSharedPaths = new Set(modules.map(m => normPath(m.href)).filter(Boolean));
+      if (enabledSharedPaths.has("/family.html")) {
+        enabledSharedPaths.add("/priorities.html");
+      }
+      if (enabledSharedPaths.has("/meals.html")) {
+        enabledSharedPaths.add("/shopping.html");
+      }
       if (enabledSharedPaths.has("/house.html")) {
         enabledSharedPaths.add("/maintenance.html");
         enabledSharedPaths.add("/storage.html");
+        enabledSharedPaths.add("/pets.html");
+        enabledSharedPaths.add("/vehicles.html");
+      }
+      if (enabledSharedPaths.has("/sync.html")) {
+        enabledSharedPaths.add("/conflicts.html");
+      }
+      if (enabledSharedPaths.has("/health.html")) {
+        enabledSharedPaths.add("/intimacy.html");
+      }
+      if (enabledSharedPaths.has("/contacts.html")) {
+        enabledSharedPaths.add("/family-tree.html");
       }
       enabledSharedPaths.add("/history.html");
       enabledSharedPaths.add("/goal-page.html");
@@ -1811,8 +1893,15 @@
       pushJump(m.href, m.label, archived ? "Archived Reference" : "Shared Page");
     });
     if (!isChild) {
-      pushJump("/maintenance.html", "Home Maintenance", "House Sub-page");
-      pushJump("/storage.html", "Home Storage Inventory", "House Sub-page");
+      pushJump("/priorities.html", "Priorities", "Family Sub-page");
+      pushJump("/shopping.html", "Shopping List", "Meals Sub-page");
+      pushJump("/maintenance.html", "Home Maintenance", "Home Sub-page");
+      pushJump("/storage.html", "Home Storage Inventory", "Home Sub-page");
+      pushJump("/pets.html", "Pets & Food Schedule", "Home Sub-page");
+      pushJump("/vehicles.html", "Vehicles", "Home Sub-page");
+      pushJump("/conflicts.html", "Conflicts & Alignment", "Partner Sync Sub-page");
+      pushJump("/intimacy.html", "Intimacy", "Health Sub-page");
+      pushJump("/family-tree.html", "Family Tree", "People Sub-page");
       pushJump("/history.html", "History & Audit", "Top Menu");
       pushJump("/dashboard-settings.html", "Dashboard Settings", "Top Menu");
       pushJump("/admin.html", "Admin Settings", "Top Menu");
@@ -1822,7 +1911,7 @@
         pushJump(n.href, n.label, `${me.displayName} (Private)`);
       });
       if ((me.pages || []).map(normPath).includes("/housing.html")) {
-        pushJump("/housing.html", "Housing Financial Model", "House Sub-page (Private)");
+        pushJump("/housing.html", "Housing Financial Model", "Home Sub-page (Private)");
       }
     }
 
@@ -2057,10 +2146,12 @@
         goals: "Goals",
         priorities: "Priority Goals",
         finances: "Financial Health",
-        house: "House",
+        house: "Household",
         maintenance: "Home Maintenance",
         storage: "Home Storage",
+        pets: "Pets",
         vehicles: "Vehicles",
+        intimacy: "Intimacy",
         meals: "Meals",
         sync: "Weekly Sync",
         conflicts: "Conflicts",

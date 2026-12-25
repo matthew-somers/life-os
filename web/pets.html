@@ -1,0 +1,1042 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Family Life OS — Pets</title>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#0d1117" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Life OS" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <link rel="icon" type="image/png" href="reminder.png" />
+  <style>
+    :root {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface-2: #1f2630;
+      --border: #2d3540;
+      --border-hover: #445060;
+      --text: #e6edf3;
+      --text-muted: #8b949e;
+      --accent: #58a6ff;
+      --accent-soft: rgba(88, 166, 255, 0.14);
+      --green: #3fb950;
+      --green-soft: rgba(63, 185, 80, 0.14);
+      --yellow: #d29922;
+      --yellow-soft: rgba(210, 153, 34, 0.15);
+      --red: #f85149;
+      --red-soft: rgba(248, 81, 73, 0.14);
+      --purple: #a371f7;
+      --purple-soft: rgba(163, 113, 247, 0.15);
+      --gray-soft: rgba(139, 148, 158, 0.16);
+      --radius: 10px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body.light {
+      --bg: #f6f8fa;
+      --surface: #ffffff;
+      --surface-2: #f0f3f6;
+      --border: #d0d7de;
+      --border-hover: #afb8c1;
+      --text: #1f2328;
+      --text-muted: #57606a;
+      --accent: #0969da;
+      --accent-soft: rgba(9, 105, 218, 0.1);
+      --green: #1a7f37;
+      --green-soft: rgba(26, 127, 55, 0.1);
+      --yellow: #9a6700;
+      --yellow-soft: rgba(154, 103, 0, 0.12);
+      --red: #cf222e;
+      --red-soft: rgba(207, 34, 46, 0.1);
+      --purple: #8250df;
+      --purple-soft: rgba(130, 80, 223, 0.12);
+      --gray-soft: rgba(87, 96, 106, 0.12);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg); color: var(--text); font-family: var(--sans);
+      font-size: 14px; line-height: 1.45; min-height: 100vh; padding: 20px;
+    }
+    .container { max-width: 1360px; margin: 0 auto; }
+
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--border); margin-bottom: 16px;
+    }
+    .title-group h1 { font-size: 20px; font-weight: 650; letter-spacing: -0.02em; }
+    .subtitle-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 3px; font-size: 12px; color: var(--text-muted); }
+    .sync-pill {
+      display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px;
+      border-radius: 99px; font-size: 11px; font-weight: 600; font-family: var(--mono);
+    }
+    .sync-pill.synced { background: var(--green-soft); color: var(--green); }
+    .sync-pill.local { background: var(--yellow-soft); color: var(--yellow); }
+
+    .header-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .reminder-thumb {
+      width: 52px; height: 52px; border-radius: 10px; object-fit: cover; object-position: center 35%;
+      border: 2px solid var(--accent); flex-shrink: 0;
+    }
+
+    button, select, input, textarea {
+      font-family: inherit; font-size: 13px; color: var(--text);
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 6px; padding: 6px 10px; outline: none;
+    }
+    button { cursor: pointer; font-weight: 500; }
+    button:hover, select:hover, input:focus, textarea:focus { border-color: var(--border-hover); }
+    button.primary { background: var(--accent); color: #fff; border-color: transparent; }
+    button.primary:hover { filter: brightness(1.08); }
+    button.small { padding: 4px 9px; font-size: 12px; }
+    button.danger { color: var(--red); }
+
+    .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+    .tab-btn {
+      background: transparent; border: 1px solid transparent; color: var(--text-muted);
+      padding: 7px 14px; border-radius: 7px; font-weight: 600; text-decoration: none;
+      display: inline-flex; align-items: center; gap: 5px; font-size: 13px;
+    }
+    .tab-btn:hover { color: var(--text); border-color: var(--border); }
+    .tab-btn.active { background: var(--surface); border-color: var(--border); color: var(--text); }
+
+    .sub-tabs {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+      padding: 6px 10px; margin-bottom: 16px;
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+    }
+    .sub-tabs-label {
+      font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
+      color: var(--text-muted); margin-right: 4px;
+    }
+    .sub-tab {
+      text-decoration: none; color: var(--text-muted); font-size: 12.5px; font-weight: 600;
+      padding: 5px 11px; border-radius: 7px; border: 1px solid transparent;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .sub-tab:hover { color: var(--text); background: var(--surface-2); border-color: var(--border); }
+    .sub-tab.active { color: var(--accent); background: var(--accent-soft); border-color: var(--accent); }
+
+    .kpi-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 12px; margin-bottom: 16px;
+    }
+    .kpi-card {
+      background: var(--surface); border: 1px solid var(--border); border-top: 3px solid var(--accent);
+      border-radius: var(--radius); padding: 14px 16px;
+      display: flex; flex-direction: column; gap: 4px;
+    }
+    .kpi-card.green-top { border-top-color: var(--green); }
+    .kpi-card.yellow-top { border-top-color: var(--yellow); }
+    .kpi-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); font-weight: 700; }
+    .kpi-val { font-size: 24px; font-weight: 700; font-family: var(--mono); }
+    .kpi-sub { font-size: 12px; color: var(--text-muted); }
+
+    .panel {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 16px; margin-bottom: 16px;
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .panel h2 {
+      font-size: 15px; font-weight: 650; display: flex; justify-content: space-between;
+      align-items: center; flex-wrap: wrap; gap: 8px;
+    }
+    .panel-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+    .badge {
+      font-size: 11px; padding: 2px 8px; border-radius: 99px; font-weight: 600;
+      background: var(--gray-soft); color: var(--text-muted); white-space: nowrap;
+      display: inline-flex; align-items: center; gap: 4px;
+    }
+    .badge.green { background: var(--green-soft); color: var(--green); }
+    .badge.accent { background: var(--accent-soft); color: var(--accent); }
+    .badge.yellow { background: var(--yellow-soft); color: var(--yellow); }
+    .badge.red { background: var(--red-soft); color: var(--red); }
+    .badge.purple { background: var(--purple-soft); color: var(--purple); }
+    .badge.mono { font-family: var(--mono); }
+
+    .schedule-list { display: flex; flex-direction: column; gap: 8px; }
+    .schedule-row {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+      padding: 10px 12px; border-radius: 8px;
+      background: var(--bg); border: 1px solid var(--border);
+    }
+    .schedule-row.fed {
+      border-color: var(--green);
+      background: linear-gradient(90deg, var(--green-soft), var(--bg) 45%);
+    }
+    .fed-check {
+      display: inline-flex; align-items: center; gap: 6px;
+      cursor: pointer; user-select: none; font-size: 12px; font-weight: 600;
+      color: var(--text-muted);
+    }
+    .fed-check input[type="checkbox"] {
+      width: 17px; height: 17px; accent-color: var(--green); cursor: pointer;
+    }
+    .schedule-time {
+      font-family: var(--mono); font-size: 12.5px; font-weight: 700;
+      min-width: 74px; color: var(--accent);
+    }
+    .schedule-main { flex: 1; min-width: 200px; display: flex; flex-direction: column; gap: 2px; }
+    .schedule-title { font-weight: 650; font-size: 13.5px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .schedule-sub { font-size: 12.5px; color: var(--text-muted); }
+    .schedule-right { display: flex; align-items: center; gap: 6px; margin-left: auto; flex-wrap: wrap; }
+
+    .filter-bar {
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+    }
+    .filter-bar input[type="search"] { flex: 1; min-width: 180px; }
+    .check-label {
+      display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px;
+      color: var(--text-muted); cursor: pointer; user-select: none;
+    }
+
+    .pet-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px;
+    }
+    @media (max-width: 520px) { .pet-grid { grid-template-columns: 1fr; } }
+    .pet-card {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 9px;
+      padding: 13px 14px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .pet-card.archived { opacity: 0.65; border-style: dashed; }
+    .pet-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+    .pet-name { font-size: 16px; font-weight: 700; }
+    .pet-meta { font-size: 12.5px; color: var(--text-muted); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .pet-food-box {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 7px;
+      padding: 9px 10px; display: flex; flex-direction: column; gap: 6px;
+    }
+    .pet-food-head {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;
+      color: var(--text-muted);
+    }
+    .pet-slot {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      font-size: 12.5px; padding: 5px 7px; border-radius: 6px;
+      background: var(--bg); border: 1px solid var(--border);
+    }
+    .pet-slot.fed { border-color: var(--green); }
+    .pet-slot-info { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+    .pet-slot-top { font-weight: 600; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .pet-slot-desc { font-size: 12px; color: var(--text-muted); }
+    .pet-details { font-size: 12px; color: var(--text-muted); display: flex; flex-direction: column; gap: 3px; }
+    .pet-actions {
+      display: flex; flex-wrap: wrap; gap: 6px; padding-top: 8px;
+      border-top: 1px solid var(--border); margin-top: auto;
+    }
+
+    .empty-state {
+      color: var(--text-muted); font-size: 13px; padding: 18px; text-align: center;
+      border: 1px dashed var(--border); border-radius: 8px;
+    }
+
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    .field label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); font-weight: 600; }
+    .field input, .field select, .field textarea { width: 100%; }
+    .field-row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    @media (max-width: 560px) { .field-row { grid-template-columns: 1fr; } }
+
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.65);
+      display: none; align-items: center; justify-content: center; padding: 16px; z-index: 100;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 18px; width: 100%; max-width: 520px; max-height: 92vh; overflow-y: auto;
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .modal h3 { font-size: 16px; font-weight: 650; }
+    .modal-actions {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      padding-top: 8px; border-top: 1px solid var(--border);
+    }
+    .modal-actions-right { display: flex; gap: 8px; margin-left: auto; }
+
+    .toast {
+      position: fixed; bottom: 18px; right: 18px; background: var(--surface-2); border: 1px solid var(--accent);
+      color: var(--text); padding: 8px 14px; border-radius: 8px; font-size: 12px; font-weight: 600;
+      opacity: 0; pointer-events: none; transition: opacity 0.2s; z-index: 200;
+    }
+    .toast.show { opacity: 1; }
+  </style>
+  <script src="lifeos-local.js"></script>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="title-group">
+        <h1>Pets</h1>
+        <div class="subtitle-row">
+          <span class="sync-pill local" id="syncPill">○ Connecting...</span>
+          <span id="updatedAtText">Shared file: pets.json</span>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="btnReload">Reload Disk</button>
+        <button id="btnTheme">Light / Dark</button>
+        <a href="reminder.png" target="_blank"><img src="reminder.png" alt="Reminder" class="reminder-thumb" /></a>
+      </div>
+    </header>
+
+    <nav class="tabs" data-lifeos-nav="shared"></nav>
+
+    <nav class="sub-tabs" aria-label="Home sub-pages">
+      <span class="sub-tabs-label">Home</span>
+      <a href="house.html" class="sub-tab">House Facts</a>
+      <a href="maintenance.html" class="sub-tab">Home Maintenance</a>
+      <a href="storage.html" class="sub-tab">Home Storage</a>
+      <a href="pets.html" class="sub-tab active">Pets</a>
+      <a href="vehicles.html" class="sub-tab">Vehicles</a>
+      <a href="housing.html" class="sub-tab">Housing Financial Model</a>
+    </nav>
+
+    <!-- Summary KPIs -->
+    <section class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">Active Animals</div>
+        <div class="kpi-val" id="kpiPets">0</div>
+        <div class="kpi-sub">Tracked household pets</div>
+      </div>
+      <div class="kpi-card yellow-top">
+        <div class="kpi-label">Daily Feedings</div>
+        <div class="kpi-val" id="kpiFeedings">0</div>
+        <div class="kpi-sub">Scheduled meals per day</div>
+      </div>
+      <div class="kpi-card green-top">
+        <div class="kpi-label">Fed Today</div>
+        <div class="kpi-val" id="kpiFedToday">0 / 0</div>
+        <div class="kpi-sub" id="kpiTodayDate">Daily check-off resets each day</div>
+      </div>
+    </section>
+
+    <!-- Daily Food Schedule -->
+    <section class="panel">
+      <h2>
+        <span>Current Food Schedule <span class="badge accent" id="scheduleCount">0</span></span>
+        <div class="panel-actions">
+          <button type="button" class="primary small" id="btnAddFeedingTop">+ Add Feeding</button>
+        </div>
+      </h2>
+      <div id="scheduleWrap"></div>
+    </section>
+
+    <!-- Animals List -->
+    <section class="panel">
+      <h2>
+        <span>Animals <span class="badge" id="petsCount">0</span></span>
+        <div class="panel-actions">
+          <button type="button" class="primary small" id="btnAddPet">+ Add Animal</button>
+        </div>
+      </h2>
+      <div class="filter-bar">
+        <input type="search" id="searchInput" placeholder="Search animals, breed, food, vet, or notes..." />
+        <select id="speciesFilter">
+          <option value="">All species</option>
+        </select>
+        <label class="check-label">
+          <input type="checkbox" id="showArchived" />
+          Show archived
+        </label>
+      </div>
+      <div id="petsWrap"></div>
+    </section>
+
+    <!-- General Pet Care Notes -->
+    <section class="panel">
+      <h2>
+        <span>General Pet Care Notes</span>
+        <button type="button" class="small" id="btnSaveNotes">Save Notes</button>
+      </h2>
+      <textarea id="fNotes" rows="3" placeholder="Sitter instructions, emergency vet info, food storage location, medication reminders..."></textarea>
+    </section>
+  </div>
+
+  <!-- Add / Edit Animal Modal -->
+  <div class="modal-backdrop" id="petModal">
+    <div class="modal">
+      <h3 id="petModalTitle">Add Animal</h3>
+      <div class="field-row">
+        <div class="field">
+          <label for="mPetName">Name *</label>
+          <input type="text" id="mPetName" placeholder="e.g., Milo" />
+        </div>
+        <div class="field">
+          <label for="mPetSpecies">Species</label>
+          <select id="mPetSpecies">
+            <option value="Dog">Dog</option>
+            <option value="Cat">Cat</option>
+            <option value="Bird">Bird</option>
+            <option value="Fish">Fish</option>
+            <option value="Reptile">Reptile</option>
+            <option value="Small Animal">Small Animal</option>
+            <option value="Rabbit">Rabbit</option>
+            <option value="Other">Other</option>
+          </select>
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="mPetBreed">Breed / Type</label>
+          <input type="text" id="mPetBreed" placeholder="Optional" />
+        </div>
+        <div class="field">
+          <label for="mPetWeight">Weight</label>
+          <input type="text" id="mPetWeight" placeholder="e.g., 12 lbs" />
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="mPetBirth">Birth / Adoption Date</label>
+          <input type="date" id="mPetBirth" />
+        </div>
+        <div class="field">
+          <label for="mPetMicrochip">Microchip #</label>
+          <input type="text" id="mPetMicrochip" placeholder="Optional" />
+        </div>
+      </div>
+      <div class="field">
+        <label for="mPetFoodBrand">Current Food / Diet</label>
+        <input type="text" id="mPetFoodBrand" placeholder="e.g., Brand & formula, allergies, dietary notes" />
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="mPetVetName">Vet / Clinic</label>
+          <input type="text" id="mPetVetName" placeholder="Optional" />
+        </div>
+        <div class="field">
+          <label for="mPetVetPhone">Vet Phone</label>
+          <input type="text" id="mPetVetPhone" placeholder="Optional" />
+        </div>
+      </div>
+      <div class="field">
+        <label for="mPetNotes">Notes</label>
+        <textarea id="mPetNotes" rows="3" placeholder="Medications, temperament, care routines..."></textarea>
+      </div>
+      <label class="check-label" id="mPetArchivedWrap" style="display:none;">
+        <input type="checkbox" id="mPetArchived" />
+        Archive this animal (hides from active food schedule)
+      </label>
+      <div class="modal-actions">
+        <button type="button" class="danger" id="btnDeletePet" style="display:none;">Delete</button>
+        <div class="modal-actions-right">
+          <button type="button" id="btnCancelPet">Cancel</button>
+          <button type="button" class="primary" id="btnSavePet">Save Animal</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add / Edit Feeding Slot Modal -->
+  <div class="modal-backdrop" id="feedModal">
+    <div class="modal">
+      <h3 id="feedModalTitle">Add Feeding</h3>
+      <div class="field">
+        <label for="mFeedPet">Animal *</label>
+        <select id="mFeedPet"></select>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="mFeedLabel">Meal / Slot Label *</label>
+          <input type="text" id="mFeedLabel" placeholder="e.g., Morning, Evening, Lunch" />
+        </div>
+        <div class="field">
+          <label for="mFeedTime">Time</label>
+          <input type="time" id="mFeedTime" />
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="mFeedAmount">Amount / Portion</label>
+          <input type="text" id="mFeedAmount" placeholder="e.g., 1 cup, 1/2 can" />
+        </div>
+        <div class="field">
+          <label for="mFeedAssignee">Usual Feeder</label>
+          <select id="mFeedAssignee">
+            <option value="">Anyone</option>
+          </select>
+        </div>
+      </div>
+      <div class="field">
+        <label for="mFeedFood">Food / Instructions</label>
+        <input type="text" id="mFeedFood" placeholder="e.g., Dry kibble + warm water" />
+      </div>
+      <div class="field">
+        <label for="mFeedNotes">Notes</label>
+        <textarea id="mFeedNotes" rows="2" placeholder="Optional medication, toppers, bowl notes..."></textarea>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="danger" id="btnDeleteFeed" style="display:none;">Delete</button>
+        <div class="modal-actions-right">
+          <button type="button" id="btnCancelFeed">Cancel</button>
+          <button type="button" class="primary" id="btnSaveFeed">Save Feeding</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const $ = id => document.getElementById(id);
+    const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    }[c]));
+
+    let state = { version: 1, updatedAt: null, notes: "", pets: [] };
+    let householdMembers = [];
+    let currentMe = null;
+    let editingPetId = null;
+    let editingFeed = null; // { petId, slotId }
+    let autoSaveTimer = null;
+
+    function localTodayISO() {
+      const d = new Date();
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, "0");
+      const day = String(d.getDate()).padStart(2, "0");
+      return `${y}-${m}-${day}`;
+    }
+
+    function formatTime12h(hhmm) {
+      const raw = String(hhmm || "").trim();
+      const m = /^(\d{1,2}):(\d{2})$/.exec(raw);
+      if (!m) return raw || "Anytime";
+      let h = Number(m[1]);
+      const min = m[2];
+      const ampm = h >= 12 ? "PM" : "AM";
+      h = h % 12 || 12;
+      return `${h}:${min} ${ampm}`;
+    }
+
+    function computeAgeText(birthDate) {
+      if (!birthDate) return "";
+      const b = new Date(birthDate + "T00:00:00");
+      if (isNaN(b.getTime())) return "";
+      const now = new Date();
+      let months = (now.getFullYear() - b.getFullYear()) * 12 + (now.getMonth() - b.getMonth());
+      if (now.getDate() < b.getDate()) months -= 1;
+      if (months < 0) return "";
+      if (months < 12) return `${months} mo`;
+      const yrs = Math.floor(months / 12);
+      const rem = months % 12;
+      return rem ? `${yrs}y ${rem}m` : `${yrs} yr${yrs === 1 ? "" : "s"}`;
+    }
+
+    function memberLabel(id) {
+      if (!id) return "";
+      const found = householdMembers.find(m => m.id === id);
+      return found ? (found.displayName || found.id) : id;
+    }
+
+    function showToast(msg) {
+      const t = $("toast");
+      t.textContent = msg;
+      t.classList.add("show");
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => t.classList.remove("show"), 2200);
+    }
+
+    function setSyncPill(ok, label) {
+      const p = $("syncPill");
+      p.className = "sync-pill " + (ok ? "synced" : "local");
+      p.textContent = (ok ? "● " : "○ ") + label;
+    }
+
+    function applyThemeFromStorage() {
+      if (localStorage.getItem("lifeos_theme") === "light") document.body.classList.add("light");
+    }
+
+    $("btnTheme").onclick = () => {
+      document.body.classList.toggle("light");
+      try { localStorage.setItem("lifeos_theme", document.body.classList.contains("light") ? "light" : "dark"); } catch {}
+    };
+
+    function populateMemberSelect() {
+      const sel = $("mFeedAssignee");
+      const cur = sel.value;
+      sel.innerHTML = `<option value="">Anyone</option>` +
+        householdMembers.map(m => `<option value="${esc(m.id)}">${esc(m.displayName || m.id)}</option>`).join("");
+      sel.value = cur;
+    }
+
+    function populateSpeciesFilter() {
+      const sel = $("speciesFilter");
+      const cur = sel.value;
+      const set = new Set();
+      (state.pets || []).forEach(p => { if (p && p.species) set.add(p.species); });
+      const list = Array.from(set).sort();
+      sel.innerHTML = `<option value="">All species</option>` +
+        list.map(sp => `<option value="${esc(sp)}">${esc(sp)}</option>`).join("");
+      if (list.includes(cur)) sel.value = cur;
+    }
+
+    function getActivePets() {
+      return (state.pets || []).filter(p => p && !p.archived);
+    }
+
+    function renderKpis() {
+      const today = localTodayISO();
+      const activePets = getActivePets();
+      let totalSlots = 0;
+      let fedSlots = 0;
+      activePets.forEach(p => {
+        (p.feedingSchedule || []).forEach(s => {
+          if (!s) return;
+          totalSlots += 1;
+          if (s.lastFedDate === today) fedSlots += 1;
+        });
+      });
+      $("kpiPets").textContent = String(activePets.length);
+      $("kpiFeedings").textContent = String(totalSlots);
+      $("kpiFedToday").textContent = `${fedSlots} / ${totalSlots}`;
+      $("kpiTodayDate").textContent = `Today: ${today}`;
+      $("updatedAtText").textContent = state.updatedAt
+        ? `Last saved: ${new Date(state.updatedAt).toLocaleString()}`
+        : "Shared file: pets.json";
+      $("fNotes").value = state.notes || "";
+    }
+
+    function renderSchedule() {
+      const today = localTodayISO();
+      const rows = [];
+      getActivePets().forEach(pet => {
+        (pet.feedingSchedule || []).forEach(slot => {
+          if (!slot) return;
+          rows.push({ pet, slot });
+        });
+      });
+      rows.sort((a, b) => {
+        const ta = String(a.slot.time || "99:99");
+        const tb = String(b.slot.time || "99:99");
+        if (ta !== tb) return ta.localeCompare(tb);
+        return String(a.pet.name || "").localeCompare(String(b.pet.name || ""));
+      });
+
+      $("scheduleCount").textContent = String(rows.length);
+      const wrap = $("scheduleWrap");
+      if (!rows.length) {
+        const hasPets = getActivePets().length > 0;
+        wrap.innerHTML = `<div class="empty-state">${
+          hasPets
+            ? 'No feeding times scheduled yet. Click <strong>+ Add Feeding</strong> to set up a daily food schedule.'
+            : 'Add an animal below first, then set up their daily feeding times.'
+        }</div>`;
+        return;
+      }
+
+      wrap.innerHTML = `<div class="schedule-list">${rows.map(({ pet, slot }) => {
+        const isFed = slot.lastFedDate === today;
+        const assigneeName = memberLabel(slot.assignee);
+        const foodLine = [slot.amount, slot.food || pet.foodBrand].filter(Boolean).join(" · ");
+        return `
+          <div class="schedule-row ${isFed ? "fed" : ""}">
+            <label class="fed-check" title="Mark fed for today">
+              <input type="checkbox" data-toggle-fed="${esc(pet.id)}::${esc(slot.id)}" ${isFed ? "checked" : ""} />
+              <span>${isFed ? "Fed" : "Feed"}</span>
+            </label>
+            <span class="schedule-time">${esc(formatTime12h(slot.time))}</span>
+            <div class="schedule-main">
+              <div class="schedule-title">
+                <span>${esc(pet.name || "Unnamed")}</span>
+                <span class="badge accent">${esc(slot.label || "Feeding")}</span>
+                ${pet.species ? `<span class="badge">${esc(pet.species)}</span>` : ""}
+              </div>
+              <div class="schedule-sub">
+                ${foodLine ? esc(foodLine) : "No food details specified"}
+                ${slot.notes ? ` — ${esc(slot.notes)}` : ""}
+              </div>
+            </div>
+            <div class="schedule-right">
+              ${assigneeName ? `<span class="badge purple">${esc(assigneeName)}</span>` : ""}
+              ${isFed && slot.lastFedBy ? `<span class="badge green">by ${esc(slot.lastFedBy)}</span>` : ""}
+              <button type="button" class="small" data-edit-feed="${esc(pet.id)}::${esc(slot.id)}">Edit</button>
+            </div>
+          </div>
+        `;
+      }).join("")}</div>`;
+
+      wrap.querySelectorAll("[data-toggle-fed]").forEach(cb => {
+        cb.onchange = () => {
+          const [petId, slotId] = cb.getAttribute("data-toggle-fed").split("::");
+          toggleFedToday(petId, slotId, cb.checked);
+        };
+      });
+      wrap.querySelectorAll("[data-edit-feed]").forEach(btn => {
+        btn.onclick = () => {
+          const [petId, slotId] = btn.getAttribute("data-edit-feed").split("::");
+          openFeedModal(petId, slotId);
+        };
+      });
+    }
+
+    function renderPets() {
+      const today = localTodayISO();
+      const q = ($("searchInput").value || "").trim().toLowerCase();
+      const spFilter = $("speciesFilter").value;
+      const showArch = $("showArchived").checked;
+
+      const list = (state.pets || []).filter(p => {
+        if (!p) return false;
+        if (!showArch && p.archived) return false;
+        if (spFilter && p.species !== spFilter) return false;
+        if (q) {
+          const schedText = (p.feedingSchedule || []).map(s => `${s.label || ""} ${s.food || ""} ${s.amount || ""} ${s.notes || ""}`).join(" ");
+          const hay = `${p.name || ""} ${p.species || ""} ${p.breed || ""} ${p.foodBrand || ""} ${p.vetName || ""} ${p.notes || ""} ${schedText}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      $("petsCount").textContent = String(list.length);
+      const wrap = $("petsWrap");
+      if (!list.length) {
+        wrap.innerHTML = `<div class="empty-state">${
+          (state.pets || []).length
+            ? "No animals match your current filter."
+            : 'No animals added yet. Click <strong>+ Add Animal</strong> to create your first pet profile.'
+        }</div>`;
+        return;
+      }
+
+      wrap.innerHTML = `<div class="pet-grid">${list.map(pet => {
+        const age = computeAgeText(pet.birthDate);
+        const slots = (pet.feedingSchedule || []).slice().sort((a, b) => String(a.time || "99:99").localeCompare(String(b.time || "99:99")));
+        const metaBits = [pet.breed, age, pet.weight].filter(Boolean);
+        return `
+          <div class="pet-card ${pet.archived ? "archived" : ""}">
+            <div class="pet-head">
+              <div>
+                <div class="pet-name">${esc(pet.name || "Unnamed Animal")}</div>
+                ${metaBits.length ? `<div class="pet-meta">${esc(metaBits.join(" · "))}</div>` : ""}
+              </div>
+              <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                <span class="badge accent">${esc(pet.species || "Pet")}</span>
+                ${pet.archived ? `<span class="badge">Archived</span>` : ""}
+              </div>
+            </div>
+
+            ${pet.foodBrand ? `<div class="pet-meta"><strong>Diet / Food:</strong> <span>${esc(pet.foodBrand)}</span></div>` : ""}
+
+            <div class="pet-food-box">
+              <div class="pet-food-head">
+                <span>Food Schedule (${slots.length})</span>
+                <button type="button" class="small" data-add-feed-for="${esc(pet.id)}">+ Feeding</button>
+              </div>
+              ${slots.length ? slots.map(s => {
+                const fed = s.lastFedDate === today;
+                const desc = [s.amount, s.food].filter(Boolean).join(" · ");
+                return `
+                  <div class="pet-slot ${fed ? "fed" : ""}">
+                    <div class="pet-slot-info">
+                      <div class="pet-slot-top">
+                        <span style="font-family:var(--mono);color:var(--accent);">${esc(formatTime12h(s.time))}</span>
+                        <span>${esc(s.label || "Feeding")}</span>
+                        ${fed ? `<span class="badge green">Fed</span>` : ""}
+                      </div>
+                      ${desc ? `<div class="pet-slot-desc">${esc(desc)}</div>` : ""}
+                    </div>
+                    <button type="button" class="small" data-edit-feed="${esc(pet.id)}::${esc(s.id)}">Edit</button>
+                  </div>
+                `;
+              }).join("") : `<div style="font-size:12px;color:var(--text-muted);">No feeding times added yet.</div>`}
+            </div>
+
+            ${(pet.vetName || pet.vetPhone || pet.microchip || pet.notes) ? `
+              <div class="pet-details">
+                ${(pet.vetName || pet.vetPhone) ? `<div><strong>Vet:</strong> ${esc([pet.vetName, pet.vetPhone].filter(Boolean).join(" · "))}</div>` : ""}
+                ${pet.microchip ? `<div><strong>Microchip:</strong> <code>${esc(pet.microchip)}</code></div>` : ""}
+                ${pet.notes ? `<div>${esc(pet.notes)}</div>` : ""}
+              </div>
+            ` : ""}
+
+            <div class="pet-actions">
+              <button type="button" class="small" data-edit-pet="${esc(pet.id)}">Edit Animal</button>
+            </div>
+          </div>
+        `;
+      }).join("")}</div>`;
+
+      wrap.querySelectorAll("[data-edit-pet]").forEach(btn => {
+        btn.onclick = () => openPetModal(btn.getAttribute("data-edit-pet"));
+      });
+      wrap.querySelectorAll("[data-add-feed-for]").forEach(btn => {
+        btn.onclick = () => openFeedModal(btn.getAttribute("data-add-feed-for"), null);
+      });
+      wrap.querySelectorAll("[data-edit-feed]").forEach(btn => {
+        btn.onclick = () => {
+          const [petId, slotId] = btn.getAttribute("data-edit-feed").split("::");
+          openFeedModal(petId, slotId);
+        };
+      });
+    }
+
+    function renderAll() {
+      populateSpeciesFilter();
+      renderKpis();
+      renderSchedule();
+      renderPets();
+    }
+
+    async function savePets(toastMsg) {
+      state.notes = $("fNotes").value;
+      setSyncPill(false, "Saving...");
+      try {
+        const res = await fetch("/api/shared/pets", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(state)
+        });
+        if (!res.ok) throw new Error("Save failed");
+        const out = await res.json();
+        if (out && out.updatedAt) state.updatedAt = out.updatedAt;
+        setSyncPill(true, "Synced");
+        renderAll();
+        if (toastMsg) showToast(toastMsg);
+      } catch {
+        setSyncPill(false, "Save failed");
+        showToast("Could not save pets data");
+      }
+    }
+
+    async function toggleFedToday(petId, slotId, checked) {
+      const pet = (state.pets || []).find(p => p.id === petId);
+      if (!pet) return;
+      const slot = (pet.feedingSchedule || []).find(s => s.id === slotId);
+      if (!slot) return;
+      if (checked) {
+        slot.lastFedDate = localTodayISO();
+        slot.lastFedBy = (currentMe && (currentMe.displayName || currentMe.user)) || "";
+      } else {
+        slot.lastFedDate = "";
+        slot.lastFedBy = "";
+      }
+      slot.updatedAt = new Date().toISOString();
+      await savePets(checked ? `Marked ${pet.name} fed` : `Unchecked ${pet.name}`);
+    }
+
+    function openPetModal(id) {
+      editingPetId = id || null;
+      const pet = id ? (state.pets || []).find(p => p.id === id) : null;
+      $("petModalTitle").textContent = pet ? "Edit Animal" : "Add Animal";
+      $("mPetName").value = pet?.name || "";
+      $("mPetSpecies").value = pet?.species || "Dog";
+      $("mPetBreed").value = pet?.breed || "";
+      $("mPetWeight").value = pet?.weight || "";
+      $("mPetBirth").value = pet?.birthDate || "";
+      $("mPetMicrochip").value = pet?.microchip || "";
+      $("mPetFoodBrand").value = pet?.foodBrand || "";
+      $("mPetVetName").value = pet?.vetName || "";
+      $("mPetVetPhone").value = pet?.vetPhone || "";
+      $("mPetNotes").value = pet?.notes || "";
+      $("mPetArchived").checked = Boolean(pet?.archived);
+      $("mPetArchivedWrap").style.display = pet ? "inline-flex" : "none";
+      $("btnDeletePet").style.display = pet ? "inline-flex" : "none";
+      $("petModal").classList.add("open");
+      $("mPetName").focus();
+    }
+
+    function closePetModal() {
+      $("petModal").classList.remove("open");
+      editingPetId = null;
+    }
+
+    $("btnAddPet").onclick = () => openPetModal(null);
+    $("btnCancelPet").onclick = closePetModal;
+    $("petModal").onclick = e => { if (e.target === $("petModal")) closePetModal(); };
+    $("btnSavePet").onclick = async () => {
+      const name = $("mPetName").value.trim();
+      if (!name) { showToast("Enter an animal name"); return; }
+      state.pets = Array.isArray(state.pets) ? state.pets : [];
+      const now = new Date().toISOString();
+      const existing = editingPetId ? state.pets.find(p => p.id === editingPetId) : null;
+      const rec = {
+        id: editingPetId || ("pet-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)),
+        name,
+        species: $("mPetSpecies").value,
+        breed: $("mPetBreed").value.trim(),
+        weight: $("mPetWeight").value.trim(),
+        birthDate: $("mPetBirth").value,
+        microchip: $("mPetMicrochip").value.trim(),
+        foodBrand: $("mPetFoodBrand").value.trim(),
+        vetName: $("mPetVetName").value.trim(),
+        vetPhone: $("mPetVetPhone").value.trim(),
+        notes: $("mPetNotes").value.trim(),
+        archived: existing ? $("mPetArchived").checked : false,
+        feedingSchedule: existing && Array.isArray(existing.feedingSchedule) ? existing.feedingSchedule : [],
+        createdAt: existing?.createdAt || now,
+        updatedAt: now
+      };
+      if (existing) {
+        const idx = state.pets.findIndex(p => p.id === editingPetId);
+        state.pets[idx] = rec;
+      } else {
+        state.pets.push(rec);
+      }
+      closePetModal();
+      await savePets(existing ? "Animal updated" : "Animal added");
+    };
+    $("btnDeletePet").onclick = async () => {
+      if (!editingPetId) return;
+      const target = (state.pets || []).find(p => p.id === editingPetId);
+      if (!confirm(`Delete ${target?.name || "this animal"} and its food schedule?`)) return;
+      state.pets = (state.pets || []).filter(p => p.id !== editingPetId);
+      closePetModal();
+      await savePets("Animal removed");
+    };
+
+    function openFeedModal(petId, slotId) {
+      const pets = state.pets || [];
+      if (!pets.length) {
+        showToast("Add an animal first");
+        openPetModal(null);
+        return;
+      }
+      populateMemberSelect();
+      const sel = $("mFeedPet");
+      sel.innerHTML = pets.map(p => `<option value="${esc(p.id)}">${esc(p.name || "Unnamed")} (${esc(p.species || "Pet")})</option>`).join("");
+      const chosenPetId = petId && pets.some(p => p.id === petId) ? petId : (getActivePets()[0]?.id || pets[0].id);
+      sel.value = chosenPetId;
+
+      const pet = pets.find(p => p.id === chosenPetId);
+      const slot = slotId && pet ? (pet.feedingSchedule || []).find(s => s.id === slotId) : null;
+      editingFeed = slot ? { petId: chosenPetId, slotId } : null;
+
+      $("feedModalTitle").textContent = slot ? "Edit Feeding" : "Add Feeding";
+      $("mFeedLabel").value = slot?.label || "";
+      $("mFeedTime").value = slot?.time || "";
+      $("mFeedAmount").value = slot?.amount || "";
+      $("mFeedAssignee").value = slot?.assignee || "";
+      $("mFeedFood").value = slot?.food || "";
+      $("mFeedNotes").value = slot?.notes || "";
+      $("btnDeleteFeed").style.display = slot ? "inline-flex" : "none";
+      $("feedModal").classList.add("open");
+      $("mFeedLabel").focus();
+    }
+
+    function closeFeedModal() {
+      $("feedModal").classList.remove("open");
+      editingFeed = null;
+    }
+
+    $("btnAddFeedingTop").onclick = () => openFeedModal(null, null);
+    $("btnCancelFeed").onclick = closeFeedModal;
+    $("feedModal").onclick = e => { if (e.target === $("feedModal")) closeFeedModal(); };
+    $("btnSaveFeed").onclick = async () => {
+      const targetPetId = $("mFeedPet").value;
+      const label = $("mFeedLabel").value.trim();
+      if (!targetPetId) { showToast("Select an animal"); return; }
+      if (!label) { showToast("Enter a meal or slot label"); return; }
+
+      const targetPet = (state.pets || []).find(p => p.id === targetPetId);
+      if (!targetPet) return;
+      targetPet.feedingSchedule = Array.isArray(targetPet.feedingSchedule) ? targetPet.feedingSchedule : [];
+
+      let prevSlot = null;
+      if (editingFeed) {
+        const oldPet = (state.pets || []).find(p => p.id === editingFeed.petId);
+        if (oldPet && Array.isArray(oldPet.feedingSchedule)) {
+          prevSlot = oldPet.feedingSchedule.find(s => s.id === editingFeed.slotId) || null;
+          if (editingFeed.petId !== targetPetId) {
+            oldPet.feedingSchedule = oldPet.feedingSchedule.filter(s => s.id !== editingFeed.slotId);
+          }
+        }
+      }
+
+      const now = new Date().toISOString();
+      const rec = {
+        id: (editingFeed && editingFeed.slotId) || ("feed-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)),
+        label,
+        time: $("mFeedTime").value,
+        amount: $("mFeedAmount").value.trim(),
+        food: $("mFeedFood").value.trim(),
+        assignee: $("mFeedAssignee").value,
+        notes: $("mFeedNotes").value.trim(),
+        lastFedDate: prevSlot?.lastFedDate || "",
+        lastFedBy: prevSlot?.lastFedBy || "",
+        updatedAt: now
+      };
+
+      const existingIdx = targetPet.feedingSchedule.findIndex(s => s.id === rec.id);
+      if (existingIdx >= 0) targetPet.feedingSchedule[existingIdx] = rec;
+      else targetPet.feedingSchedule.push(rec);
+
+      closeFeedModal();
+      await savePets(editingFeed ? "Feeding updated" : "Feeding added");
+    };
+    $("btnDeleteFeed").onclick = async () => {
+      if (!editingFeed) return;
+      const pet = (state.pets || []).find(p => p.id === editingFeed.petId);
+      if (pet && Array.isArray(pet.feedingSchedule)) {
+        pet.feedingSchedule = pet.feedingSchedule.filter(s => s.id !== editingFeed.slotId);
+      }
+      closeFeedModal();
+      await savePets("Feeding removed");
+    };
+
+    $("searchInput").oninput = renderPets;
+    $("speciesFilter").onchange = renderPets;
+    $("showArchived").onchange = renderPets;
+    $("fNotes").addEventListener("change", () => {
+      clearTimeout(autoSaveTimer);
+      autoSaveTimer = setTimeout(() => savePets("Notes saved"), 600);
+    });
+    $("btnSaveNotes").onclick = () => { clearTimeout(autoSaveTimer); savePets("Notes saved"); };
+
+    document.addEventListener("keydown", e => {
+      if (e.key === "Escape") {
+        closePetModal();
+        closeFeedModal();
+      }
+    });
+
+    async function loadMeta() {
+      try {
+        const [meRes, hhRes] = await Promise.all([
+          fetch("/api/auth/me", { cache: "no-store" }),
+          fetch("/api/household", { cache: "no-store" })
+        ]);
+        if (meRes.ok) currentMe = await meRes.json();
+        if (hhRes.ok) {
+          const hh = await hhRes.json();
+          householdMembers = Array.isArray(hh.members) ? hh.members : [];
+          populateMemberSelect();
+        }
+      } catch {}
+    }
+
+    async function loadPets() {
+      setSyncPill(false, "Loading...");
+      try {
+        const res = await fetch("/api/shared/pets", { cache: "no-store" });
+        if (!res.ok) throw new Error("Failed");
+        const data = await res.json();
+        state = {
+          version: data.version || 1,
+          updatedAt: data.updatedAt || null,
+          notes: typeof data.notes === "string" ? data.notes : "",
+          pets: Array.isArray(data.pets) ? data.pets : []
+        };
+        setSyncPill(true, "Synced");
+        renderAll();
+      } catch {
+        setSyncPill(false, "Offline");
+        renderAll();
+      }
+    }
+
+    $("btnReload").onclick = () => { loadPets(); showToast("Reloaded from disk"); };
+
+    applyThemeFromStorage();
+    loadMeta().then(loadPets);
+  </script>
+  <script src="lifeos-session.js"></script>
+</body>
+</html>

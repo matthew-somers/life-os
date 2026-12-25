@@ -62,11 +62,13 @@ FINANCES_FILE = DATA_DIR / "shared" / "finances.json"
 HOUSE_FILE = DATA_DIR / "shared" / "house.json"
 MAINTENANCE_FILE = DATA_DIR / "shared" / "maintenance.json"
 STORAGE_FILE = DATA_DIR / "shared" / "storage.json"
+PETS_FILE = DATA_DIR / "shared" / "pets.json"
 VEHICLES_FILE = DATA_DIR / "shared" / "vehicles.json"
 CONTACTS_FILE = DATA_DIR / "shared" / "contacts.json"
 FAMILY_TREE_FILE = DATA_DIR / "shared" / "family_tree.json"
 MEDIA_FILE = DATA_DIR / "shared" / "media.json"
 DIARY_FILE = DATA_DIR / "shared" / "diary.json"
+INTIMACY_FILE = DATA_DIR / "shared" / "intimacy.json"
 CUSTOM_PAGES_DIR = DATA_DIR / "shared" / "custom_pages"
 ACTIVITY_FILE = DATA_DIR / "shared" / "activity.json"
 SHARED_HISTORY_FILE = DATA_DIR / "shared" / "history.json"
@@ -105,6 +107,7 @@ SHARED_PAGES = {
     "/house.html",
     "/maintenance.html",
     "/storage.html",
+    "/pets.html",
     "/vehicles.html",
     "/contacts.html",
     "/family-tree.html",
@@ -114,6 +117,7 @@ SHARED_PAGES = {
     "/conflicts.html",
     "/finances.html",
     "/health.html",
+    "/intimacy.html",
     "/history.html",
     "/goal-page.html",
     "/admin.html",
@@ -143,11 +147,13 @@ SHARED_API_PAGE_MAP = {
     "/api/shared/house": "/house.html",
     "/api/shared/maintenance": "/maintenance.html",
     "/api/shared/storage": "/storage.html",
+    "/api/shared/pets": "/pets.html",
     "/api/shared/vehicles": "/vehicles.html",
     "/api/shared/contacts": "/contacts.html",
     "/api/shared/family-tree": "/family-tree.html",
     "/api/shared/media": "/media.html",
     "/api/shared/diary": "/diary.html",
+    "/api/shared/intimacy": "/intimacy.html",
 }
 PUBLIC_STATIC = {
     "/login.html",
@@ -679,25 +685,25 @@ def _default_household() -> dict:
                 "home": "/family.html",
             },
             "modules": [
-                {"id": "family", "label": "Family Today", "href": "/family.html", "enabled": True, "status": "active"},
-                {"id": "priorities", "label": "Priority Goals", "href": "/priorities.html", "enabled": True, "status": "active"},
+                {"id": "family", "label": "Family", "href": "/family.html", "enabled": True, "status": "active"},
+                {"id": "priorities", "label": "Priorities", "href": "/priorities.html", "enabled": True, "status": "active"},
                 {"id": "child", "label": "Child", "href": "/child.html", "enabled": True, "status": "active"},
-                {"id": "meals", "label": "Weekly Meals", "href": "/meals.html", "enabled": True, "status": "active"},
+                {"id": "meals", "label": "Meals", "href": "/meals.html", "enabled": True, "status": "active"},
                 {"id": "shopping", "label": "Shopping List", "href": "/shopping.html", "enabled": True, "status": "active"},
-                {"id": "house", "label": "House", "href": "/house.html", "enabled": True, "status": "active"},
-                {"id": "vehicles", "label": "Vehicles", "href": "/vehicles.html", "enabled": True, "status": "active"},
-                {"id": "contacts", "label": "Contacts", "href": "/contacts.html", "enabled": True, "status": "active"},
-                {"id": "family-tree", "label": "Family Tree", "href": "/family-tree.html", "enabled": True, "status": "active"},
-                {"id": "media", "label": "Media & Books", "href": "/media.html", "enabled": True, "status": "active"},
-                {"id": "diary", "label": "Diary", "href": "/diary.html", "enabled": True, "status": "active"},
-                {"id": "sync", "label": "Weekly Sync", "href": "/sync.html", "enabled": True, "status": "active"},
+                {"id": "house", "label": "Home", "href": "/house.html", "enabled": True, "status": "active"},
+                {"id": "sync", "label": "Partner Sync", "href": "/sync.html", "enabled": True, "status": "active"},
                 {"id": "conflicts", "label": "Conflicts", "href": "/conflicts.html", "enabled": True, "status": "active"},
-                {"id": "finances", "label": "Financial Health", "href": "/finances.html", "enabled": True, "status": "active"},
-                {"id": "health", "label": "Shared Health", "href": "/health.html", "enabled": True, "status": "active"},
+                {"id": "finances", "label": "Finance", "href": "/finances.html", "enabled": True, "status": "active"},
+                {"id": "health", "label": "Health", "href": "/health.html", "enabled": True, "status": "active"},
+                {"id": "contacts", "label": "People", "href": "/contacts.html", "enabled": True, "status": "active"},
+                {"id": "family-tree", "label": "Family Tree", "href": "/family-tree.html", "enabled": True, "status": "active"},
+                {"id": "media", "label": "Media", "href": "/media.html", "enabled": True, "status": "active"},
+                {"id": "diary", "label": "Diary", "href": "/diary.html", "enabled": True, "status": "active"},
             ],
         },
         "ui": {
             "maxNavCategories": 6,
+            "aiConsentPages": ["/diary.html", "/intimacy.html"],
         },
         "legacyRedirects": {},
     }
@@ -894,6 +900,7 @@ PERSONAL_AI_CONSENT_PATHS = {
     "/index.html",
     "/personal.html",
     "/health.html",
+    "/intimacy.html",
     "/housing.html",
     "/care-log.html",
     "/stats.html",
@@ -914,12 +921,14 @@ MODULE_AI_CONSENT_PAGES: dict[str, tuple[str, ...]] = {
     "house": ("/house.html",),
     "maintenance": ("/maintenance.html",),
     "storage": ("/storage.html",),
+    "pets": ("/pets.html",),
     "vehicles": ("/vehicles.html",),
     "contacts": ("/contacts.html",),
     "family-tree": ("/family-tree.html",),
     "media": ("/media.html",),
     "diary": ("/diary.html",),
     "private-diary": ("/diary.html",),
+    "intimacy": ("/intimacy.html",),
     "history": ("/history.html",),
     "family-context": ("/family.html",),
 }
@@ -1063,6 +1072,7 @@ def load_config(hh: dict | None = None) -> dict:
             sharing = {"steps": True, "workouts": True, "sleep": False, "weight": False}
             if (m.get("health") or {}).get("trackCycle"):
                 sharing["cycle"] = False
+                sharing["cycleEdit"] = False
             users[mid] = {
                 "displayName": m.get("displayName", mid.title()),
                 "token": secrets.token_urlsafe(24),
@@ -1645,7 +1655,7 @@ def summarize_shared_change(hh: dict, area: str, old_data: dict, new_data: dict)
                 details.append(f"Removed house contact: {_trunc(item.get('name') or 'contact', 55)}")
         if str(old_data.get("notes") or "") != str(new_data.get("notes") or ""):
             details.append("Updated house notes")
-        summary = details[0] if len(details) == 1 else f"Updated House ({len(details) or 1} changes)"
+        summary = details[0] if len(details) == 1 else f"Updated Household ({len(details) or 1} changes)"
         return summary, details
 
     if area == "contacts":
@@ -1772,6 +1782,46 @@ def summarize_shared_change(hh: dict, area: str, old_data: dict, new_data: dict)
         summary = details[0] if len(details) == 1 else f"Updated Home Storage ({len(details) or 1} changes)"
         return summary, details
 
+    if area == "pets":
+        old_p = {str(p.get("id")): p for p in (old_data.get("pets") or []) if isinstance(p, dict) and p.get("id")}
+        new_p = {str(p.get("id")): p for p in (new_data.get("pets") or []) if isinstance(p, dict) and p.get("id")}
+        for pid_k, pet in new_p.items():
+            pname = _trunc(pet.get("name") or "Pet", 45)
+            if pid_k not in old_p:
+                sp = str(pet.get("species") or "").strip()
+                sp_s = f" ({sp})" if sp else ""
+                details.append(f"Added pet: {pname}{sp_s}")
+            else:
+                op = old_p[pid_k]
+                old_sched = {str(s.get("id")): s for s in (op.get("feedingSchedule") or []) if isinstance(s, dict) and s.get("id")}
+                new_sched = {str(s.get("id")): s for s in (pet.get("feedingSchedule") or []) if isinstance(s, dict) and s.get("id")}
+                sched_changes = []
+                for sid, slot in new_sched.items():
+                    slabel = _trunc(slot.get("label") or slot.get("time") or "Feeding", 30)
+                    if sid not in old_sched:
+                        sched_changes.append(f"Added {pname} feeding: {slabel}")
+                    elif _strip_meta(old_sched[sid]) != _strip_meta(slot):
+                        if str(old_sched[sid].get("lastFedDate") or "") != str(slot.get("lastFedDate") or "") and slot.get("lastFedDate"):
+                            sched_changes.append(f"Fed {pname} ({slabel})")
+                        else:
+                            sched_changes.append(f"Updated {pname} feeding: {slabel}")
+                for sid, slot in old_sched.items():
+                    if sid not in new_sched:
+                        slabel = _trunc(slot.get("label") or slot.get("time") or "Feeding", 30)
+                        sched_changes.append(f"Removed {pname} feeding: {slabel}")
+                op_core = {k: v for k, v in _strip_meta(op).items() if k != "feedingSchedule"}
+                np_core = {k: v for k, v in _strip_meta(pet).items() if k != "feedingSchedule"}
+                if op_core != np_core:
+                    details.append(f"Updated pet: {pname}")
+                details.extend(sched_changes)
+        for pid_k, pet in old_p.items():
+            if pid_k not in new_p:
+                details.append(f"Removed pet: {_trunc(pet.get('name') or 'Pet', 45)}")
+        if not details and str(old_data.get("notes") or "") != str(new_data.get("notes") or ""):
+            details.append("Updated pet notes")
+        summary = details[0] if len(details) == 1 else f"Updated Pets ({len(details) or 1} changes)"
+        return summary, details
+
     if area == "vehicles":
         def _veh_label(v: dict) -> str:
             nick = str(v.get("nickname") or "").strip()
@@ -1864,6 +1914,37 @@ def summarize_shared_change(hh: dict, area: str, old_data: dict, new_data: dict)
                 d_label = f" ({d})" if d else ""
                 details.append(f"Removed a Family Diary entry{d_label}")
         summary = details[0] if len(details) == 1 else f"Updated Family Diary ({len(details) or 1} changes)"
+        return summary, details
+
+    if area == "intimacy":
+        # Never quote intimate notes, ratings, goals, or bedroom ideas in activity/history so AI briefs cannot read content without consent.
+        if _strip_meta(old_data.get("goals") or {}) != _strip_meta(new_data.get("goals") or {}):
+            details.append("Updated Intimacy regularity goals")
+        old_e = {str(e.get("id")): e for e in (old_data.get("entries") or []) if isinstance(e, dict) and e.get("id")}
+        new_e = {str(e.get("id")): e for e in (new_data.get("entries") or []) if isinstance(e, dict) and e.get("id")}
+        for eid, item in new_e.items():
+            d = str(item.get("date") or "").strip()
+            d_label = f" ({d})" if d else ""
+            if eid not in old_e:
+                details.append(f"Logged an Intimacy entry{d_label}")
+            elif _strip_meta(old_e[eid]) != _strip_meta(item):
+                details.append(f"Updated an Intimacy entry{d_label}")
+        for eid, item in old_e.items():
+            if eid not in new_e:
+                d = str(item.get("date") or "").strip()
+                d_label = f" ({d})" if d else ""
+                details.append(f"Removed an Intimacy entry{d_label}")
+        old_i = {str(i.get("id")): i for i in (old_data.get("ideas") or []) if isinstance(i, dict) and i.get("id")}
+        new_i = {str(i.get("id")): i for i in (new_data.get("ideas") or []) if isinstance(i, dict) and i.get("id")}
+        for iid, item in new_i.items():
+            if iid not in old_i:
+                details.append("Added an Intimacy idea")
+            elif _strip_meta(old_i[iid]) != _strip_meta(item):
+                details.append("Updated an Intimacy idea")
+        for iid in old_i:
+            if iid not in new_i:
+                details.append("Removed an Intimacy idea")
+        summary = details[0] if len(details) == 1 else f"Updated Intimacy ({len(details) or 1} changes)"
         return summary, details
 
     return f"Updated {area}", []
@@ -2685,6 +2766,15 @@ def default_storage_data() -> dict:
     }
 
 
+def default_pets_data() -> dict:
+    return {
+        "version": 1,
+        "updatedAt": None,
+        "notes": "",
+        "pets": [],
+    }
+
+
 def default_vehicles_data() -> dict:
     return {
         "version": 1,
@@ -2732,6 +2822,61 @@ def default_diary_data() -> dict:
         "version": 1,
         "updatedAt": None,
         "entries": [],
+    }
+
+
+def default_intimacy_starter_ideas() -> list[dict]:
+    items = [
+        ("Slow Blindfold Sensory Massage", "Sensory", 2, "Warm oil, soft music, and slow touch while one partner is blindfolded so every sensation is amplified."),
+        ("Temperature Play (Ice & Warmth)", "Sensory", 3, "Alternate an ice cube or chilled spoon with warm breath or warm massage oil across sensitive areas."),
+        ("Hands-Off Tease (10-Minute Rule)", "Foreplay & Tease", 2, "Kissing and teasing only for 10 full minutes—no rushing ahead until the timer goes off."),
+        ("Flirty Strangers at a Bar / Lounge", "Roleplay", 2, "Arrive separately or sit apart, buy each other a drink, and flirt like you just met before heading back."),
+        ("Take Turns Being Completely in Charge", "Foreplay & Tease", 3, "Flip a coin: the winner directs the entire pace, positions, and vibe for the night while the other surrenders control."),
+        ("Lights On & Mirror Play", "Positions & Variety", 3, "Keep soft warm lighting on and position near a mirror so you can watch each other the whole time."),
+        ("Steamy Shower Together", "New Setting", 2, "Wash each other slowly with hot water and plenty of lather before moving to the bed."),
+        ("Whispered Fantasy Swap", "Foreplay & Tease", 2, "Trade turns whispering one fantasy or favorite memory in the other's ear with the lights low."),
+        ("7-Minute Morning Quickie", "Quickie", 2, "Set the tone for the day with a spontaneous, high-energy quickie before getting out of bed."),
+        ("Silk Scarf / Light Restraints", "Toys & Props", 3, "Use a soft scarf or tie to gently keep one partner's wrists together while the other takes their time."),
+        ("Dress-Up Date Night In", "Date Night", 1, "Put on your favorite outfits, pour a drink, phones in another room, and slow-dance before heading to the bedroom."),
+        ("Out-of-the-Bedroom Surprise", "New Setting", 3, "Pick a different room in the house—couch, kitchen counter, or hallway—for a spontaneous change of scenery."),
+        ("Mutual Toy Exploration", "Toys & Props", 3, "Bring a vibrator or favorite toy into foreplay and let the other partner control the speed and placement."),
+        ("All-Day Flirty Text Build-Up", "Foreplay & Tease", 2, "Send 2–3 teasing texts throughout the day describing exactly what you want to do once you're alone tonight."),
+        ("Slow-Motion Only", "Sensory", 1, "Commit to moving at half your usual speed for the entire session—deep eye contact, lingering kisses, zero rush."),
+        ("3-Position Tour", "Positions & Variety", 3, "Pick three different positions (including one you rarely do) and switch every few minutes."),
+        ("Hotel Room Getaway Energy", "New Setting", 2, "Fresh sheets, dim lamp, do-not-disturb vibe—treat tonight like a weekend hotel stay with zero chore talk."),
+        ("Guided Touch Tour", "Sensory", 2, "Place your hand over your partner's hand and guide them with exact pressure, rhythm, and speed for 5 minutes, then swap."),
+        ("Truth or Dare: Bedroom Edition", "Date Night", 3, "Alternate asking one bold truth or giving one playful physical dare for 5 rounds before moving to the main event."),
+        ("Pre-Negotiated Fantasy Night", "Roleplay", 4, "Spend 5 minutes beforehand agreeing on a bold fantasy, a safeword, and any props, then go all-in on acting it out."),
+    ]
+    return [
+        {
+            "id": f"starter-{idx}",
+            "title": title,
+            "category": cat,
+            "spiceLevel": spice,
+            "status": "want_to_try",
+            "notes": notes,
+            "addedBy": "starter",
+            "votes": {},
+        }
+        for idx, (title, cat, spice, notes) in enumerate(items, start=1)
+    ]
+
+
+def default_intimacy_data() -> dict:
+    return {
+        "version": 1,
+        "updatedAt": None,
+        "starterSeeded": True,
+        "goals": {
+            "targetCount": 2,
+            "period": "week",
+            "checkInNotes": "",
+            "preferences": "",
+            "updatedAt": None,
+        },
+        "entries": [],
+        "ideas": default_intimacy_starter_ideas(),
     }
 
 
@@ -3057,6 +3202,36 @@ def run_global_search(hh: dict, user: str, member: dict | None, query: str, limi
                 "storage.html",
                 "Home Storage",
             )
+
+    # Shared: Pets & Food Schedule
+    pets_doc = load_json(PETS_FILE, {})
+    for pet in (pets_doc.get("pets") or []):
+        if not isinstance(pet, dict):
+            continue
+        pname = str(pet.get("name") or "").strip() or "Pet"
+        feed_bits = []
+        for slot in (pet.get("feedingSchedule") or []):
+            if isinstance(slot, dict):
+                fb = " ".join(
+                    str(x).strip()
+                    for x in (slot.get("label"), slot.get("time"), slot.get("amount"), slot.get("food"))
+                    if str(x or "").strip()
+                )
+                if fb:
+                    feed_bits.append(fb)
+        pmeta = " · ".join(
+            str(x).strip()
+            for x in (
+                pet.get("species"),
+                pet.get("breed"),
+                pet.get("foodBrand"),
+                "; ".join(feed_bits),
+                pet.get("vetName"),
+                pet.get("notes"),
+            )
+            if str(x or "").strip()
+        )
+        maybe_add(pname, pmeta or "Pet profile", "pets.html", "Pets")
 
     # Shared: Vehicles
     vehicles_doc = load_json(VEHICLES_FILE, {})
@@ -3629,6 +3804,9 @@ def _merge_sync_json(rel_key: str, existing: dict, incoming: dict) -> dict:
             ("locations", ("id", "name")),
             ("items", ("id", "name")),
         ],
+        "pets.json": [
+            ("pets", ("id", "name")),
+        ],
         "vehicles.json": [
             ("vehicles", ("id", "vin", "licensePlate", "nickname")),
         ],
@@ -3638,6 +3816,10 @@ def _merge_sync_json(rel_key: str, existing: dict, incoming: dict) -> dict:
         ],
         "diary.json": [
             ("entries", ("id", "date+createdAt")),
+        ],
+        "intimacy.json": [
+            ("entries", ("id", "date+createdAt")),
+            ("ideas", ("id", "title")),
         ],
         "history.json": [
             ("entries", ("id", "timestamp+summary", "timestamp")),
@@ -3950,22 +4132,43 @@ def normalize_workout(raw: dict) -> dict | None:
 
 
 def compute_cycle_summary(cycle_obj: dict | None) -> dict:
-    """Computes current cycle day, average length, and next expected start from synced periods/flows."""
+    """Computes current cycle day, averages, predictions, and full period log from manual + synced entries."""
+    from datetime import timedelta
+
     cycle = cycle_obj if isinstance(cycle_obj, dict) else {}
     raw_periods = [p for p in (cycle.get("periods") or []) if isinstance(p, dict) and p.get("startDate")]
     raw_flows = [f for f in (cycle.get("flows") or []) if isinstance(f, dict) and f.get("date")]
 
-    # Deduplicate periods by startDate (keep latest endDate)
+    # Deduplicate periods by startDate (preferring Manual or longer/more detailed records)
     by_start = {}
-    for p in raw_periods:
+    for idx, p in enumerate(raw_periods):
         sd = str(p["startDate"])[:10]
-        ed = str(p.get("endDate") or sd)[:10]
-        if sd not in by_start or ed > by_start[sd]["endDate"]:
-            by_start[sd] = {"startDate": sd, "endDate": ed, "source": p.get("source") or "Health Connect"}
+        if len(sd) < 10:
+            continue
+        raw_ed = str(p.get("endDate") or "").strip()[:10]
+        ed = raw_ed if len(raw_ed) == 10 and raw_ed >= sd else ""
+        rec = {
+            "id": str(p.get("id") or f"period|{sd}|{idx}"),
+            "startDate": sd,
+            "endDate": ed,
+            "flow": str(p.get("flow") or "").strip().lower(),
+            "notes": str(p.get("notes") or "").strip(),
+            "source": str(p.get("source") or "Health Connect"),
+            "updatedAt": str(p.get("updatedAt") or ""),
+        }
+        prev = by_start.get(sd)
+        if not prev:
+            by_start[sd] = rec
+        else:
+            # Prefer manual edits over synced duplicates on the same start date, otherwise latest endDate
+            prev_manual = prev["source"].lower() == "manual"
+            cur_manual = rec["source"].lower() == "manual"
+            if (cur_manual and not prev_manual) or (cur_manual == prev_manual and (rec["endDate"] >= prev["endDate"])):
+                by_start[sd] = rec
 
-    # If only flow events exist (or flow events fall outside recorded periods), group consecutive flow days (<=2d gap)
+    # If flow events fall outside recorded periods, group consecutive flow days (<=2d gap)
     if raw_flows:
-        flow_dates = sorted({str(f["date"])[:10] for f in raw_flows})
+        flow_dates = sorted({str(f["date"])[:10] for f in raw_flows if len(str(f.get("date") or "")) >= 10})
         groups = []
         for fd in flow_dates:
             try:
@@ -3979,69 +4182,112 @@ def compute_cycle_summary(cycle_obj: dict | None) -> dict:
         for g_start, g_end in groups:
             sd = g_start.isoformat()
             ed = g_end.isoformat()
-            # Only add if not already covered by an existing period within +-2 days
             covered = False
             for psd, prec in by_start.items():
                 try:
                     ps = datetime.strptime(psd, "%Y-%m-%d").date()
-                    pe = datetime.strptime(prec["endDate"], "%Y-%m-%d").date()
+                    pe = datetime.strptime(prec["endDate"] or psd, "%Y-%m-%d").date()
                     if (g_start - pe).days <= 2 and (ps - g_end).days <= 2:
                         covered = True
                         break
                 except ValueError:
                     pass
             if not covered:
-                by_start[sd] = {"startDate": sd, "endDate": ed, "source": "Flow log"}
+                by_start[sd] = {
+                    "id": f"flow-group|{sd}",
+                    "startDate": sd,
+                    "endDate": ed,
+                    "flow": "",
+                    "notes": "",
+                    "source": "Flow log",
+                    "updatedAt": "",
+                }
 
-    periods = sorted(by_start.values(), key=lambda x: x["startDate"])
-    flows = sorted(raw_flows, key=lambda x: x.get("date") or "", reverse=True)[:14]
+    periods_asc = sorted(by_start.values(), key=lambda x: x["startDate"])
+    flows = sorted(raw_flows, key=lambda x: x.get("date") or "", reverse=True)[:30]
 
-    if not periods:
+    if not periods_asc:
         return {
             "hasData": False,
             "lastPeriodStart": None,
             "lastPeriodEnd": None,
             "cycleDay": None,
             "avgCycleLength": None,
+            "avgPeriodLength": None,
             "nextExpectedStart": None,
+            "nextExpectedEnd": None,
+            "estimatedOvulationDate": None,
+            "nextExpectedIsDefault28": True,
             "periods": [],
             "flows": flows,
         }
 
-    # Compute average cycle length from realistic gaps (18-60 days)
+    # Compute cycle lengths (gaps between consecutive period start dates) and period durations
     gaps = []
-    for i in range(1, len(periods)):
-        try:
-            d1 = datetime.strptime(periods[i - 1]["startDate"], "%Y-%m-%d").date()
-            d2 = datetime.strptime(periods[i]["startDate"], "%Y-%m-%d").date()
-            diff = (d2 - d1).days
-            if 18 <= diff <= 60:
-                gaps.append(diff)
-        except ValueError:
-            pass
+    durations = []
+    enriched = []
+    for i, p in enumerate(periods_asc):
+        item = dict(p)
+        dur_days = None
+        if p["endDate"]:
+            try:
+                d_start = datetime.strptime(p["startDate"], "%Y-%m-%d").date()
+                d_end = datetime.strptime(p["endDate"], "%Y-%m-%d").date()
+                diff_d = (d_end - d_start).days + 1
+                if 1 <= diff_d <= 20:
+                    dur_days = diff_d
+                    if diff_d <= 15:
+                        durations.append(diff_d)
+            except ValueError:
+                pass
+        item["durationDays"] = dur_days
+
+        cycle_len = None
+        if i + 1 < len(periods_asc):
+            try:
+                d1 = datetime.strptime(p["startDate"], "%Y-%m-%d").date()
+                d2 = datetime.strptime(periods_asc[i + 1]["startDate"], "%Y-%m-%d").date()
+                diff = (d2 - d1).days
+                if diff > 0:
+                    cycle_len = diff
+                if 18 <= diff <= 60:
+                    gaps.append(diff)
+            except ValueError:
+                pass
+        item["cycleLength"] = cycle_len
+        enriched.append(item)
 
     avg_len = round(sum(gaps) / len(gaps)) if gaps else None
-    latest = periods[-1]
+    avg_period_len = round(sum(durations) / len(durations)) if durations else None
+    latest = enriched[-1]
     today_d = datetime.now().astimezone().date()
     try:
         last_start_d = datetime.strptime(latest["startDate"], "%Y-%m-%d").date()
         cycle_day = (today_d - last_start_d).days + 1
         est_len = avg_len or 28
-        from datetime import timedelta
-        next_exp = (last_start_d + timedelta(days=est_len)).isoformat()
+        est_dur = avg_period_len or 5
+        next_start_d = last_start_d + timedelta(days=est_len)
+        next_exp = next_start_d.isoformat()
+        next_exp_end = (next_start_d + timedelta(days=max(est_dur - 1, 0))).isoformat()
+        est_ovu = (next_start_d - timedelta(days=14)).isoformat()
     except ValueError:
         cycle_day = None
         next_exp = None
+        next_exp_end = None
+        est_ovu = None
 
     return {
         "hasData": True,
         "lastPeriodStart": latest["startDate"],
-        "lastPeriodEnd": latest["endDate"],
+        "lastPeriodEnd": latest["endDate"] or None,
         "cycleDay": cycle_day,
         "avgCycleLength": avg_len,
+        "avgPeriodLength": avg_period_len,
         "nextExpectedStart": next_exp,
+        "nextExpectedEnd": next_exp_end,
+        "estimatedOvulationDate": est_ovu,
         "nextExpectedIsDefault28": avg_len is None,
-        "periods": list(reversed(periods[-6:])),
+        "periods": list(reversed(enriched)),
         "flows": flows,
     }
 
@@ -5437,6 +5683,15 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 self._send_json(500, {"error": str(exc)})
             return
 
+        if path == "/api/shared/pets":
+            if not self._require_access(hh, get_allowed_profiles_for_shared_page(hh, "/pets.html"), is_api=True):
+                return
+            try:
+                self._send_json(200, load_json(PETS_FILE, default_pets_data()))
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
         if path == "/api/shared/vehicles":
             if not self._require_access(hh, get_allowed_profiles_for_shared_page(hh, "/vehicles.html"), is_api=True):
                 return
@@ -5487,6 +5742,15 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 return
             try:
                 self._send_json(200, load_json(DIARY_FILE, default_diary_data()))
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/shared/intimacy":
+            if not self._require_access(hh, get_allowed_profiles_for_shared_page(hh, "/intimacy.html"), is_api=True):
+                return
+            try:
+                self._send_json(200, load_json(INTIMACY_FILE, default_intimacy_data()))
             except Exception as exc:
                 self._send_json(500, {"error": str(exc)})
             return
@@ -5679,7 +5943,10 @@ class DashboardHandler(SimpleHTTPRequestHandler):
 
                 scoped_users = {}
                 if user in member_ids:
-                    scoped_users[user] = health.get("users", {}).get(user, {"daily": {}, "workouts": []})
+                    own_raw = health.get("users", {}).get(user, {"daily": {}, "workouts": []})
+                    own_copy = dict(own_raw)
+                    own_copy["cycleSummary"] = compute_cycle_summary(own_raw.get("cycle"))
+                    scoped_users[user] = own_copy
 
                 self._send_json(
                     200,
@@ -7098,11 +7365,13 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             "/api/shared/house",
             "/api/shared/maintenance",
             "/api/shared/storage",
+            "/api/shared/pets",
             "/api/shared/vehicles",
             "/api/shared/contacts",
             "/api/shared/family-tree",
             "/api/shared/media",
             "/api/shared/diary",
+            "/api/shared/intimacy",
         ):
             required_page = SHARED_API_PAGE_MAP[path]
             user = self._require_access(hh, get_allowed_profiles_for_shared_page(hh, required_page), is_api=True)
@@ -7121,11 +7390,13 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 "/api/shared/house": (HOUSE_FILE, "house", "/house.html"),
                 "/api/shared/maintenance": (MAINTENANCE_FILE, "maintenance", "/maintenance.html"),
                 "/api/shared/storage": (STORAGE_FILE, "storage", "/storage.html"),
+                "/api/shared/pets": (PETS_FILE, "pets", "/pets.html"),
                 "/api/shared/vehicles": (VEHICLES_FILE, "vehicles", "/vehicles.html"),
                 "/api/shared/contacts": (CONTACTS_FILE, "contacts", "/contacts.html"),
                 "/api/shared/family-tree": (FAMILY_TREE_FILE, "family-tree", "/family-tree.html"),
                 "/api/shared/media": (MEDIA_FILE, "media", "/media.html"),
                 "/api/shared/diary": (DIARY_FILE, "diary", "/diary.html"),
+                "/api/shared/intimacy": (INTIMACY_FILE, "intimacy", "/intimacy.html"),
             }
             target_file, area, page = target_map[path]
             try:
@@ -7283,11 +7554,142 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 if user_id not in cfg.get("users", {}) or not isinstance(sharing, dict):
                     self._send_json(400, {"error": "Invalid user or sharing prefs"})
                     return
-                for k in ("steps", "workouts", "sleep", "weight", "cycle"):
+                for k in ("steps", "workouts", "sleep", "weight", "cycle", "cycleEdit"):
                     if k in sharing:
                         cfg["users"][user_id]["sharing"][k] = bool(sharing[k])
+                if "cycle" in sharing and not bool(sharing["cycle"]) and not bool(sharing.get("cycleEdit")):
+                    cfg["users"][user_id]["sharing"]["cycleEdit"] = False
+                elif cfg["users"][user_id]["sharing"].get("cycleEdit"):
+                    cfg["users"][user_id]["sharing"]["cycle"] = True
                 atomic_write_json(CONFIG_FILE, cfg)
                 self._send_json(200, {"ok": True, "sharing": cfg["users"][user_id]["sharing"]})
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/health-cycle":
+            user = self._require_access(hh, member_ids, is_api=True)
+            if not user:
+                return
+            try:
+                body = json.loads(self._read_body().decode("utf-8"))
+                user_id = str(body.get("user") or user)
+                if user_id not in member_ids:
+                    self._send_json(400, {"error": "Unknown member"})
+                    return
+                if user_id != user:
+                    cfg = load_config(hh)
+                    target_sharing = (cfg.get("users", {}).get(user_id, {}) or {}).get("sharing", {}) or {}
+                    if not (target_sharing.get("cycle") and target_sharing.get("cycleEdit")):
+                        self._send_json(403, {"error": "You do not have permission to edit this member's cycle log"})
+                        return
+                action = str(body.get("action") or "upsert").strip().lower()
+                health = load_health(hh)
+                u = health.setdefault("users", {}).setdefault(user_id, {"daily": {}, "workouts": []})
+                cycle_store = u.setdefault("cycle", {"periods": [], "flows": []})
+                periods = cycle_store.setdefault("periods", [])
+                ts = now_iso()
+
+                if action == "delete":
+                    rec_id = str(body.get("id") or "").strip()
+                    start_match = str(body.get("startDate") or "").strip()[:10]
+                    if not rec_id and not start_match:
+                        self._send_json(400, {"error": "Missing id or startDate to delete"})
+                        return
+                    before = len(periods)
+                    cycle_store["periods"] = [
+                        p for p in periods
+                        if not (
+                            isinstance(p, dict)
+                            and (
+                                (rec_id and str(p.get("id") or "") == rec_id)
+                                or (not rec_id and start_match and str(p.get("startDate") or "")[:10] == start_match)
+                            )
+                        )
+                    ]
+                    if len(cycle_store["periods"]) == before:
+                        self._send_json(404, {"error": "Period entry not found"})
+                        return
+                elif action == "upsert":
+                    start_date = str(body.get("startDate") or "").strip()[:10]
+                    end_date = str(body.get("endDate") or "").strip()[:10]
+                    flow = str(body.get("flow") or "").strip().lower()
+                    notes = str(body.get("notes") or "").strip()[:500]
+                    rec_id = str(body.get("id") or "").strip()
+                    if not start_date:
+                        self._send_json(400, {"error": "startDate is required (YYYY-MM-DD)"})
+                        return
+                    try:
+                        sd_obj = datetime.strptime(start_date, "%Y-%m-%d").date()
+                    except ValueError:
+                        self._send_json(400, {"error": "Invalid startDate format (expected YYYY-MM-DD)"})
+                        return
+                    if end_date:
+                        try:
+                            ed_obj = datetime.strptime(end_date, "%Y-%m-%d").date()
+                        except ValueError:
+                            self._send_json(400, {"error": "Invalid endDate format (expected YYYY-MM-DD)"})
+                            return
+                        if ed_obj < sd_obj:
+                            self._send_json(400, {"error": "endDate cannot be earlier than startDate"})
+                            return
+                    if flow not in ("", "spotting", "light", "medium", "heavy"):
+                        self._send_json(400, {"error": "Invalid flow level"})
+                        return
+
+                    existing_idx = None
+                    if rec_id:
+                        for i, p in enumerate(periods):
+                            if isinstance(p, dict) and str(p.get("id") or "") == rec_id:
+                                existing_idx = i
+                                break
+                    if existing_idx is None:
+                        # Update existing entry on the same startDate if already present
+                        for i, p in enumerate(periods):
+                            if isinstance(p, dict) and str(p.get("startDate") or "")[:10] == start_date:
+                                existing_idx = i
+                                rec_id = str(p.get("id") or f"manual|{start_date}|{secrets.token_hex(4)}")
+                                break
+
+                    source = str(body.get("source") or "").strip()
+                    if not source:
+                        if existing_idx is not None:
+                            source = str(periods[existing_idx].get("source") or "Manual")
+                        else:
+                            source = "Manual"
+
+                    item = {
+                        "id": rec_id or f"manual|{start_date}|{secrets.token_hex(4)}",
+                        "startDate": start_date,
+                        "endDate": end_date,
+                        "flow": flow,
+                        "notes": notes,
+                        "source": source,
+                        "updatedAt": ts,
+                    }
+                    if existing_idx is not None:
+                        periods[existing_idx] = item
+                    else:
+                        periods.append(item)
+                    cycle_store["periods"] = sorted(
+                        [p for p in periods if isinstance(p, dict) and p.get("startDate")],
+                        key=lambda x: str(x.get("startDate") or ""),
+                    )
+                else:
+                    self._send_json(400, {"error": f"Unsupported action: {action}"})
+                    return
+
+                health["updatedAt"] = ts
+                atomic_write_json(HEALTH_FILE, health)
+                self._send_json(
+                    200,
+                    {
+                        "ok": True,
+                        "user": user_id,
+                        "cycle": compute_cycle_summary(cycle_store),
+                        "updatedAt": ts,
+                    },
+                )
             except Exception as exc:
                 self._send_json(500, {"error": str(exc)})
             return

@@ -1,0 +1,1297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Family Life OS — Intimacy</title>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#0d1117" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Life OS" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <link rel="icon" type="image/png" href="reminder.png" />
+  <script src="lifeos-local.js"></script>
+  <style>
+    :root {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface-2: #1f2630;
+      --border: #2d3540;
+      --border-hover: #445060;
+      --text: #e6edf3;
+      --text-muted: #8b949e;
+      --accent: #58a6ff;
+      --accent-soft: rgba(88, 166, 255, 0.14);
+      --green: #3fb950;
+      --green-soft: rgba(63, 185, 80, 0.14);
+      --yellow: #d29922;
+      --yellow-soft: rgba(210, 153, 34, 0.15);
+      --red: #f85149;
+      --red-soft: rgba(248, 81, 73, 0.14);
+      --purple: #a371f7;
+      --purple-soft: rgba(163, 113, 247, 0.15);
+      --pink: #f778ba;
+      --pink-soft: rgba(247, 120, 186, 0.15);
+      --gray-soft: rgba(139, 148, 158, 0.16);
+      --radius: 10px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body.light {
+      --bg: #f6f8fa;
+      --surface: #ffffff;
+      --surface-2: #f0f3f6;
+      --border: #d0d7de;
+      --border-hover: #afb8c1;
+      --text: #1f2328;
+      --text-muted: #57606a;
+      --accent: #0969da;
+      --accent-soft: rgba(9, 105, 218, 0.1);
+      --green: #1a7f37;
+      --green-soft: rgba(26, 127, 55, 0.1);
+      --yellow: #9a6700;
+      --yellow-soft: rgba(154, 103, 0, 0.12);
+      --red: #cf222e;
+      --red-soft: rgba(207, 34, 46, 0.1);
+      --purple: #8250df;
+      --purple-soft: rgba(130, 80, 223, 0.12);
+      --pink: #bf3989;
+      --pink-soft: rgba(191, 57, 137, 0.12);
+      --gray-soft: rgba(87, 96, 106, 0.12);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg); color: var(--text); font-family: var(--sans);
+      font-size: 14px; line-height: 1.45; min-height: 100vh; padding: 20px;
+    }
+    .container { max-width: 1320px; margin: 0 auto; }
+
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--border); margin-bottom: 16px;
+    }
+    .title-group h1 { font-size: 20px; font-weight: 650; letter-spacing: -0.02em; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .subtitle-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 3px; font-size: 12px; color: var(--text-muted); }
+    .sync-pill {
+      display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px;
+      border-radius: 99px; font-size: 11px; font-weight: 600; font-family: var(--mono);
+    }
+    .sync-pill.synced { background: var(--green-soft); color: var(--green); }
+    .sync-pill.local { background: var(--yellow-soft); color: var(--yellow); }
+
+    .header-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .reminder-thumb {
+      width: 52px; height: 52px; border-radius: 10px; object-fit: cover; object-position: center 35%;
+      border: 2px solid var(--accent); flex-shrink: 0;
+    }
+
+    button, select, input, textarea {
+      font-family: inherit; font-size: 13px; color: var(--text);
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 6px; padding: 6px 10px; outline: none;
+    }
+    button { cursor: pointer; font-weight: 500; }
+    button:hover, select:hover, input:focus, textarea:focus { border-color: var(--border-hover); }
+    button.primary { background: var(--accent); color: #fff; border-color: transparent; font-weight: 600; }
+    button.primary:hover { filter: brightness(1.08); }
+    button.pink { background: var(--pink-soft); color: var(--pink); border-color: transparent; font-weight: 600; }
+    button.pink:hover { border-color: var(--pink); }
+    button.small { padding: 4px 9px; font-size: 12px; }
+    button.danger { color: var(--red); }
+    button.danger:hover { border-color: var(--red); background: var(--red-soft); }
+
+    .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+    .tab-btn {
+      background: transparent; border: 1px solid transparent; color: var(--text-muted);
+      padding: 7px 14px; border-radius: 7px; font-weight: 600; text-decoration: none;
+      display: inline-flex; align-items: center; gap: 5px; font-size: 13px;
+    }
+    .tab-btn:hover { color: var(--text); border-color: var(--border); }
+    .tab-btn.active { background: var(--surface); border-color: var(--border); color: var(--text); }
+
+    .sub-tabs {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+      padding: 6px 10px; margin-bottom: 16px;
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+    }
+    .sub-tabs-label {
+      font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
+      color: var(--text-muted); margin-right: 4px;
+    }
+    .sub-tab {
+      text-decoration: none; color: var(--text-muted); font-size: 12.5px; font-weight: 600;
+      padding: 5px 11px; border-radius: 7px; border: 1px solid transparent;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .sub-tab:hover { color: var(--text); background: var(--surface-2); border-color: var(--border); }
+    .sub-tab.active { color: var(--accent); background: var(--accent-soft); border-color: var(--accent); }
+
+    .badge {
+      font-size: 11px; padding: 2px 8px; border-radius: 99px; font-weight: 600;
+      background: var(--gray-soft); color: var(--text-muted); white-space: nowrap;
+      display: inline-flex; align-items: center; gap: 4px;
+    }
+    .badge.green { background: var(--green-soft); color: var(--green); }
+    .badge.accent { background: var(--accent-soft); color: var(--accent); }
+    .badge.yellow { background: var(--yellow-soft); color: var(--yellow); }
+    .badge.red { background: var(--red-soft); color: var(--red); }
+    .badge.purple { background: var(--purple-soft); color: var(--purple); }
+    .badge.pink { background: var(--pink-soft); color: var(--pink); }
+    .badge.mono { font-family: var(--mono); }
+
+    .kpi-grid {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px;
+    }
+    @media (max-width: 760px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+    .kpi-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 12px 14px; display: flex; flex-direction: column; gap: 4px;
+    }
+    .kpi-card.pink-top { border-top: 3px solid var(--pink); }
+    .kpi-card.green-top { border-top: 3px solid var(--green); }
+    .kpi-card.purple-top { border-top: 3px solid var(--purple); }
+    .kpi-card.accent-top { border-top: 3px solid var(--accent); }
+    .kpi-label { font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; font-weight: 600; }
+    .kpi-val { font-size: 22px; font-weight: 700; font-family: var(--mono); }
+    .kpi-sub { font-size: 11.5px; color: var(--text-muted); }
+
+    .progress-track {
+      width: 100%; height: 6px; border-radius: 99px; background: var(--surface-2);
+      overflow: hidden; margin-top: 4px;
+    }
+    .progress-fill {
+      height: 100%; border-radius: 99px; background: var(--pink); transition: width 0.25s;
+    }
+    .progress-fill.met { background: var(--green); }
+
+    .panel {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 16px; margin-bottom: 16px;
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .panel.pink-top { border-top: 3px solid var(--pink); }
+    .panel.purple-top { border-top: 3px solid var(--purple); }
+    .panel.accent-top { border-top: 3px solid var(--accent); }
+    .panel-head {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
+    }
+    .panel-head h2 {
+      font-size: 15.5px; font-weight: 650; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    }
+    .panel-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+    .goal-form {
+      display: grid; grid-template-columns: 120px 160px 1fr; gap: 10px; align-items: end;
+    }
+    @media (max-width: 760px) { .goal-form { grid-template-columns: 1fr; } }
+
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    .field label {
+      font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em;
+      color: var(--text-muted); font-weight: 600;
+    }
+    .field input, .field select, .field textarea { width: 100%; }
+    .field textarea { resize: vertical; }
+    .field-row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    @media (max-width: 560px) { .field-row { grid-template-columns: 1fr; } }
+
+    .toolbar {
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between;
+    }
+    .toolbar-left { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; flex: 1; min-width: 220px; }
+    .toolbar-left input[type="search"] { flex: 1; min-width: 170px; max-width: 320px; }
+
+    .entry-list { display: flex; flex-direction: column; gap: 10px; }
+    .entry-card {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 9px;
+      padding: 13px 15px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .entry-card:hover { border-color: var(--border-hover); }
+    .entry-top {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 8px;
+    }
+    .entry-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+    .entry-date {
+      font-family: var(--mono); font-size: 12px; font-weight: 650;
+      padding: 2px 8px; border-radius: 6px; background: var(--pink-soft); color: var(--pink);
+    }
+    .entry-title { font-size: 15px; font-weight: 650; }
+    .entry-shared-note {
+      font-size: 13px; color: var(--text); white-space: pre-wrap;
+      padding: 8px 10px; background: var(--surface); border: 1px solid var(--border); border-radius: 7px;
+    }
+    .ratings-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px;
+    }
+    .partner-rating-box {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+      padding: 10px 12px; display: flex; flex-direction: column; gap: 6px;
+    }
+    .partner-rating-box.is-me { border-color: rgba(88, 166, 255, 0.45); }
+    .partner-rating-head {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;
+    }
+    .partner-name { font-size: 12.5px; font-weight: 650; display: inline-flex; align-items: center; gap: 6px; }
+    .star-row { display: inline-flex; gap: 3px; align-items: center; }
+    .star-btn {
+      background: transparent; border: 1px solid transparent; padding: 2px 5px;
+      font-size: 15px; line-height: 1; color: var(--text-muted); border-radius: 5px;
+    }
+    .star-btn:hover { background: var(--surface-2); color: var(--yellow); }
+    .star-btn.filled { color: var(--yellow); }
+    .partner-note-text {
+      font-size: 12.5px; color: var(--text); white-space: pre-wrap; word-break: break-word;
+    }
+    .partner-note-empty {
+      font-size: 12px; color: var(--text-muted); font-style: italic;
+    }
+    .inline-note-form { display: flex; gap: 6px; align-items: flex-start; margin-top: 2px; }
+    .inline-note-form input { flex: 1; font-size: 12.5px; padding: 5px 8px; }
+
+    .ideas-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px;
+    }
+    .idea-card {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 9px;
+      padding: 12px 14px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .idea-card:hover { border-color: var(--border-hover); }
+    .idea-card.tried { border-left: 3px solid var(--green); }
+    .idea-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+    .idea-title { font-size: 14.5px; font-weight: 650; }
+    .idea-notes { font-size: 12.5px; color: var(--text-muted); white-space: pre-wrap; }
+    .idea-meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .votes-row {
+      display: flex; flex-direction: column; gap: 6px;
+      padding-top: 8px; border-top: 1px solid var(--border);
+    }
+    .vote-member-row {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px;
+    }
+    .vote-pills { display: inline-flex; gap: 4px; }
+    .vote-pill {
+      padding: 2px 8px; font-size: 11px; border-radius: 99px;
+      background: var(--surface-2); border: 1px solid var(--border); color: var(--text-muted);
+    }
+    .vote-pill.active-yes { background: var(--green-soft); color: var(--green); border-color: var(--green); font-weight: 600; }
+    .vote-pill.active-curious { background: var(--yellow-soft); color: var(--yellow); border-color: var(--yellow); font-weight: 600; }
+    .vote-pill.active-pass { background: var(--red-soft); color: var(--red); border-color: var(--red); font-weight: 600; }
+    .idea-actions {
+      display: flex; justify-content: space-between; align-items: center; gap: 6px;
+      padding-top: 8px; border-top: 1px solid var(--border); margin-top: auto;
+    }
+
+    .spotlight-box {
+      background: var(--pink-soft); border: 1px solid var(--pink); border-radius: 8px;
+      padding: 12px 14px; display: none; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+    }
+    .spotlight-box.show { display: flex; }
+
+    .empty-state {
+      color: var(--text-muted); font-size: 13px; padding: 22px 16px; text-align: center;
+      border: 1px dashed var(--border); border-radius: 8px;
+    }
+
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.65);
+      display: none; align-items: center; justify-content: center; padding: 16px; z-index: 100;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 18px; width: 100%; max-width: 560px; max-height: 92vh; overflow-y: auto;
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .modal h3 { font-size: 16px; font-weight: 650; }
+    .modal-partner-block {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+      padding: 10px 12px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .modal-actions {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      padding-top: 8px; border-top: 1px solid var(--border);
+    }
+    .modal-actions-right { display: flex; gap: 8px; margin-left: auto; }
+
+    .toast {
+      position: fixed; bottom: 20px; right: 20px; background: var(--surface-2); border: 1px solid var(--accent);
+      color: var(--text); padding: 9px 14px; border-radius: 8px; font-size: 12.5px; font-weight: 600;
+      opacity: 0; pointer-events: none; transition: opacity 0.2s; z-index: 200;
+    }
+    .toast.show { opacity: 1; }
+
+    @media (max-width: 640px) {
+      body { padding: 14px; }
+      input, select, textarea { font-size: 16px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="title-group">
+        <h1>
+          <span>Intimacy</span>
+          <span class="badge purple">🔒 AI-Restricted by Default</span>
+        </h1>
+        <div class="subtitle-row">
+          <span class="sync-pill local" id="syncPill">○ Connecting...</span>
+          <span id="updatedAtText">Shared file: intimacy.json</span>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="btnReload">Reload Disk</button>
+        <button id="btnTheme">Light / Dark</button>
+        <a href="reminder.png" target="_blank"><img src="reminder.png" alt="Reminder" class="reminder-thumb" onerror="this.style.display='none'" /></a>
+      </div>
+    </header>
+
+    <nav class="tabs" data-lifeos-nav="shared"></nav>
+
+    <nav class="sub-tabs" aria-label="Health sub-pages">
+      <span class="sub-tabs-label">Health</span>
+      <a href="health.html" class="sub-tab">Health &amp; Sync</a>
+      <a href="intimacy.html" class="sub-tab active">Intimacy</a>
+    </nav>
+
+    <!-- KPI Overview -->
+    <section class="kpi-grid">
+      <div class="kpi-card pink-top">
+        <div class="kpi-label" id="kpiGoalLabel">Goal Progress</div>
+        <div class="kpi-val" id="kpiGoalVal">0 / 2</div>
+        <div class="progress-track"><div class="progress-fill" id="kpiGoalBar" style="width:0%"></div></div>
+        <div class="kpi-sub" id="kpiGoalSub">Agreed cadence</div>
+      </div>
+      <div class="kpi-card purple-top">
+        <div class="kpi-label">Last 30 Days</div>
+        <div class="kpi-val" id="kpi30Val">0</div>
+        <div class="kpi-sub" id="kpi30Sub">0.0 / week avg</div>
+      </div>
+      <div class="kpi-card accent-top">
+        <div class="kpi-label">Last Logged</div>
+        <div class="kpi-val" id="kpiLastVal">—</div>
+        <div class="kpi-sub" id="kpiLastSub">No entries yet</div>
+      </div>
+      <div class="kpi-card green-top">
+        <div class="kpi-label">Avg Mutual Rating</div>
+        <div class="kpi-val" id="kpiRatingVal">—</div>
+        <div class="kpi-sub" id="kpiRatingSub">Rate activities 1–5</div>
+      </div>
+    </section>
+
+    <!-- Module 1: Agreed Intimacy Regularity Goals -->
+    <section class="panel purple-top">
+      <div class="panel-head">
+        <h2>
+          <span>Agreed Regularity Goals</span>
+          <span class="badge purple" id="goalCadenceBadge">2 / week</span>
+        </h2>
+        <div class="panel-actions">
+          <button type="button" class="primary small" id="btnSaveGoals">Save Goals</button>
+        </div>
+      </div>
+      <div class="goal-form">
+        <div class="field">
+          <label for="gTargetCount">Target Count</label>
+          <input type="number" id="gTargetCount" min="1" max="30" value="2" />
+        </div>
+        <div class="field">
+          <label for="gPeriod">Per Period</label>
+          <select id="gPeriod">
+            <option value="week">Per Week (7 days)</option>
+            <option value="two_weeks">Per 2 Weeks (14 days)</option>
+            <option value="month">Per Month (30 days)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="gCheckInNotes">Agreed Rhythm &amp; Raincheck Notes</label>
+          <input type="text" id="gCheckInNotes" placeholder="e.g., Aim for 2x/week; if tired, raincheck to next evening or weekend morning..." />
+        </div>
+      </div>
+      <div class="field">
+        <label for="gPreferences">What Helps Both of Us Get in the Mood / Shared Agreements</label>
+        <textarea id="gPreferences" rows="2" placeholder="Optional shared reminders: winding down early, phones away, date night check-ins..."></textarea>
+      </div>
+    </section>
+
+    <!-- Module 2: Intimacy Tracker (Activity Log + Dual Ratings & Notes) -->
+    <section class="panel pink-top">
+      <div class="panel-head">
+        <h2>
+          <span>Intimacy Log &amp; Mutual Ratings</span>
+          <span class="badge pink" id="entriesCount">0</span>
+        </h2>
+        <div class="panel-actions">
+          <button type="button" class="primary" id="btnLogActivity">+ Log Activity</button>
+        </div>
+      </div>
+      <div class="toolbar">
+        <div class="toolbar-left">
+          <input type="search" id="entrySearch" placeholder="Filter by activity, tags, or notes..." />
+          <select id="entryRangeFilter" aria-label="Filter time range">
+            <option value="30">Last 30 days</option>
+            <option value="90">Last 90 days</option>
+            <option value="all">All entries</option>
+          </select>
+        </div>
+      </div>
+      <div id="entriesWrap" class="entry-list"></div>
+    </section>
+
+    <!-- Module 3: Ideas for New Spicy Bedroom Activities -->
+    <section class="panel accent-top">
+      <div class="panel-head">
+        <h2>
+          <span>Spicy Bedroom Ideas</span>
+          <span class="badge accent" id="ideasCount">0</span>
+        </h2>
+        <div class="panel-actions">
+          <button type="button" class="small" id="btnLoadStarters" title="Add any missing built-in starter ideas">✨ Starter Ideas</button>
+          <button type="button" class="pink small" id="btnRandomIdea">🎲 Pick Random Idea</button>
+          <button type="button" class="primary small" id="btnAddIdea">+ Add Idea</button>
+        </div>
+      </div>
+      <div class="spotlight-box" id="randomSpotlight">
+        <div>
+          <div style="font-size:11px; text-transform:uppercase; letter-spacing:0.05em; color:var(--pink); font-weight:700;">Tonight's Random Pick</div>
+          <div id="spotlightTitle" style="font-size:15px; font-weight:650; margin-top:2px;"></div>
+          <div id="spotlightMeta" style="font-size:12px; color:var(--text-muted); margin-top:2px;"></div>
+        </div>
+        <div style="display:flex; gap:6px; align-items:center;">
+          <button type="button" class="primary small" id="btnSpotlightLog">Log This</button>
+          <button type="button" class="small" id="btnSpotlightClose">Dismiss</button>
+        </div>
+      </div>
+      <div class="toolbar">
+        <div class="toolbar-left">
+          <input type="search" id="ideaSearch" placeholder="Search ideas..." />
+          <select id="ideaStatusFilter" aria-label="Filter idea status">
+            <option value="want_to_try">Want to Try</option>
+            <option value="tried">Tried &amp; Loved</option>
+            <option value="maybe">Maybe Later</option>
+            <option value="all">All Statuses</option>
+          </select>
+          <select id="ideaSpiceFilter" aria-label="Filter spice level">
+            <option value="all">All Spice Levels</option>
+            <option value="1">🌶️ Mild (1)</option>
+            <option value="2">🌶️🌶️ Medium (2)</option>
+            <option value="3">🌶️🌶️🌶️ Spicy (3)</option>
+            <option value="4">🌶️🌶️🌶️🌶️ Extra Spicy (4)</option>
+          </select>
+        </div>
+      </div>
+      <div id="ideasWrap"></div>
+    </section>
+  </div>
+
+  <!-- Log / Edit Activity Modal -->
+  <div class="modal-backdrop" id="entryModal">
+    <div class="modal">
+      <h3 id="entryModalTitle">Log Intimacy Activity</h3>
+      <div class="field-row">
+        <div class="field">
+          <label for="mDate">Date</label>
+          <input type="date" id="mDate" />
+        </div>
+        <div class="field">
+          <label for="mTimeOfDay">Time of Day</label>
+          <select id="mTimeOfDay">
+            <option value="Morning">Morning</option>
+            <option value="Afternoon">Afternoon</option>
+            <option value="Evening" selected>Evening</option>
+            <option value="Late Night">Late Night</option>
+          </select>
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="mActivity">Activity / Summary</label>
+          <input type="text" id="mActivity" placeholder="e.g., Date night, morning quickie, massage..." />
+        </div>
+        <div class="field">
+          <label for="mDuration">Duration (min, optional)</label>
+          <input type="number" id="mDuration" min="1" max="360" placeholder="e.g., 30" />
+        </div>
+      </div>
+      <div class="field">
+        <label for="mTags">Tags (comma-separated, optional)</label>
+        <input type="text" id="mTags" placeholder="e.g., romantic, spontaneous, tried-new-idea" />
+      </div>
+      <div class="field">
+        <label for="mSharedNotes">Shared Notes (optional)</label>
+        <textarea id="mSharedNotes" rows="2" placeholder="Anything both of you want to remember..."></textarea>
+      </div>
+      <div id="modalPartnerRatingsHost" style="display:flex; flex-direction:column; gap:8px;"></div>
+      <div class="modal-actions">
+        <button type="button" class="danger" id="btnDeleteEntry" style="display:none;">Delete</button>
+        <div class="modal-actions-right">
+          <button type="button" id="btnCancelEntry">Cancel</button>
+          <button type="button" class="primary" id="btnSaveEntry">Save Activity</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add / Edit Idea Modal -->
+  <div class="modal-backdrop" id="ideaModal">
+    <div class="modal">
+      <h3 id="ideaModalTitle">Add Spicy Bedroom Idea</h3>
+      <div class="field">
+        <label for="iTitle">Idea Title</label>
+        <input type="text" id="iTitle" placeholder="e.g., Blindfold sensory massage, hotel roleplay..." />
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="iCategory">Category</label>
+          <select id="iCategory">
+            <option value="Foreplay & Tease">Foreplay &amp; Tease</option>
+            <option value="Roleplay">Roleplay</option>
+            <option value="Sensory">Sensory</option>
+            <option value="New Setting">New Setting</option>
+            <option value="Toys & Props">Toys &amp; Props</option>
+            <option value="Positions & Variety">Positions &amp; Variety</option>
+            <option value="Date Night">Date Night</option>
+            <option value="Quickie">Quickie</option>
+            <option value="Other">Other</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="iSpice">Spice Level</label>
+          <select id="iSpice">
+            <option value="1">🌶️ 1 — Mild / Romantic</option>
+            <option value="2" selected>🌶️🌶️ 2 — Medium / Playful</option>
+            <option value="3">🌶️🌶️🌶️ 3 — Spicy / Adventurous</option>
+            <option value="4">🌶️🌶️🌶️🌶️ 4 — Extra Spicy</option>
+          </select>
+        </div>
+      </div>
+      <div class="field">
+        <label for="iStatus">Status</label>
+        <select id="iStatus">
+          <option value="want_to_try">Want to Try</option>
+          <option value="tried">Tried &amp; Loved</option>
+          <option value="maybe">Maybe Later</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="iNotes">Details / Prep / Notes</label>
+        <textarea id="iNotes" rows="3" placeholder="Any setup, mood, props, or boundaries to keep in mind..."></textarea>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="danger" id="btnDeleteIdea" style="display:none;">Delete</button>
+        <div class="modal-actions-right">
+          <button type="button" id="btnCancelIdea">Cancel</button>
+          <button type="button" class="primary" id="btnSaveIdea">Save Idea</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const $ = id => document.getElementById(id);
+    const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    }[c]));
+
+    const PERIOD_LABELS = {
+      week: { short: "week", days: 7, title: "Last 7 Days" },
+      two_weeks: { short: "2 weeks", days: 14, title: "Last 14 Days" },
+      month: { short: "month", days: 30, title: "Last 30 Days" }
+    };
+    const STATUS_LABELS = {
+      want_to_try: { label: "Want to Try", cls: "accent" },
+      tried: { label: "Tried & Loved", cls: "green" },
+      maybe: { label: "Maybe Later", cls: "yellow" }
+    };
+    const STARTER_IDEAS = [
+      { title: "Slow Blindfold Sensory Massage", category: "Sensory", spiceLevel: 2, notes: "Warm oil, soft music, and slow touch while one partner is blindfolded so every sensation is amplified." },
+      { title: "Temperature Play (Ice & Warmth)", category: "Sensory", spiceLevel: 3, notes: "Alternate an ice cube or chilled spoon with warm breath or warm massage oil across sensitive areas." },
+      { title: "Hands-Off Tease (10-Minute Rule)", category: "Foreplay & Tease", spiceLevel: 2, notes: "Kissing and teasing only for 10 full minutes—no rushing ahead until the timer goes off." },
+      { title: "Flirty Strangers at a Bar / Lounge", category: "Roleplay", spiceLevel: 2, notes: "Arrive separately or sit apart, buy each other a drink, and flirt like you just met before heading back." },
+      { title: "Take Turns Being Completely in Charge", category: "Foreplay & Tease", spiceLevel: 3, notes: "Flip a coin: the winner directs the entire pace, positions, and vibe for the night while the other surrenders control." },
+      { title: "Lights On & Mirror Play", category: "Positions & Variety", spiceLevel: 3, notes: "Keep soft warm lighting on and position near a mirror so you can watch each other the whole time." },
+      { title: "Steamy Shower Together", category: "New Setting", spiceLevel: 2, notes: "Wash each other slowly with hot water and plenty of lather before moving to the bed." },
+      { title: "Whispered Fantasy Swap", category: "Foreplay & Tease", spiceLevel: 2, notes: "Trade turns whispering one fantasy or favorite memory in the other's ear with the lights low." },
+      { title: "7-Minute Morning Quickie", category: "Quickie", spiceLevel: 2, notes: "Set the tone for the day with a spontaneous, high-energy quickie before getting out of bed." },
+      { title: "Silk Scarf / Light Restraints", category: "Toys & Props", spiceLevel: 3, notes: "Use a soft scarf or tie to gently keep one partner's wrists together while the other takes their time." },
+      { title: "Dress-Up Date Night In", category: "Date Night", spiceLevel: 1, notes: "Put on your favorite outfits, pour a drink, phones in another room, and slow-dance before heading to the bedroom." },
+      { title: "Out-of-the-Bedroom Surprise", category: "New Setting", spiceLevel: 3, notes: "Pick a different room in the house—couch, kitchen counter, or hallway—for a spontaneous change of scenery." },
+      { title: "Mutual Toy Exploration", category: "Toys & Props", spiceLevel: 3, notes: "Bring a vibrator or favorite toy into foreplay and let the other partner control the speed and placement." },
+      { title: "All-Day Flirty Text Build-Up", category: "Foreplay & Tease", spiceLevel: 2, notes: "Send 2–3 teasing texts throughout the day describing exactly what you want to do once you're alone tonight." },
+      { title: "Slow-Motion Only", category: "Sensory", spiceLevel: 1, notes: "Commit to moving at half your usual speed for the entire session—deep eye contact, lingering kisses, zero rush." },
+      { title: "3-Position Tour", category: "Positions & Variety", spiceLevel: 3, notes: "Pick three different positions (including one you rarely do) and switch every few minutes." },
+      { title: "Hotel Room Getaway Energy", category: "New Setting", spiceLevel: 2, notes: "Fresh sheets, dim lamp, do-not-disturb vibe—treat tonight like a weekend hotel stay with zero chore talk." },
+      { title: "Guided Touch Tour", category: "Sensory", spiceLevel: 2, notes: "Place your hand over your partner's hand and guide them with exact pressure, rhythm, and speed for 5 minutes, then swap." },
+      { title: "Truth or Dare: Bedroom Edition", category: "Date Night", spiceLevel: 3, notes: "Alternate asking one bold truth or giving one playful physical dare for 5 rounds before moving to the main event." },
+      { title: "Pre-Negotiated Fantasy Night", category: "Roleplay", spiceLevel: 4, notes: "Spend 5 minutes beforehand agreeing on a bold fantasy, a safeword, and any props, then go all-in on acting it out." }
+    ];
+
+    let state = {
+      version: 1,
+      updatedAt: null,
+      goals: { targetCount: 2, period: "week", checkInNotes: "", preferences: "", updatedAt: null },
+      entries: [],
+      ideas: []
+    };
+    let members = [];
+    let currentUser = null;
+    let editingEntryId = null;
+    let editingIdeaId = null;
+    let spotlightIdea = null;
+
+    function todayIso() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    }
+
+    function daysAgo(isoDate) {
+      if (!isoDate) return null;
+      const parts = String(isoDate).split("-").map(Number);
+      if (parts.length !== 3 || parts.some(isNaN)) return null;
+      const dt = new Date(parts[0], parts[1] - 1, parts[2]);
+      const now = new Date();
+      const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      return Math.round((today - dt) / 86400000);
+    }
+
+    function showToast(msg) {
+      const t = $("toast");
+      t.textContent = msg;
+      t.classList.add("show");
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => t.classList.remove("show"), 2200);
+    }
+
+    function setSyncPill(ok, label) {
+      const p = $("syncPill");
+      p.className = "sync-pill " + (ok ? "synced" : "local");
+      p.textContent = (ok ? "● " : "○ ") + label;
+    }
+
+    function applyThemeFromStorage() {
+      if (localStorage.getItem("lifeos_theme") === "light") document.body.classList.add("light");
+    }
+
+    $("btnTheme").onclick = () => {
+      document.body.classList.toggle("light");
+      try { localStorage.setItem("lifeos_theme", document.body.classList.contains("light") ? "light" : "dark"); } catch {}
+    };
+
+    function getPartnersList() {
+      if (members.length) return members;
+      return [{ id: "partner_a", displayName: "Partner A" }, { id: "partner_b", displayName: "Partner B" }];
+    }
+
+    function spiceIcons(level) {
+      const n = Math.max(1, Math.min(4, Number(level) || 2));
+      return "🌶️".repeat(n);
+    }
+
+    function renderKpis() {
+      const goals = state.goals || {};
+      const periodKey = PERIOD_LABELS[goals.period] ? goals.period : "week";
+      const pInfo = PERIOD_LABELS[periodKey];
+      const target = Math.max(1, Number(goals.targetCount) || 2);
+      const entries = Array.isArray(state.entries) ? state.entries : [];
+
+      const inPeriod = entries.filter(e => {
+        const d = daysAgo(e.date);
+        return d !== null && d >= 0 && d < pInfo.days;
+      });
+      const in30 = entries.filter(e => {
+        const d = daysAgo(e.date);
+        return d !== null && d >= 0 && d < 30;
+      });
+
+      $("kpiGoalLabel").textContent = `Goal (${pInfo.title})`;
+      $("kpiGoalVal").textContent = `${inPeriod.length} / ${target}`;
+      const pct = Math.min(100, Math.round((inPeriod.length / target) * 100));
+      const bar = $("kpiGoalBar");
+      bar.style.width = `${pct}%`;
+      bar.className = "progress-fill" + (inPeriod.length >= target ? " met" : "");
+      $("kpiGoalSub").textContent = inPeriod.length >= target
+        ? `On track · goal met for ${pInfo.short}`
+        : `${target - inPeriod.length} more to hit ${target}/${pInfo.short}`;
+
+      $("kpi30Val").textContent = String(in30.length);
+      $("kpi30Sub").textContent = `${(in30.length / (30 / 7)).toFixed(1)} / week pace`;
+
+      const sorted = entries.slice().sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+      if (sorted.length && sorted[0].date) {
+        const d = daysAgo(sorted[0].date);
+        $("kpiLastVal").textContent = d === 0 ? "Today" : d === 1 ? "1d ago" : d > 1 ? `${d}d ago` : sorted[0].date;
+        $("kpiLastSub").textContent = `${sorted[0].date}${sorted[0].activity ? " · " + sorted[0].activity : ""}`;
+      } else {
+        $("kpiLastVal").textContent = "—";
+        $("kpiLastSub").textContent = "No entries yet";
+      }
+
+      const allRatings = [];
+      entries.forEach(e => {
+        const r = e.ratings && typeof e.ratings === "object" ? e.ratings : {};
+        Object.values(r).forEach(info => {
+          const val = Number(info?.rating);
+          if (val >= 1 && val <= 5) allRatings.push(val);
+        });
+      });
+      if (allRatings.length) {
+        const avg = allRatings.reduce((a, b) => a + b, 0) / allRatings.length;
+        $("kpiRatingVal").textContent = `${avg.toFixed(1)} ★`;
+        $("kpiRatingSub").textContent = `Across ${allRatings.length} partner rating${allRatings.length === 1 ? "" : "s"}`;
+      } else {
+        $("kpiRatingVal").textContent = "—";
+        $("kpiRatingSub").textContent = "Rate activities 1–5";
+      }
+    }
+
+    function renderGoals() {
+      const g = state.goals || {};
+      const periodKey = PERIOD_LABELS[g.period] ? g.period : "week";
+      const target = Math.max(1, Number(g.targetCount) || 2);
+      $("gTargetCount").value = String(target);
+      $("gPeriod").value = periodKey;
+      $("gCheckInNotes").value = g.checkInNotes || "";
+      $("gPreferences").value = g.preferences || "";
+      $("goalCadenceBadge").textContent = `${target} / ${PERIOD_LABELS[periodKey].short}`;
+    }
+
+    function renderEntries() {
+      const q = $("entrySearch").value.trim().toLowerCase();
+      const range = $("entryRangeFilter").value;
+      const partners = getPartnersList();
+      let list = (Array.isArray(state.entries) ? state.entries : []).slice();
+      list.sort((a, b) => (String(b.date || "") + String(b.createdAt || "")).localeCompare(String(a.date || "") + String(a.createdAt || "")));
+
+      if (range !== "all") {
+        const maxDays = Number(range) || 30;
+        list = list.filter(e => {
+          const d = daysAgo(e.date);
+          return d === null || d <= maxDays;
+        });
+      }
+      if (q) {
+        list = list.filter(e => {
+          const ratingsText = Object.values(e.ratings || {}).map(x => x?.note || "").join(" ");
+          const hay = [e.date, e.timeOfDay, e.activity, (e.tags || []).join(" "), e.sharedNotes, ratingsText].join(" ").toLowerCase();
+          return hay.includes(q);
+        });
+      }
+
+      $("entriesCount").textContent = String((state.entries || []).length);
+      const wrap = $("entriesWrap");
+      if (!list.length) {
+        wrap.innerHTML = `<div class="empty-state">No intimacy entries match this view yet. Click <strong>+ Log Activity</strong> to record one and let both partners rate &amp; add notes.</div>`;
+        return;
+      }
+
+      wrap.innerHTML = list.map(e => {
+        const ratings = (e.ratings && typeof e.ratings === "object") ? e.ratings : {};
+        const tagsHtml = (e.tags || []).filter(Boolean).map(t => `<span class="badge">#${esc(t)}</span>`).join("");
+        const partnerBoxes = partners.map(p => {
+          const pr = ratings[p.id] || {};
+          const score = Number(pr.rating) || 0;
+          const isMe = currentUser && currentUser === p.id;
+          const stars = [1, 2, 3, 4, 5].map(n => `
+            <button type="button" class="star-btn ${n <= score ? "filled" : ""}" data-rate-entry="${esc(e.id)}" data-rate-member="${esc(p.id)}" data-rate-val="${n}" title="Rate ${n}/5 for ${esc(p.displayName)}">★</button>
+          `).join("");
+          return `
+            <div class="partner-rating-box ${isMe ? "is-me" : ""}">
+              <div class="partner-rating-head">
+                <span class="partner-name">
+                  ${esc(p.displayName)}
+                  ${isMe ? `<span class="badge accent">You</span>` : ""}
+                </span>
+                <div class="star-row">${stars}</div>
+              </div>
+              ${pr.note
+                ? `<div class="partner-note-text">${esc(pr.note)}</div>`
+                : `<div class="partner-note-empty">No note yet</div>`}
+              <div class="inline-note-form">
+                <input type="text" data-note-input="${esc(e.id)}::${esc(p.id)}" value="${esc(pr.note || "")}" placeholder="${esc(p.displayName)}'s note..." />
+                <button type="button" class="small" data-save-note="${esc(e.id)}" data-note-member="${esc(p.id)}">Save</button>
+              </div>
+            </div>
+          `;
+        }).join("");
+
+        return `
+          <div class="entry-card">
+            <div class="entry-top">
+              <div class="entry-meta">
+                <span class="entry-date">${esc(e.date || "Undated")}</span>
+                ${e.timeOfDay ? `<span class="badge">${esc(e.timeOfDay)}</span>` : ""}
+                <span class="entry-title">${esc(e.activity || "Intimacy")}</span>
+                ${e.durationMin ? `<span class="badge mono">${esc(e.durationMin)}m</span>` : ""}
+                ${tagsHtml}
+              </div>
+              <button type="button" class="small" data-edit-entry="${esc(e.id)}">Edit</button>
+            </div>
+            ${e.sharedNotes ? `<div class="entry-shared-note">${esc(e.sharedNotes)}</div>` : ""}
+            <div class="ratings-grid">${partnerBoxes}</div>
+          </div>
+        `;
+      }).join("");
+
+      wrap.querySelectorAll("[data-edit-entry]").forEach(btn => {
+        btn.onclick = () => openEntryModal(btn.getAttribute("data-edit-entry"));
+      });
+      wrap.querySelectorAll("[data-rate-entry]").forEach(btn => {
+        btn.onclick = async () => {
+          const eid = btn.getAttribute("data-rate-entry");
+          const mid = btn.getAttribute("data-rate-member");
+          const val = Number(btn.getAttribute("data-rate-val"));
+          const entry = (state.entries || []).find(x => x.id === eid);
+          if (!entry) return;
+          entry.ratings = (entry.ratings && typeof entry.ratings === "object") ? entry.ratings : {};
+          entry.ratings[mid] = Object.assign({}, entry.ratings[mid] || {}, { rating: val, updatedAt: new Date().toISOString() });
+          entry.updatedAt = new Date().toISOString();
+          renderKpis();
+          renderEntries();
+          await saveIntimacy("Rating saved");
+        };
+      });
+      wrap.querySelectorAll("[data-save-note]").forEach(btn => {
+        btn.onclick = async () => {
+          const eid = btn.getAttribute("data-save-note");
+          const mid = btn.getAttribute("data-note-member");
+          const inp = wrap.querySelector(`[data-note-input="${CSS.escape(eid + "::" + mid)}"]`);
+          const entry = (state.entries || []).find(x => x.id === eid);
+          if (!entry || !inp) return;
+          entry.ratings = (entry.ratings && typeof entry.ratings === "object") ? entry.ratings : {};
+          entry.ratings[mid] = Object.assign({}, entry.ratings[mid] || {}, { note: inp.value.trim(), updatedAt: new Date().toISOString() });
+          entry.updatedAt = new Date().toISOString();
+          renderEntries();
+          await saveIntimacy("Note saved");
+        };
+      });
+    }
+
+    function renderIdeas() {
+      const q = $("ideaSearch").value.trim().toLowerCase();
+      const statusF = $("ideaStatusFilter").value;
+      const spiceF = $("ideaSpiceFilter").value;
+      const partners = getPartnersList();
+      let list = (Array.isArray(state.ideas) ? state.ideas : []).slice();
+      list.sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+
+      if (statusF !== "all") list = list.filter(i => (i.status || "want_to_try") === statusF);
+      if (spiceF !== "all") list = list.filter(i => String(i.spiceLevel || 2) === spiceF);
+      if (q) {
+        list = list.filter(i => [i.title, i.category, i.notes].join(" ").toLowerCase().includes(q));
+      }
+
+      $("ideasCount").textContent = String((state.ideas || []).length);
+      const wrap = $("ideasWrap");
+      if (!list.length) {
+        wrap.innerHTML = `<div class="empty-state">No spicy bedroom ideas match this filter yet. Click <strong>+ Add Idea</strong> to start your shared list.</div>`;
+        return;
+      }
+
+      wrap.innerHTML = `<div class="ideas-grid">${list.map(i => {
+        const st = STATUS_LABELS[i.status] || STATUS_LABELS.want_to_try;
+        const votes = (i.votes && typeof i.votes === "object") ? i.votes : {};
+        const voteRows = partners.map(p => {
+          const v = votes[p.id] || "";
+          return `
+            <div class="vote-member-row">
+              <span style="font-weight:600;">${esc(p.displayName)}</span>
+              <div class="vote-pills">
+                <button type="button" class="vote-pill ${v === "yes" ? "active-yes" : ""}" data-vote-idea="${esc(i.id)}" data-vote-member="${esc(p.id)}" data-vote-val="yes">Yes</button>
+                <button type="button" class="vote-pill ${v === "curious" ? "active-curious" : ""}" data-vote-idea="${esc(i.id)}" data-vote-member="${esc(p.id)}" data-vote-val="curious">Curious</button>
+                <button type="button" class="vote-pill ${v === "pass" ? "active-pass" : ""}" data-vote-idea="${esc(i.id)}" data-vote-member="${esc(p.id)}" data-vote-val="pass">Pass</button>
+              </div>
+            </div>
+          `;
+        }).join("");
+
+        return `
+          <div class="idea-card ${i.status === "tried" ? "tried" : ""}">
+            <div class="idea-head">
+              <span class="idea-title">${esc(i.title || "Untitled Idea")}</span>
+              <span title="Spice level ${esc(i.spiceLevel || 2)}/4">${spiceIcons(i.spiceLevel)}</span>
+            </div>
+            <div class="idea-meta">
+              <span class="badge ${st.cls}">${esc(st.label)}</span>
+              ${i.category ? `<span class="badge purple">${esc(i.category)}</span>` : ""}
+            </div>
+            ${i.notes ? `<div class="idea-notes">${esc(i.notes)}</div>` : ""}
+            <div class="votes-row">${voteRows}</div>
+            <div class="idea-actions">
+              <button type="button" class="small pink" data-try-idea="${esc(i.id)}">Tried &amp; Log</button>
+              <button type="button" class="small" data-edit-idea="${esc(i.id)}">Edit</button>
+            </div>
+          </div>
+        `;
+      }).join("")}</div>`;
+
+      wrap.querySelectorAll("[data-edit-idea]").forEach(btn => {
+        btn.onclick = () => openIdeaModal(btn.getAttribute("data-edit-idea"));
+      });
+      wrap.querySelectorAll("[data-vote-idea]").forEach(btn => {
+        btn.onclick = async () => {
+          const iid = btn.getAttribute("data-vote-idea");
+          const mid = btn.getAttribute("data-vote-member");
+          const val = btn.getAttribute("data-vote-val");
+          const idea = (state.ideas || []).find(x => x.id === iid);
+          if (!idea) return;
+          idea.votes = (idea.votes && typeof idea.votes === "object") ? idea.votes : {};
+          idea.votes[mid] = idea.votes[mid] === val ? "" : val;
+          idea.updatedAt = new Date().toISOString();
+          renderIdeas();
+          await saveIntimacy("Interest vote updated");
+        };
+      });
+      wrap.querySelectorAll("[data-try-idea]").forEach(btn => {
+        btn.onclick = async () => {
+          const iid = btn.getAttribute("data-try-idea");
+          const idea = (state.ideas || []).find(x => x.id === iid);
+          if (!idea) return;
+          idea.status = "tried";
+          idea.updatedAt = new Date().toISOString();
+          renderIdeas();
+          await saveIntimacy("Marked idea as Tried & Loved");
+          openEntryModal(null, idea.title);
+        };
+      });
+    }
+
+    function renderAll() {
+      $("updatedAtText").textContent = state.updatedAt
+        ? `Last saved: ${new Date(state.updatedAt).toLocaleString()}`
+        : "Shared file: intimacy.json";
+      renderKpis();
+      renderGoals();
+      renderEntries();
+      renderIdeas();
+    }
+
+    async function saveIntimacy(toastMsg) {
+      setSyncPill(false, "Saving...");
+      try {
+        const res = await fetch("/api/shared/intimacy", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(state)
+        });
+        if (!res.ok) throw new Error("Save failed");
+        const out = await res.json();
+        if (out && out.updatedAt) state.updatedAt = out.updatedAt;
+        setSyncPill(true, "Synced");
+        $("updatedAtText").textContent = state.updatedAt
+          ? `Last saved: ${new Date(state.updatedAt).toLocaleString()}`
+          : "Shared file: intimacy.json";
+        if (toastMsg) showToast(toastMsg);
+      } catch {
+        setSyncPill(false, "Save failed");
+        showToast("Could not save intimacy data");
+      }
+    }
+
+    $("btnSaveGoals").onclick = async () => {
+      state.goals = {
+        targetCount: Math.max(1, Number($("gTargetCount").value) || 2),
+        period: PERIOD_LABELS[$("gPeriod").value] ? $("gPeriod").value : "week",
+        checkInNotes: $("gCheckInNotes").value.trim(),
+        preferences: $("gPreferences").value.trim(),
+        updatedAt: new Date().toISOString()
+      };
+      renderKpis();
+      renderGoals();
+      await saveIntimacy("Regularity goals saved");
+    };
+
+    function openEntryModal(id, prefillActivity) {
+      editingEntryId = id || null;
+      const item = id ? (state.entries || []).find(x => x.id === id) : null;
+      $("entryModalTitle").textContent = item ? "Edit Intimacy Activity" : "Log Intimacy Activity";
+      $("mDate").value = item?.date || todayIso();
+      $("mTimeOfDay").value = item?.timeOfDay || "Evening";
+      $("mActivity").value = item?.activity || prefillActivity || "";
+      $("mDuration").value = item?.durationMin ? String(item.durationMin) : "";
+      $("mTags").value = Array.isArray(item?.tags) ? item.tags.join(", ") : "";
+      $("mSharedNotes").value = item?.sharedNotes || "";
+      $("btnDeleteEntry").style.display = item ? "inline-flex" : "none";
+
+      const partners = getPartnersList();
+      const ratings = (item?.ratings && typeof item.ratings === "object") ? item.ratings : {};
+      $("modalPartnerRatingsHost").innerHTML = partners.map(p => {
+        const pr = ratings[p.id] || {};
+        return `
+          <div class="modal-partner-block">
+            <div style="font-size:12.5px; font-weight:650;">${esc(p.displayName)} — Rating &amp; Note</div>
+            <div class="field-row">
+              <div class="field">
+                <label>Rating (1–5)</label>
+                <select data-modal-rating="${esc(p.id)}">
+                  <option value="">Not rated yet</option>
+                  ${[5, 4, 3, 2, 1].map(n => `<option value="${n}" ${Number(pr.rating) === n ? "selected" : ""}>${"★".repeat(n)} (${n}/5)</option>`).join("")}
+                </select>
+              </div>
+              <div class="field">
+                <label>Personal Note</label>
+                <input type="text" data-modal-note="${esc(p.id)}" value="${esc(pr.note || "")}" placeholder="How did it feel? What worked well?" />
+              </div>
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      $("entryModal").classList.add("open");
+      $("mActivity").focus();
+    }
+
+    function closeEntryModal() {
+      $("entryModal").classList.remove("open");
+      editingEntryId = null;
+    }
+
+    $("btnLogActivity").onclick = () => openEntryModal(null);
+    $("btnCancelEntry").onclick = closeEntryModal;
+    $("entryModal").onclick = e => { if (e.target === $("entryModal")) closeEntryModal(); };
+    $("btnSaveEntry").onclick = async () => {
+      const date = $("mDate").value || todayIso();
+      const activity = $("mActivity").value.trim() || "Intimacy";
+      const dur = Number($("mDuration").value);
+      const tags = $("mTags").value.split(",").map(s => s.trim().replace(/^#/, "")).filter(Boolean);
+      const now = new Date().toISOString();
+      const existing = editingEntryId ? (state.entries || []).find(x => x.id === editingEntryId) : null;
+      const ratings = Object.assign({}, existing?.ratings || {});
+
+      getPartnersList().forEach(p => {
+        const rSel = $("modalPartnerRatingsHost").querySelector(`[data-modal-rating="${CSS.escape(p.id)}"]`);
+        const nInp = $("modalPartnerRatingsHost").querySelector(`[data-modal-note="${CSS.escape(p.id)}"]`);
+        const rVal = rSel && rSel.value ? Number(rSel.value) : null;
+        const nVal = nInp ? nInp.value.trim() : "";
+        if (rVal || nVal) {
+          ratings[p.id] = { rating: rVal, note: nVal, updatedAt: now };
+        } else {
+          delete ratings[p.id];
+        }
+      });
+
+      const rec = {
+        id: editingEntryId || ("int-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)),
+        date,
+        timeOfDay: $("mTimeOfDay").value,
+        activity,
+        durationMin: dur > 0 ? dur : null,
+        tags,
+        sharedNotes: $("mSharedNotes").value.trim(),
+        ratings,
+        createdBy: existing?.createdBy || currentUser || "",
+        createdAt: existing?.createdAt || now,
+        updatedAt: now
+      };
+      state.entries = Array.isArray(state.entries) ? state.entries : [];
+      if (editingEntryId) {
+        const idx = state.entries.findIndex(x => x.id === editingEntryId);
+        if (idx >= 0) state.entries[idx] = rec;
+        else state.entries.unshift(rec);
+      } else {
+        state.entries.unshift(rec);
+      }
+      closeEntryModal();
+      renderKpis();
+      renderEntries();
+      await saveIntimacy("Activity saved");
+    };
+    $("btnDeleteEntry").onclick = async () => {
+      if (!editingEntryId) return;
+      state.entries = (state.entries || []).filter(x => x.id !== editingEntryId);
+      closeEntryModal();
+      renderKpis();
+      renderEntries();
+      await saveIntimacy("Activity removed");
+    };
+
+    function openIdeaModal(id) {
+      editingIdeaId = id || null;
+      const item = id ? (state.ideas || []).find(x => x.id === id) : null;
+      $("ideaModalTitle").textContent = item ? "Edit Spicy Bedroom Idea" : "Add Spicy Bedroom Idea";
+      $("iTitle").value = item?.title || "";
+      $("iCategory").value = item?.category || "Foreplay & Tease";
+      $("iSpice").value = String(item?.spiceLevel || 2);
+      $("iStatus").value = item?.status || "want_to_try";
+      $("iNotes").value = item?.notes || "";
+      $("btnDeleteIdea").style.display = item ? "inline-flex" : "none";
+      $("ideaModal").classList.add("open");
+      $("iTitle").focus();
+    }
+
+    function closeIdeaModal() {
+      $("ideaModal").classList.remove("open");
+      editingIdeaId = null;
+    }
+
+    $("btnAddIdea").onclick = () => openIdeaModal(null);
+    $("btnCancelIdea").onclick = closeIdeaModal;
+    $("ideaModal").onclick = e => { if (e.target === $("ideaModal")) closeIdeaModal(); };
+    $("btnSaveIdea").onclick = async () => {
+      const title = $("iTitle").value.trim();
+      if (!title) { showToast("Enter an idea title"); return; }
+      const now = new Date().toISOString();
+      const existing = editingIdeaId ? (state.ideas || []).find(x => x.id === editingIdeaId) : null;
+      const rec = {
+        id: editingIdeaId || ("idea-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)),
+        title,
+        category: $("iCategory").value,
+        spiceLevel: Number($("iSpice").value) || 2,
+        status: $("iStatus").value,
+        notes: $("iNotes").value.trim(),
+        addedBy: existing?.addedBy || currentUser || "",
+        votes: existing?.votes || (currentUser ? { [currentUser]: "yes" } : {}),
+        createdAt: existing?.createdAt || now,
+        updatedAt: now
+      };
+      state.ideas = Array.isArray(state.ideas) ? state.ideas : [];
+      if (editingIdeaId) {
+        const idx = state.ideas.findIndex(x => x.id === editingIdeaId);
+        if (idx >= 0) state.ideas[idx] = rec;
+        else state.ideas.unshift(rec);
+      } else {
+        state.ideas.unshift(rec);
+      }
+      closeIdeaModal();
+      renderIdeas();
+      await saveIntimacy("Idea saved");
+    };
+    $("btnDeleteIdea").onclick = async () => {
+      if (!editingIdeaId) return;
+      state.ideas = (state.ideas || []).filter(x => x.id !== editingIdeaId);
+      closeIdeaModal();
+      renderIdeas();
+      await saveIntimacy("Idea removed");
+    };
+
+    function mergeStarterIdeas() {
+      state.ideas = Array.isArray(state.ideas) ? state.ideas : [];
+      const existingTitles = new Set(state.ideas.map(i => String(i?.title || "").trim().toLowerCase()));
+      const now = new Date().toISOString();
+      let added = 0;
+      STARTER_IDEAS.forEach((item, idx) => {
+        if (existingTitles.has(item.title.toLowerCase())) return;
+        state.ideas.push({
+          id: `starter-${idx + 1}-${Date.now().toString(36)}`,
+          title: item.title,
+          category: item.category,
+          spiceLevel: item.spiceLevel,
+          status: "want_to_try",
+          notes: item.notes,
+          addedBy: "starter",
+          votes: {},
+          createdAt: now,
+          updatedAt: now
+        });
+        added++;
+      });
+      state.starterSeeded = true;
+      return added;
+    }
+
+    $("btnLoadStarters").onclick = async () => {
+      const added = mergeStarterIdeas();
+      renderIdeas();
+      if (added > 0) {
+        await saveIntimacy(`Added ${added} starter idea${added === 1 ? "" : "s"}`);
+      } else {
+        showToast("All starter ideas are already in your list");
+      }
+    };
+
+    $("btnRandomIdea").onclick = () => {
+      const spiceF = $("ideaSpiceFilter").value;
+      const candidates = (state.ideas || []).filter(i => {
+        if ((i.status || "want_to_try") !== "want_to_try") return false;
+        if (spiceF !== "all" && String(i.spiceLevel || 2) !== spiceF) return false;
+        const votes = Object.values(i.votes || {});
+        return !votes.includes("pass");
+      });
+      if (!candidates.length) {
+        showToast(spiceF !== "all" ? "No 'Want to Try' ideas match this spice level!" : "Add some 'Want to Try' ideas first!");
+        return;
+      }
+      const pool = (candidates.length > 1 && spotlightIdea)
+        ? candidates.filter(c => c.id !== spotlightIdea.id)
+        : candidates;
+      spotlightIdea = pool[Math.floor(Math.random() * pool.length)];
+      $("spotlightTitle").textContent = `${spotlightIdea.title} ${spiceIcons(spotlightIdea.spiceLevel)}`;
+      $("spotlightMeta").textContent = [spotlightIdea.category, spotlightIdea.notes].filter(Boolean).join(" · ");
+      $("randomSpotlight").classList.add("show");
+    };
+    $("btnSpotlightClose").onclick = () => { $("randomSpotlight").classList.remove("show"); spotlightIdea = null; };
+    $("btnSpotlightLog").onclick = () => {
+      if (!spotlightIdea) return;
+      const t = spotlightIdea.title;
+      $("randomSpotlight").classList.remove("show");
+      openEntryModal(null, t);
+    };
+
+    $("entrySearch").oninput = renderEntries;
+    $("entryRangeFilter").onchange = renderEntries;
+    $("ideaSearch").oninput = renderIdeas;
+    $("ideaStatusFilter").onchange = renderIdeas;
+    $("ideaSpiceFilter").onchange = renderIdeas;
+
+    document.addEventListener("keydown", e => {
+      if (e.key === "Escape") {
+        closeEntryModal();
+        closeIdeaModal();
+      }
+    });
+
+    async function loadContextAndData() {
+      setSyncPill(false, "Loading...");
+      try {
+        const [meRes, hhRes, dataRes] = await Promise.all([
+          fetch("/api/auth/me", { cache: "no-store" }).catch(() => null),
+          fetch("/api/household", { cache: "no-store" }).catch(() => null),
+          fetch("/api/shared/intimacy", { cache: "no-store" })
+        ]);
+        if (meRes && meRes.ok) {
+          const me = await meRes.json();
+          currentUser = me?.user || null;
+        }
+        if (hhRes && hhRes.ok) {
+          const hh = await hhRes.json();
+          members = (hh?.members || []).filter(m => m && m.id);
+        }
+        if (!dataRes.ok) throw new Error("Failed");
+        const data = await dataRes.json();
+        state = {
+          version: data.version || 1,
+          updatedAt: data.updatedAt || null,
+          starterSeeded: Boolean(data.starterSeeded),
+          goals: (data.goals && typeof data.goals === "object")
+            ? data.goals
+            : { targetCount: 2, period: "week", checkInNotes: "", preferences: "", updatedAt: null },
+          entries: Array.isArray(data.entries) ? data.entries : [],
+          ideas: Array.isArray(data.ideas) ? data.ideas : []
+        };
+        if (!state.ideas.length && !state.starterSeeded) {
+          const added = mergeStarterIdeas();
+          renderAll();
+          if (added > 0) await saveIntimacy(`Loaded ${added} starter bedroom ideas`);
+          return;
+        }
+        setSyncPill(true, "Synced");
+        renderAll();
+      } catch {
+        setSyncPill(false, "Offline");
+        renderAll();
+      }
+    }
+
+    $("btnReload").onclick = () => { loadContextAndData(); showToast("Reloaded from disk"); };
+
+    applyThemeFromStorage();
+    loadContextAndData();
+  </script>
+  <script src="lifeos-session.js"></script>
+</body>
+</html>

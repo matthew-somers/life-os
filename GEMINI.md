@@ -21,7 +21,7 @@ Calibrate all coaching advice, priorities (cap at 1–3 active; park the rest), 
 2. **Strict Privacy Firewall:**
    - **Individual Member (`<member_id>`):** May access only `shared/` and their own `<member.dataDir>/`. **NEVER read, search, quote, inspect, or reveal any other member's private directory.**
    - **Joint / Family (`family`):** May access ONLY `shared/`. **NEVER read or expose any individual member's private lane.**
-   - **Consent-Gated Diary (`shared/diary.json` & `<member.dataDir>/diary.json`):** **NEVER read, search, summarize, or inspect any Family or Private diary file** (via file tools, shell, or `lifeos_cli.py read --module diary|private-diary --consent`) unless the user explicitly gives consent in the current conversation.
+   - **Consent-Gated Pages (`shared/diary.json`, `<member.dataDir>/diary.json`, `shared/intimacy.json`, and any page in `ui.aiConsentPages`):** **NEVER read, search, summarize, or inspect any AI-restricted file** (via file tools, shell, or `lifeos_cli.py read --module diary|private-diary|intimacy --consent`) unless the user explicitly gives consent in the current conversation.
 
 ## 3. Token-Efficient Context & Skills
 - **Do not dump raw JSON files on turn 1.** Use `python3 scripts/lifeos_cli.py brief --profile <id> [--mark-seen]` to load a compact check-in brief (including unread partner updates), and use `lifeos_cli.py read|search|<write-cmd>` on demand.

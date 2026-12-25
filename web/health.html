@@ -29,6 +29,9 @@
       --yellow-soft: rgba(210, 153, 34, 0.15);
       --purple: #a371f7;
       --purple-soft: rgba(163, 113, 247, 0.15);
+      --rose: #f778ba;
+      --rose-soft: rgba(247, 120, 186, 0.16);
+      --rose-strong: rgba(247, 120, 186, 0.34);
       --gray-soft: rgba(139, 148, 158, 0.16);
       --radius: 10px;
       --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
@@ -51,6 +54,9 @@
       --yellow-soft: rgba(154, 103, 0, 0.12);
       --purple: #8250df;
       --purple-soft: rgba(130, 80, 223, 0.12);
+      --rose: #bf3989;
+      --rose-soft: rgba(191, 57, 137, 0.12);
+      --rose-strong: rgba(191, 57, 137, 0.25);
       --gray-soft: rgba(87, 96, 106, 0.12);
     }
 
@@ -128,7 +134,7 @@
     button.primary { background: var(--accent); color: #fff; border-color: transparent; }
     button.small { padding: 3px 8px; font-size: 12px; }
 
-    .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 18px; }
+    .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
     .tab-btn {
       background: transparent;
       border: 1px solid transparent;
@@ -139,6 +145,23 @@
       text-decoration: none;
     }
     .tab-btn.active { background: var(--surface); border-color: var(--border); color: var(--text); }
+
+    .sub-tabs {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+      padding: 6px 10px; margin-bottom: 16px;
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+    }
+    .sub-tabs-label {
+      font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
+      color: var(--text-muted); margin-right: 4px;
+    }
+    .sub-tab {
+      text-decoration: none; color: var(--text-muted); font-size: 12.5px; font-weight: 600;
+      padding: 5px 11px; border-radius: 7px; border: 1px solid transparent;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .sub-tab:hover { color: var(--text); background: var(--surface-2); border-color: var(--border); }
+    .sub-tab.active { color: var(--accent); background: var(--accent-soft); border-color: var(--accent); }
 
     .grid-2 {
       display: grid;
@@ -193,6 +216,203 @@
     .badge.green { background: var(--green-soft); color: var(--green); }
     .badge.accent { background: var(--accent-soft); color: var(--accent); }
     .badge.purple { background: var(--purple-soft); color: var(--purple); }
+    .badge.rose { background: var(--rose-soft); color: var(--rose); }
+
+    /* Menstruation Calendar & Log */
+    .cycle-header-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .cycle-member-pills {
+      display: inline-flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .cycle-member-pill {
+      padding: 4px 10px;
+      border-radius: 99px;
+      font-size: 12px;
+      font-weight: 600;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      cursor: pointer;
+    }
+    .cycle-member-pill.active {
+      background: var(--rose-soft);
+      border-color: var(--rose);
+      color: var(--rose);
+    }
+    .cycle-layout {
+      display: grid;
+      grid-template-columns: minmax(300px, 1.15fr) minmax(280px, 1fr);
+      gap: 14px;
+      align-items: start;
+    }
+    .cycle-layout.readonly {
+      grid-template-columns: 1fr;
+    }
+    @media (max-width: 760px) {
+      .cycle-layout { grid-template-columns: 1fr; }
+    }
+    .cycle-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .cycle-cal-nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .cycle-cal-title {
+      font-weight: 650;
+      font-size: 14px;
+    }
+    .cycle-cal-grid {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 4px;
+    }
+    .cycle-dow {
+      text-align: center;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-muted);
+      padding-bottom: 4px;
+    }
+    .cycle-day {
+      min-height: 38px;
+      border-radius: 7px;
+      border: 1px solid transparent;
+      background: var(--surface);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--mono);
+      font-size: 12px;
+      position: relative;
+      user-select: none;
+    }
+    .cycle-day.clickable { cursor: pointer; }
+    .cycle-day.clickable:hover { border-color: var(--border-hover); }
+    .cycle-day.other-month { opacity: 0.35; }
+    .cycle-day.is-today { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+    .cycle-day.is-period {
+      background: var(--rose-soft);
+      border-color: rgba(247, 120, 186, 0.35);
+      color: var(--text);
+    }
+    .cycle-day.is-period-start {
+      background: var(--rose-strong);
+      border-color: var(--rose);
+      font-weight: 700;
+    }
+    .cycle-day.is-expected {
+      background: var(--purple-soft);
+      border: 1px dashed var(--rose);
+    }
+    .cycle-day.is-ovulation {
+      background: var(--yellow-soft);
+      border: 1px solid var(--yellow);
+      font-weight: 650;
+    }
+    .cycle-day.is-selected {
+      outline: 2px solid var(--rose);
+      outline-offset: 1px;
+    }
+    .cycle-day-dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: var(--rose);
+      margin-top: 2px;
+    }
+    .cycle-ovu-dot {
+      width: 6px;
+      height: 6px;
+      transform: rotate(45deg);
+      background: var(--yellow);
+      margin-top: 2px;
+    }
+    .cycle-legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 11.5px;
+      color: var(--text-muted);
+      padding-top: 4px;
+    }
+    .cycle-legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .cycle-swatch {
+      width: 12px;
+      height: 12px;
+      border-radius: 3px;
+      display: inline-block;
+    }
+    .cycle-swatch.start { background: var(--rose-strong); border: 1px solid var(--rose); }
+    .cycle-swatch.period { background: var(--rose-soft); border: 1px solid rgba(247, 120, 186, 0.45); }
+    .cycle-swatch.expected { background: var(--purple-soft); border: 1px dashed var(--rose); }
+    .cycle-swatch.ovulation { background: var(--yellow-soft); border: 1px solid var(--yellow); }
+    .cycle-swatch.today { background: var(--surface); border: 1.5px solid var(--accent); }
+
+    .cycle-form {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .cycle-form-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    @media (max-width: 480px) {
+      .cycle-form-row { grid-template-columns: 1fr; }
+    }
+    .cycle-field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .cycle-field label {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+    .cycle-field input, .cycle-field select {
+      width: 100%;
+    }
+    .cycle-edit-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 10px;
+      border-radius: 6px;
+      background: var(--rose-soft);
+      border: 1px solid var(--rose);
+      font-size: 12px;
+    }
+    button.danger {
+      color: #f85149;
+      border-color: rgba(248, 81, 73, 0.4);
+    }
+    button.danger:hover {
+      border-color: #f85149;
+    }
 
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
     th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
@@ -283,8 +503,117 @@
       <a href="health.html" class="tab-btn active">Shared Health</a>
     </nav>
 
+    <nav class="sub-tabs" aria-label="Health sub-pages">
+      <span class="sub-tabs-label">Health</span>
+      <a href="health.html" class="sub-tab active">Health &amp; Sync</a>
+      <a href="intimacy.html" class="sub-tab">Intimacy</a>
+    </nav>
+
     <!-- Shared Household Activity Row (rendered dynamically from household.json) -->
     <section class="grid-2" id="memberCardsGrid"></section>
+
+    <!-- Menstruation Calendar & Log (rendered for trackCycle members when own or opt-in shared) -->
+    <section id="cycleSection" style="margin-bottom:16px; display:none;">
+      <div class="panel">
+        <h2>
+          <span>Menstruation Calendar &amp; Log</span>
+          <span class="cycle-header-controls">
+            <span class="cycle-member-pills" id="cycleMemberPills"></span>
+            <span class="badge rose" id="cycleModeBadge">Manual · Sync-Ready</span>
+          </span>
+        </h2>
+        <div class="kpi-row" id="cycleKpis"></div>
+        <div class="cycle-layout" id="cycleLayout">
+          <div class="cycle-box">
+            <div class="cycle-cal-nav">
+              <button class="small" id="btnCyclePrev" type="button" aria-label="Previous month">&lsaquo; Prev</button>
+              <span class="cycle-cal-title" id="cycleCalTitle">Month</span>
+              <div style="display:flex; gap:6px;">
+                <button class="small" id="btnCycleToday" type="button">Today</button>
+                <button class="small" id="btnCycleNext" type="button" aria-label="Next month">Next &rsaquo;</button>
+              </div>
+            </div>
+            <div class="cycle-cal-grid" id="cycleCalGrid"></div>
+            <div class="cycle-legend">
+              <span class="cycle-legend-item"><span class="cycle-swatch start"></span> Start date</span>
+              <span class="cycle-legend-item"><span class="cycle-swatch period"></span> Logged period</span>
+              <span class="cycle-legend-item"><span class="cycle-swatch expected"></span> Expected next</span>
+              <span class="cycle-legend-item"><span class="cycle-swatch ovulation"></span> Est. ovulation</span>
+              <span class="cycle-legend-item"><span class="cycle-swatch today"></span> Today</span>
+            </div>
+          </div>
+
+          <div class="cycle-box" id="cycleFormBox">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+              <strong style="font-size:13.5px;" id="cycleFormHeading">Log Period</strong>
+              <button class="small" id="btnCycleFillToday" type="button">Start Today</button>
+            </div>
+            <div class="cycle-edit-banner" id="cycleEditBanner" style="display:none;">
+              <span id="cycleEditBannerText">Editing entry</span>
+              <button class="small" id="btnCycleCancelEdit" type="button">Cancel</button>
+            </div>
+            <form class="cycle-form" id="cycleForm">
+              <input type="hidden" id="cycleEditId" value="" />
+              <div class="cycle-form-row">
+                <div class="cycle-field">
+                  <label for="cycleStartDate">Start Date *</label>
+                  <input type="date" id="cycleStartDate" required />
+                </div>
+                <div class="cycle-field">
+                  <label for="cycleEndDate">End Date (optional)</label>
+                  <input type="date" id="cycleEndDate" />
+                </div>
+              </div>
+              <div class="cycle-form-row">
+                <div class="cycle-field">
+                  <label for="cycleFlow">Flow (optional)</label>
+                  <select id="cycleFlow">
+                    <option value="">Not specified</option>
+                    <option value="spotting">Spotting</option>
+                    <option value="light">Light</option>
+                    <option value="medium">Medium</option>
+                    <option value="heavy">Heavy</option>
+                  </select>
+                </div>
+                <div class="cycle-field">
+                  <label for="cycleNotes">Notes (optional)</label>
+                  <input type="text" id="cycleNotes" maxlength="500" placeholder="Symptoms, cramps, mood..." />
+                </div>
+              </div>
+              <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                <button class="primary" type="submit" id="btnCycleSave">Save Period</button>
+                <span style="font-size:11.5px; color:var(--text-muted);">Click any date on the calendar to select or edit.</span>
+              </div>
+            </form>
+            <p style="font-size:11.5px; color:var(--text-muted); margin-top:2px;">
+              Stored in Health data alongside future Health Connect / Samsung Health syncs — manual and synced entries merge automatically.
+            </p>
+          </div>
+        </div>
+
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:4px;">
+          <strong style="font-size:13.5px;">Period Log</strong>
+          <span class="badge" id="cycleLogCount">0 logged</span>
+        </div>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>Start Date</th>
+                <th>End Date</th>
+                <th>Duration</th>
+                <th>Cycle Length</th>
+                <th>Flow</th>
+                <th>Notes</th>
+                <th>Source</th>
+                <th id="cycleActionsTh">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="cycleLogBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
 
     <!-- Body Composition (Smart Scale) -->
     <section id="bodyCompSection" style="margin-bottom:16px;">
@@ -369,6 +698,11 @@
 
   <script>
     let healthResp = null;
+    let activeCycleMemberId = null;
+    const _nowDate = new Date();
+    let cycleCalYear = _nowDate.getFullYear();
+    let cycleCalMonth = _nowDate.getMonth();
+    let selectedCalDate = "";
 
     function showToast(msg) {
       const el = document.getElementById("toast");
@@ -462,7 +796,7 @@
             cSub = `Start: ${cyc.lastPeriodStart}${cyc.nextExpectedStart ? ` · Next: ~${cyc.nextExpectedStart} (${avgTxt})` : ""}`;
           } else {
             cVal = "—";
-            cSub = "Enable Menstruation in Samsung Health → Health Connect → HC Webhook";
+            cSub = "Log manually in Menstruation Calendar below (or sync via Health Connect)";
           }
         }
         cards.push({ k: "Cycle", v: cVal, s: cSub });
@@ -548,10 +882,12 @@
         ["workouts", "Share Workouts"],
         ["sleep", "Share Sleep"],
         ["weight", "Share Weight"],
-        ...(member.trackCycle ? [["cycle", "Share Cycle"]] : [])
+        ...(member.trackCycle ? [["cycle", "Share Cycle"], ["cycleEdit", "Allow Partner Cycle Edit"]] : [])
       ];
       if (!editable) {
-        const activeLabels = fields.filter(([k]) => sharing[k]).map(([, lbl]) => lbl.replace("Share ", ""));
+        const activeLabels = fields
+          .filter(([k]) => k !== "cycleEdit" && sharing[k])
+          .map(([k, lbl]) => (k === "cycle" && sharing.cycleEdit) ? "Cycle (Editable)" : lbl.replace("Share ", ""));
         el.innerHTML = `<span style="font-size:11px; color:var(--text-muted); font-weight:600; text-transform:uppercase;">Shared by ${escapeHtml(member.displayName)}:</span>` +
           `<span style="font-size:12px; color:var(--text-muted);">${activeLabels.length ? activeLabels.join(", ") : "Nothing shared"}</span>`;
         return;
@@ -566,7 +902,10 @@
 
       el.querySelectorAll("input").forEach(cb => {
         cb.onchange = async () => {
-          const newSharing = { ...healthResp.config[userId].sharing, [cb.dataset.key]: cb.checked };
+          const key = cb.dataset.key;
+          const newSharing = { ...healthResp.config[userId].sharing, [key]: cb.checked };
+          if (key === "cycleEdit" && cb.checked) newSharing.cycle = true;
+          if (key === "cycle" && !cb.checked) newSharing.cycleEdit = false;
           const res = await fetch("/api/health-prefs", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -595,7 +934,7 @@
         const own = isMe ? healthResp.users?.[m.id] : null;
         const sharedObj = healthResp.shared?.[m.id] || { daily: {}, workouts: [], sharing: {} };
         const sharePrefs = healthResp.config?.[m.id]?.sharing || {};
-        const viewData = isMe && own ? { ...own, cycle: sharedObj.cycle || own.cycle } : sharedObj;
+        const viewData = isMe && own ? { ...own, cycle: own.cycleSummary || sharedObj.cycle || null } : sharedObj;
 
         const panel = document.createElement("div");
         panel.className = "panel";
@@ -613,6 +952,8 @@
         const wList = isMe ? (viewData.workouts || []) : ((sharePrefs.workouts ? sharedObj.workouts : []) || []);
         wList.forEach(w => combinedWorkouts.push({ ...w, who: m.displayName, accent }));
       });
+
+      renderCycleSection();
 
       const bodyCompSec = document.getElementById("bodyCompSection");
       if (myOwnData) {
@@ -671,6 +1012,383 @@
 Open the URL in a browser first to verify 200 OK {"ok": true, "tokenValid": true}.`;
       document.getElementById("btnTestSync").textContent = `Send Test Sync (${myName})`;
     }
+
+    function localTodayIso() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    }
+
+    function addDaysIso(iso, days) {
+      const d = new Date(iso + "T00:00:00");
+      d.setDate(d.getDate() + days);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    }
+
+    function diffDaysIso(a, b) {
+      return Math.round((new Date(b + "T00:00:00") - new Date(a + "T00:00:00")) / 86400000);
+    }
+
+    function formatFlowLabel(flow) {
+      if (!flow) return "—";
+      return flow.charAt(0).toUpperCase() + flow.slice(1);
+    }
+
+    function getVisibleCycleMembers() {
+      if (!healthResp) return [];
+      const me = healthResp.currentUser || "";
+      const members = Array.isArray(healthResp.members) ? healthResp.members : [];
+      return members.filter(m => {
+        if (!m.trackCycle) return false;
+        if (m.id === me) return true;
+        return Boolean(healthResp.config?.[m.id]?.sharing?.cycle);
+      });
+    }
+
+    function getCycleSummaryForMember(memberId) {
+      if (!healthResp || !memberId) return null;
+      const me = healthResp.currentUser || "";
+      if (memberId === me) {
+        return healthResp.users?.[me]?.cycleSummary || healthResp.shared?.[me]?.cycle || { hasData: false, periods: [], flows: [] };
+      }
+      return healthResp.shared?.[memberId]?.cycle || { hasData: false, periods: [], flows: [] };
+    }
+
+    function resetCycleForm(prefillStart) {
+      document.getElementById("cycleEditId").value = "";
+      document.getElementById("cycleStartDate").value = prefillStart || "";
+      document.getElementById("cycleEndDate").value = "";
+      document.getElementById("cycleFlow").value = "";
+      document.getElementById("cycleNotes").value = "";
+      document.getElementById("cycleEditBanner").style.display = "none";
+      document.getElementById("cycleFormHeading").textContent = "Log Period";
+      document.getElementById("btnCycleSave").textContent = "Save Period";
+      selectedCalDate = prefillStart || "";
+    }
+
+    function loadPeriodIntoForm(period) {
+      if (!period) return;
+      document.getElementById("cycleEditId").value = period.id || "";
+      document.getElementById("cycleStartDate").value = period.startDate || "";
+      document.getElementById("cycleEndDate").value = period.endDate || "";
+      document.getElementById("cycleFlow").value = period.flow || "";
+      document.getElementById("cycleNotes").value = period.notes || "";
+      document.getElementById("cycleEditBanner").style.display = "flex";
+      document.getElementById("cycleEditBannerText").textContent = `Editing entry starting ${period.startDate}`;
+      document.getElementById("cycleFormHeading").textContent = "Edit Period Entry";
+      document.getElementById("btnCycleSave").textContent = "Update Period";
+      selectedCalDate = period.startDate || "";
+    }
+
+    function renderCycleSection() {
+      const sec = document.getElementById("cycleSection");
+      const visible = getVisibleCycleMembers();
+      if (!visible.length) {
+        sec.style.display = "none";
+        return;
+      }
+      sec.style.display = "";
+
+      const me = healthResp.currentUser || "";
+      if (!activeCycleMemberId || !visible.some(m => m.id === activeCycleMemberId)) {
+        const myTrack = visible.find(m => m.id === me);
+        activeCycleMemberId = myTrack ? myTrack.id : visible[0].id;
+      }
+
+      const activeMember = visible.find(m => m.id === activeCycleMemberId) || visible[0];
+      const activeSharing = healthResp.config?.[activeMember.id]?.sharing || {};
+      const isOwnCycle = activeMember.id === me;
+      const partnerCanEdit = !isOwnCycle && Boolean(activeSharing.cycle) && Boolean(activeSharing.cycleEdit);
+      const canEdit = isOwnCycle || partnerCanEdit;
+      const cyc = getCycleSummaryForMember(activeMember.id) || { hasData: false, periods: [], flows: [] };
+      const periods = Array.isArray(cyc.periods) ? cyc.periods : [];
+
+      const pillsEl = document.getElementById("cycleMemberPills");
+      if (visible.length > 1) {
+        pillsEl.innerHTML = visible.map(m =>
+          `<button type="button" class="cycle-member-pill ${m.id === activeMember.id ? "active" : ""}" data-cycle-member="${escapeHtml(m.id)}">${escapeHtml(m.displayName)}</button>`
+        ).join("");
+        pillsEl.querySelectorAll("button").forEach(btn => {
+          btn.onclick = () => {
+            activeCycleMemberId = btn.dataset.cycleMember;
+            resetCycleForm("");
+            renderCycleSection();
+          };
+        });
+      } else {
+        pillsEl.innerHTML = `<span class="badge ${escapeHtml(activeMember.accent || "accent")}">${escapeHtml(activeMember.displayName)}</span>`;
+      }
+
+      document.getElementById("cycleModeBadge").textContent = isOwnCycle
+        ? "Manual · Sync-Ready"
+        : (partnerCanEdit ? "Opt-In Shared View (Editable)" : "Opt-In Shared View (Read-Only)");
+
+      // KPIs
+      const todayIso = localTodayIso();
+      let nextSub = "Log a start date to estimate";
+      if (cyc.nextExpectedStart) {
+        const daysAway = diffDaysIso(todayIso, cyc.nextExpectedStart);
+        const awayTxt = daysAway === 0 ? "Expected today" : (daysAway > 0 ? `In ${daysAway}d` : `${Math.abs(daysAway)}d past est.`);
+        nextSub = `${awayTxt} · ${cyc.nextExpectedIsDefault28 ? "28d default" : `${cyc.avgCycleLength}d avg`}`;
+      }
+      const kpis = [
+        {
+          k: "Cycle Day",
+          v: cyc.cycleDay != null ? `Day ${cyc.cycleDay}` : "—",
+          s: cyc.lastPeriodStart ? `Last start: ${cyc.lastPeriodStart}` : "No periods logged yet"
+        },
+        {
+          k: "Avg Cycle Length",
+          v: cyc.avgCycleLength ? `${cyc.avgCycleLength} days` : (cyc.hasData ? "28d est" : "—"),
+          s: cyc.avgCycleLength ? `From ${Math.max(periods.length - 1, 1)} cycle(s)` : "Needs 2+ logged starts"
+        },
+        {
+          k: "Avg Period Length",
+          v: cyc.avgPeriodLength ? `${cyc.avgPeriodLength} days` : "—",
+          s: cyc.avgPeriodLength ? "From entries with end date" : "Optional end date"
+        },
+        {
+          k: "Next Expected",
+          v: cyc.nextExpectedStart ? `~${cyc.nextExpectedStart}` : "—",
+          s: nextSub
+        },
+        {
+          k: "Est. Ovulation",
+          v: cyc.estimatedOvulationDate ? `~${cyc.estimatedOvulationDate}` : "—",
+          s: cyc.estimatedOvulationDate ? "~14d before next expected" : "Needs a logged start date"
+        }
+      ];
+      document.getElementById("cycleKpis").innerHTML = kpis
+        .map(b => `<div class="kpi-box"><div class="k">${b.k}</div><div class="v">${b.v}</div><div class="s">${b.s}</div></div>`).join("");
+
+      // Toggle form visibility based on edit permission
+      const layoutEl = document.getElementById("cycleLayout");
+      const formBox = document.getElementById("cycleFormBox");
+      layoutEl.classList.toggle("readonly", !canEdit);
+      formBox.style.display = canEdit ? "" : "none";
+      document.getElementById("cycleActionsTh").style.display = canEdit ? "" : "none";
+
+      // Build lookup maps for calendar rendering
+      const startMap = new Map();
+      const rangeMap = new Map();
+      periods.forEach(p => {
+        if (!p.startDate) return;
+        startMap.set(p.startDate, p);
+        const end = p.endDate && p.endDate >= p.startDate ? p.endDate : p.startDate;
+        let cur = p.startDate;
+        let guard = 0;
+        while (cur <= end && guard < 31) {
+          rangeMap.set(cur, p);
+          cur = addDaysIso(cur, 1);
+          guard++;
+        }
+      });
+
+      const expectedSet = new Set();
+      const ovulationSet = new Set();
+      if (cyc.nextExpectedStart) {
+        const estLen = cyc.avgCycleLength || 28;
+        const estDur = cyc.avgPeriodLength || 5;
+        for (let k = 0; k < 6; k++) {
+          const pStart = addDaysIso(cyc.nextExpectedStart, k * estLen);
+          const ovuIso = addDaysIso(pStart, -14);
+          if (!rangeMap.has(ovuIso)) ovulationSet.add(ovuIso);
+          for (let d = 0; d < estDur; d++) {
+            const iso = addDaysIso(pStart, d);
+            if (!rangeMap.has(iso)) expectedSet.add(iso);
+          }
+        }
+      }
+
+      // Render Month Calendar
+      const monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+      document.getElementById("cycleCalTitle").textContent = `${monthNames[cycleCalMonth]} ${cycleCalYear}`;
+      const firstOfMonth = new Date(cycleCalYear, cycleCalMonth, 1);
+      const startDow = firstOfMonth.getDay();
+      const gridStart = new Date(cycleCalYear, cycleCalMonth, 1 - startDow);
+
+      const dows = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+      let html = dows.map(d => `<div class="cycle-dow">${d}</div>`).join("");
+      for (let i = 0; i < 42; i++) {
+        const dt = new Date(gridStart.getFullYear(), gridStart.getMonth(), gridStart.getDate() + i);
+        const iso = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+        const inMonth = dt.getMonth() === cycleCalMonth;
+        const pRec = rangeMap.get(iso) || null;
+        const isStart = startMap.has(iso);
+        const isExpected = expectedSet.has(iso);
+        const isOvulation = ovulationSet.has(iso);
+        const classes = ["cycle-day"];
+        if (canEdit) classes.push("clickable");
+        if (!inMonth) classes.push("other-month");
+        if (iso === todayIso) classes.push("is-today");
+        if (pRec) classes.push("is-period");
+        if (isStart) classes.push("is-period-start");
+        if (isExpected) classes.push("is-expected");
+        if (isOvulation) classes.push("is-ovulation");
+        if (canEdit && selectedCalDate && iso === selectedCalDate) classes.push("is-selected");
+
+        let tip = iso;
+        if (pRec) {
+          tip += isStart ? " · Period start" : " · Period";
+          if (pRec.flow) tip += ` (${formatFlowLabel(pRec.flow)})`;
+          if (pRec.notes) tip += ` — ${pRec.notes}`;
+          tip += ` [${pRec.source || "Manual"}]`;
+        } else if (isOvulation) {
+          tip += " · Est. ovulation (~14d before next expected period)";
+        } else if (isExpected) {
+          tip += " · Expected period window";
+        }
+        const marker = isStart
+          ? '<span class="cycle-day-dot"></span>'
+          : (isOvulation ? '<span class="cycle-ovu-dot"></span>' : "");
+        html += `<div class="${classes.join(" ")}" data-cal-date="${iso}" title="${escapeHtml(tip)}"><span>${dt.getDate()}</span>${marker}</div>`;
+      }
+      const gridEl = document.getElementById("cycleCalGrid");
+      gridEl.innerHTML = html;
+
+      if (canEdit) {
+        gridEl.querySelectorAll(".cycle-day").forEach(cell => {
+          cell.onclick = () => {
+            const iso = cell.dataset.calDate;
+            const existing = rangeMap.get(iso);
+            if (existing) {
+              loadPeriodIntoForm(existing);
+            } else {
+              resetCycleForm(iso);
+            }
+            renderCycleSection();
+          };
+        });
+      }
+
+      // Render Period Log Table
+      document.getElementById("cycleLogCount").textContent = `${periods.length} logged`;
+      const tbody = document.getElementById("cycleLogBody");
+      if (!periods.length) {
+        tbody.innerHTML = `<tr><td colspan="${canEdit ? 8 : 7}" style="color:var(--text-muted);">No periods logged yet.${canEdit ? " Pick a start date above or click a day on the calendar." : ""}</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = periods.map(p => {
+        const src = p.source || "Manual";
+        const srcClass = src.toLowerCase() === "manual" ? "rose" : "green";
+        const durTxt = p.durationDays ? `${p.durationDays}d` : (p.endDate ? "—" : "Start only");
+        const cycTxt = p.cycleLength ? `${p.cycleLength}d` : "—";
+        const actionsCell = canEdit
+          ? `<td style="white-space:nowrap;">
+               <button type="button" class="small" data-edit-period="${escapeHtml(p.id)}">Edit</button>
+               <button type="button" class="small danger" data-del-period="${escapeHtml(p.id)}" data-del-start="${escapeHtml(p.startDate)}">Delete</button>
+             </td>`
+          : "";
+        return `
+          <tr>
+            <td style="font-family:var(--mono); font-weight:600;">${escapeHtml(p.startDate)}</td>
+            <td style="font-family:var(--mono);">${p.endDate ? escapeHtml(p.endDate) : "—"}</td>
+            <td style="font-family:var(--mono);">${escapeHtml(durTxt)}</td>
+            <td style="font-family:var(--mono);">${escapeHtml(cycTxt)}</td>
+            <td>${escapeHtml(formatFlowLabel(p.flow))}</td>
+            <td style="max-width:240px; color:var(--text-muted);">${p.notes ? escapeHtml(p.notes) : "—"}</td>
+            <td><span class="badge ${srcClass}">${escapeHtml(src)}</span></td>
+            ${actionsCell}
+          </tr>
+        `;
+      }).join("");
+
+      if (canEdit) {
+        tbody.querySelectorAll("[data-edit-period]").forEach(btn => {
+          btn.onclick = () => {
+            const p = periods.find(x => x.id === btn.dataset.editPeriod);
+            if (p) {
+              loadPeriodIntoForm(p);
+              const d = new Date(p.startDate + "T00:00:00");
+              cycleCalYear = d.getFullYear();
+              cycleCalMonth = d.getMonth();
+              renderCycleSection();
+              document.getElementById("cycleStartDate").focus();
+            }
+          };
+        });
+        tbody.querySelectorAll("[data-del-period]").forEach(btn => {
+          btn.onclick = async () => {
+            const pid = btn.dataset.delPeriod;
+            const pStart = btn.dataset.delStart;
+            if (!confirm(`Delete period entry starting ${pStart}?`)) return;
+            const res = await fetch("/api/health-cycle", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ user: activeMember.id, action: "delete", id: pid, startDate: pStart })
+            });
+            const out = await res.json();
+            if (!res.ok) {
+              alert(out.error || "Failed to delete entry");
+              return;
+            }
+            if (document.getElementById("cycleEditId").value === pid) resetCycleForm("");
+            showToast("Period entry deleted");
+            loadHealth();
+          };
+        });
+      }
+    }
+
+    document.getElementById("btnCyclePrev").onclick = () => {
+      cycleCalMonth--;
+      if (cycleCalMonth < 0) { cycleCalMonth = 11; cycleCalYear--; }
+      renderCycleSection();
+    };
+    document.getElementById("btnCycleNext").onclick = () => {
+      cycleCalMonth++;
+      if (cycleCalMonth > 11) { cycleCalMonth = 0; cycleCalYear++; }
+      renderCycleSection();
+    };
+    document.getElementById("btnCycleToday").onclick = () => {
+      const now = new Date();
+      cycleCalYear = now.getFullYear();
+      cycleCalMonth = now.getMonth();
+      renderCycleSection();
+    };
+    document.getElementById("btnCycleFillToday").onclick = () => {
+      const today = localTodayIso();
+      document.getElementById("cycleStartDate").value = today;
+      selectedCalDate = today;
+      const now = new Date();
+      cycleCalYear = now.getFullYear();
+      cycleCalMonth = now.getMonth();
+      renderCycleSection();
+    };
+    document.getElementById("btnCycleCancelEdit").onclick = () => {
+      resetCycleForm("");
+      renderCycleSection();
+    };
+    document.getElementById("cycleForm").onsubmit = async (e) => {
+      e.preventDefault();
+      const targetUser = activeCycleMemberId || healthResp?.currentUser;
+      if (!targetUser) return;
+      const startDate = document.getElementById("cycleStartDate").value.trim();
+      const endDate = document.getElementById("cycleEndDate").value.trim();
+      const flow = document.getElementById("cycleFlow").value;
+      const notes = document.getElementById("cycleNotes").value.trim();
+      const id = document.getElementById("cycleEditId").value.trim();
+      if (!startDate) {
+        showToast("Start date is required");
+        return;
+      }
+      if (endDate && endDate < startDate) {
+        alert("End date cannot be earlier than start date.");
+        return;
+      }
+      const res = await fetch("/api/health-cycle", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ user: targetUser, action: "upsert", id, startDate, endDate, flow, notes })
+      });
+      const out = await res.json();
+      if (!res.ok) {
+        alert(out.error || "Failed to save period entry");
+        return;
+      }
+      resetCycleForm("");
+      showToast(id ? "Period entry updated" : "Period entry saved");
+      loadHealth();
+    };
 
     document.getElementById("btnReload").onclick = loadHealth;
 

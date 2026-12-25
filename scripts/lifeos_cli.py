@@ -883,6 +883,18 @@ def cmd_read(args: argparse.Namespace) -> int:
             "items": items,
         }
 
+    elif mod == "pets":
+        pd = srv.load_json(srv.PETS_FILE, srv.default_pets_data())
+        pets = [p for p in (pd.get("pets") or []) if isinstance(p, dict)]
+        if not show_all:
+            pets = [p for p in pets if not p.get("archived")]
+        result = {
+            "updatedAt": pd.get("updatedAt"),
+            "count": len(pets),
+            "notes": pd.get("notes") or "",
+            "pets": pets,
+        }
+
     elif mod == "vehicles":
         vd = srv.load_json(srv.VEHICLES_FILE, srv.default_vehicles_data())
         vehs = [v for v in (vd.get("vehicles") or []) if isinstance(v, dict)]
@@ -924,6 +936,21 @@ def cmd_read(args: argparse.Namespace) -> int:
         if not show_all:
             entries = entries[:limit]
         result = {"updatedAt": ddata.get("updatedAt"), "count": len(entries), "entries": entries}
+
+    elif mod == "intimacy":
+        idata = srv.load_json(srv.INTIMACY_FILE, srv.default_intimacy_data())
+        entries = [e for e in (idata.get("entries") or []) if isinstance(e, dict)]
+        entries.sort(key=lambda e: (str(e.get("date") or ""), str(e.get("createdAt") or "")), reverse=True)
+        if not show_all:
+            entries = entries[:limit]
+        ideas = [i for i in (idata.get("ideas") or []) if isinstance(i, dict)]
+        result = {
+            "updatedAt": idata.get("updatedAt"),
+            "goals": idata.get("goals") or {},
+            "count": len(entries),
+            "entries": entries,
+            "ideas": ideas,
+        }
 
     elif mod == "activity":
         act = srv.load_activity(hh)
@@ -1222,6 +1249,35 @@ def _render_module_md(mod: str, data: dict, show_all: bool = False) -> str:
             lines.append(f"- `{t.get('id', '')}` **{t.get('title', '')}**{who}{status} — {cad} · next `{t.get('nextDue') or 'unscheduled'}`{last_s}{note_s}")
         return "\n".join(lines) + "\n"
 
+    if mod == "pets":
+        pets = [p for p in (data.get("pets") or []) if isinstance(p, dict)]
+        lines.append(f"# Pets ({len(pets)})")
+        if not pets:
+            lines.append("\nNo animals logged.")
+            return "\n".join(lines) + "\n"
+        for p in pets:
+            bits = [x for x in (p.get("species"), p.get("breed"), p.get("weight")) if str(x or "").strip()]
+            meta_s = f" ({' · '.join(bits)})" if bits else ""
+            arch_s = " [archived]" if p.get("archived") else ""
+            lines.append(f"\n## {p.get('name', 'Unnamed')}{meta_s}{arch_s} (`{p.get('id', '')}`)")
+            if str(p.get("foodBrand") or "").strip():
+                lines.append(f"- **Diet / Food:** {p['foodBrand']}")
+            slots = [s for s in (p.get("feedingSchedule") or []) if isinstance(s, dict)]
+            slots.sort(key=lambda s: str(s.get("time") or "99:99"))
+            if slots:
+                lines.append("- **Food Schedule:**")
+                for s in slots:
+                    t_s = s.get("time") or "Anytime"
+                    detail = " · ".join(str(x).strip() for x in (s.get("amount"), s.get("food")) if str(x or "").strip())
+                    note_s = f" — {s['notes']}" if str(s.get("notes") or "").strip() else ""
+                    lines.append(f"  - `{t_s}` **{s.get('label', 'Feeding')}**{': ' + detail if detail else ''}{note_s}")
+            if str(p.get("vetName") or "").strip() or str(p.get("vetPhone") or "").strip():
+                vet = " · ".join(str(x).strip() for x in (p.get("vetName"), p.get("vetPhone")) if str(x or "").strip())
+                lines.append(f"- **Vet:** {vet}")
+            if str(p.get("notes") or "").strip():
+                lines.append(f"- **Notes:** {p['notes']}")
+        return "\n".join(lines) + "\n"
+
     if mod == "storage":
         locs = [l for l in (data.get("locations") or []) if isinstance(l, dict)]
         items = [it for it in (data.get("items") or []) if isinstance(it, dict)]
@@ -1355,6 +1411,42 @@ def _render_module_md(mod: str, data: dict, show_all: bool = False) -> str:
             if e.get("tags"):
                 lines.append("Tags: " + ", ".join(f"#{x}" for x in e["tags"] if x))
             lines.append(str(e.get("body") or ""))
+        return "\n".join(lines) + "\n"
+
+    if mod == "intimacy":
+        goals = data.get("goals") or {}
+        entries = data.get("entries") or []
+        ideas = data.get("ideas") or []
+        lines.append(f"# Intimacy ({len(entries)} {'all' if show_all else 'recent'} entries · {len(ideas)} ideas)")
+        if goals.get("targetCount"):
+            lines.append(f"\n## Regularity Goal\n- Target: {goals.get('targetCount')} per {goals.get('period') or 'week'}")
+            if goals.get("checkInNotes"):
+                lines.append(f"- Agreements / Notes: {goals['checkInNotes']}")
+        if entries:
+            lines.append("\n## Entries")
+            for e in entries:
+                if not isinstance(e, dict):
+                    continue
+                act = e.get("activity") or "Intimacy"
+                tod = f" ({e['timeOfDay']})" if e.get("timeOfDay") else ""
+                lines.append(f"- **{e.get('date') or 'Undated'}{tod}** — {act}")
+                ratings = e.get("ratings") if isinstance(e.get("ratings"), dict) else {}
+                for mid, rinfo in ratings.items():
+                    if isinstance(rinfo, dict):
+                        rv = rinfo.get("rating")
+                        rn = str(rinfo.get("note") or "").strip()
+                        rstr = f"{rv}/5" if rv else "unrated"
+                        lines.append(f"  - {mid}: {rstr}" + (f" — {rn}" if rn else ""))
+                if e.get("sharedNotes"):
+                    lines.append(f"  - Shared notes: {e['sharedNotes']}")
+        if ideas:
+            lines.append("\n## Bedroom Ideas")
+            for i in ideas:
+                if not isinstance(i, dict):
+                    continue
+                lines.append(f"- **{i.get('title') or 'Idea'}** [{i.get('status') or 'want_to_try'} · spice {i.get('spiceLevel') or 2}/4]")
+                if i.get("notes"):
+                    lines.append(f"  - {i['notes']}")
         return "\n".join(lines) + "\n"
 
     if mod == "sync":
@@ -2136,6 +2228,81 @@ def cmd_storage_item_add(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_pet_add(args: argparse.Namespace) -> int:
+    hh = _require_enrolled()
+    pid, _ = _resolve_profile(hh, args.profile)
+    old_data = srv.load_json(srv.PETS_FILE, srv.default_pets_data())
+    new_data = json.loads(json.dumps(old_data))
+    now = srv.now_iso()
+    pet_id = f"pet-{secrets.token_hex(3)}"
+    rec = {
+        "id": pet_id,
+        "name": args.name.strip(),
+        "species": args.species.strip() or "Dog",
+        "breed": args.breed.strip(),
+        "weight": args.weight.strip(),
+        "birthDate": args.birth_date.strip(),
+        "microchip": args.microchip.strip(),
+        "foodBrand": args.food_brand.strip(),
+        "vetName": args.vet_name.strip(),
+        "vetPhone": args.vet_phone.strip(),
+        "notes": args.notes.strip(),
+        "archived": False,
+        "feedingSchedule": [],
+        "createdAt": now,
+        "updatedAt": now,
+    }
+    new_data.setdefault("pets", []).append(rec)
+    new_data["updatedAt"] = now
+    srv.atomic_write_json(srv.PETS_FILE, new_data)
+    summary, details = srv.summarize_shared_change(hh, "pets", old_data, new_data)
+    if summary:
+        srv.append_activity(hh, pid, args.source, "pets", "/pets.html", summary, details)
+    print(f"Added pet `{pet_id}`: {rec['name']} ({rec['species']})")
+    return 0
+
+
+def cmd_pet_feed_add(args: argparse.Namespace) -> int:
+    hh = _require_enrolled()
+    pid, _ = _resolve_profile(hh, args.profile)
+    old_data = srv.load_json(srv.PETS_FILE, srv.default_pets_data())
+    new_data = json.loads(json.dumps(old_data))
+    needle = args.pet.strip().lower()
+    target = None
+    for p in (new_data.get("pets") or []):
+        if not isinstance(p, dict):
+            continue
+        if needle in (str(p.get("id") or "").lower(), str(p.get("name") or "").lower()):
+            target = p
+            break
+    if not target:
+        print(f"Error: pet not found matching '{args.pet}'", file=sys.stderr)
+        return 1
+    now = srv.now_iso()
+    slot_id = f"feed-{secrets.token_hex(3)}"
+    slot = {
+        "id": slot_id,
+        "label": args.label.strip(),
+        "time": args.time.strip(),
+        "amount": args.amount.strip(),
+        "food": args.food.strip(),
+        "assignee": args.assignee.strip(),
+        "notes": args.notes.strip(),
+        "lastFedDate": "",
+        "lastFedBy": "",
+        "updatedAt": now,
+    }
+    target.setdefault("feedingSchedule", []).append(slot)
+    target["updatedAt"] = now
+    new_data["updatedAt"] = now
+    srv.atomic_write_json(srv.PETS_FILE, new_data)
+    summary, details = srv.summarize_shared_change(hh, "pets", old_data, new_data)
+    if summary:
+        srv.append_activity(hh, pid, args.source, "pets", "/pets.html", summary, details)
+    print(f"Added feeding `{slot_id}` for {target['name']}: {slot['label']} ({slot['time'] or 'Anytime'})")
+    return 0
+
+
 def cmd_maintenance_done(args: argparse.Namespace) -> int:
     hh = _require_enrolled()
     pid, member = _resolve_profile(hh, args.profile)
@@ -2717,11 +2884,13 @@ def build_parser() -> argparse.ArgumentParser:
             "house",
             "maintenance",
             "storage",
+            "pets",
             "vehicles",
             "contacts",
             "family-tree",
             "media",
             "diary",
+            "intimacy",
             "sync",
             "conflicts",
             "child",
@@ -2868,6 +3037,33 @@ def build_parser() -> argparse.ArgumentParser:
     ssia.add_argument("--notes", default="")
     ssia.add_argument("--source", default="chat")
     ssia.set_defaults(func=cmd_storage_item_add)
+
+    spa = sub.add_parser("pet-add", help="Add an animal to shared/pets.json + log activity.")
+    spa.add_argument("--profile", required=True)
+    spa.add_argument("--name", required=True)
+    spa.add_argument("--species", default="Dog")
+    spa.add_argument("--breed", default="")
+    spa.add_argument("--weight", default="")
+    spa.add_argument("--birth-date", default="")
+    spa.add_argument("--microchip", default="")
+    spa.add_argument("--food-brand", default="")
+    spa.add_argument("--vet-name", default="")
+    spa.add_argument("--vet-phone", default="")
+    spa.add_argument("--notes", default="")
+    spa.add_argument("--source", default="chat")
+    spa.set_defaults(func=cmd_pet_add)
+
+    spfa = sub.add_parser("pet-feed-add", help="Add a feeding schedule slot to a pet in shared/pets.json + log activity.")
+    spfa.add_argument("--profile", required=True)
+    spfa.add_argument("--pet", required=True, help="Pet id or name.")
+    spfa.add_argument("--label", required=True, help="Meal label (e.g., Morning, Evening).")
+    spfa.add_argument("--time", default="", help="24h HH:MM time (e.g., 07:30).")
+    spfa.add_argument("--amount", default="", help="Portion/amount (e.g., 1 cup).")
+    spfa.add_argument("--food", default="", help="Food description.")
+    spfa.add_argument("--assignee", default="", help="Optional member id.")
+    spfa.add_argument("--notes", default="")
+    spfa.add_argument("--source", default="chat")
+    spfa.set_defaults(func=cmd_pet_feed_add)
 
     sva = sub.add_parser("vehicle-add", help="Add a vehicle to shared/vehicles.json + log activity.")
     sva.add_argument("--profile", required=True)

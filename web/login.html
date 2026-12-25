@@ -454,7 +454,7 @@
         return allowed.includes(nextPath) ? toRel(next) : toRel(defaultHome);
       }
       const members = household?.members || [];
-      const sharedSet = new Set(["/family.html", "/priorities.html", "/child.html", "/meals.html", "/shopping.html", "/house.html", "/maintenance.html", "/storage.html", "/vehicles.html", "/contacts.html", "/family-tree.html", "/media.html", "/diary.html", "/sync.html", "/conflicts.html", "/finances.html", "/health.html", "/history.html", "/goal-page.html", "/admin.html", "/dashboard-settings.html"]);
+      const sharedSet = new Set(["/family.html", "/priorities.html", "/child.html", "/meals.html", "/shopping.html", "/house.html", "/maintenance.html", "/storage.html", "/pets.html", "/vehicles.html", "/contacts.html", "/family-tree.html", "/media.html", "/diary.html", "/sync.html", "/conflicts.html", "/finances.html", "/health.html", "/intimacy.html", "/history.html", "/goal-page.html", "/admin.html", "/dashboard-settings.html"]);
       if (sharedSet.has(nextPath)) return toRel(next);
       const member = members.find(m => m.id === profileId);
       if (member && Array.isArray(member.pages) && member.pages.includes(nextPath)) {
