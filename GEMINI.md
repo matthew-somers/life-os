@@ -27,5 +27,6 @@ Calibrate all coaching advice, priorities (cap at 1–3 active; park the rest), 
 - **Do not dump raw JSON files on turn 1.** Use `python3 scripts/lifeos_cli.py brief --profile <id> [--mark-seen]` to load a compact check-in brief (including unread partner updates), and use `lifeos_cli.py read|search|<write-cmd>` on demand.
 - **Load specialized workspace skills only when relevant:**
   - Coaching, check-ins, recaps, and data updates → `lifeos-coaching`
+  - Weekly audits, Sunday reviews, and rolling 2-week calendar planning → `lifeos-weekly-audit`
   - Modifying `server.py`, `web/`, `scripts/`, or `systemd/` → `lifeos-dev`
   - First-time setup (no `system/household.json`) → `lifeos-enrollment`
