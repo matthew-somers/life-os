@@ -960,6 +960,23 @@ def cmd_read(args: argparse.Namespace) -> int:
             entries = entries[:limit]
         result = {"updatedAt": ddata.get("updatedAt"), "count": len(entries), "entries": entries}
 
+    elif mod == "exercises":
+        edata = srv.load_json(srv.EXERCISES_FILE, srv.default_exercises_data())
+        routines = [r for r in (edata.get("routines") or []) if isinstance(r, dict)]
+        logs = [l for l in (edata.get("logs") or []) if isinstance(l, dict)]
+        logs.sort(key=lambda l: (str(l.get("date") or ""), str(l.get("createdAt") or "")), reverse=True)
+        if not show_all:
+            logs = logs[:limit]
+        result = {
+            "updatedAt": edata.get("updatedAt"),
+            "equipment": edata.get("equipment") or [],
+            "notes": edata.get("notes") or "",
+            "routineCount": len(routines),
+            "logCount": len(logs),
+            "routines": routines,
+            "logs": logs,
+        }
+
     elif mod == "intimacy":
         idata = srv.load_json(srv.INTIMACY_FILE, srv.default_intimacy_data())
         entries = [e for e in (idata.get("entries") or []) if isinstance(e, dict)]
@@ -1499,6 +1516,45 @@ def _render_module_md(mod: str, data: dict, show_all: bool = False) -> str:
             if e.get("tags"):
                 lines.append("Tags: " + ", ".join(f"#{x}" for x in e["tags"] if x))
             lines.append(str(e.get("body") or ""))
+        return "\n".join(lines) + "\n"
+
+    if mod == "exercises":
+        routines = [r for r in (data.get("routines") or []) if isinstance(r, dict)]
+        logs = [l for l in (data.get("logs") or []) if isinstance(l, dict)]
+        equip = [str(x).strip() for x in (data.get("equipment") or []) if str(x or "").strip()]
+        lines.append(f"# Exercises & Routines ({len(routines)} routines · {len(logs)} {'all' if show_all else 'recent'} logs)")
+        if equip:
+            lines.append(f"- **Home Equipment:** {', '.join(equip)}")
+        if routines:
+            routines_sorted = sorted(
+                routines,
+                key=lambda r: (0 if r.get("pinned") else 1, str(r.get("category") or "Custom").lower(), str(r.get("title") or "").lower()),
+            )
+            for r in routines_sorted:
+                pin_s = " ★" if r.get("pinned") else ""
+                cat_s = f" [{r.get('category')}]" if str(r.get("category") or "").strip() else ""
+                dur_s = f" · {r['durationMin']} min" if r.get("durationMin") else ""
+                diff_s = f" · {r['difficulty']}" if str(r.get("difficulty") or "").strip() else ""
+                lines.append(f"\n## {r.get('title', 'Untitled')}{cat_s}{dur_s}{diff_s}{pin_s} (`{r.get('id', '')}`)")
+                r_eq = [str(x).strip() for x in (r.get("equipment") or []) if str(x or "").strip()]
+                if r_eq:
+                    lines.append(f"- **Equipment:** {', '.join(r_eq)}")
+                if str(r.get("targetMuscles") or "").strip():
+                    lines.append(f"- **Focus:** {r['targetMuscles']}")
+                if r.get("doneCount"):
+                    last_s = f" (last {r['lastDoneAt']})" if r.get("lastDoneAt") else ""
+                    lines.append(f"- **Completed:** {r['doneCount']}×{last_s}")
+                if str(r.get("body") or "").strip():
+                    lines.append(str(r["body"]).strip())
+        if logs:
+            lines.append("\n## Recent Completed Workouts")
+            for l in logs:
+                dur_s = f" ({l['durationMin']} min)" if l.get("durationMin") else ""
+                who_s = f" [{l['memberId']}]" if l.get("memberId") else ""
+                note_s = f" — {l['notes']}" if str(l.get("notes") or "").strip() else ""
+                lines.append(f"- **{l.get('date') or 'Undated'}** {l.get('routineTitle') or 'Workout'}{dur_s}{who_s}{note_s}")
+        if str(data.get("notes") or "").strip():
+            lines.append(f"\n## General Training Notes\n{data['notes']}")
         return "\n".join(lines) + "\n"
 
     if mod == "intimacy":
@@ -2549,6 +2605,88 @@ def cmd_reference_add(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_exercise_add(args: argparse.Namespace) -> int:
+    hh = _require_enrolled()
+    pid, _ = _resolve_profile(hh, args.profile)
+    old_data = srv.load_json(srv.EXERCISES_FILE, srv.default_exercises_data())
+    new_data = json.loads(json.dumps(old_data))
+    now = srv.now_iso()
+    rid = f"ex-{secrets.token_hex(3)}"
+    equip = [e.strip() for e in (args.equipment or "").split(",") if e.strip()]
+    tags = [t.strip() for t in (args.tags or "").split(",") if t.strip()]
+    dur = args.duration if (args.duration is not None and args.duration > 0) else None
+    rec = {
+        "id": rid,
+        "title": args.title.strip(),
+        "category": args.category.strip() or "Custom",
+        "equipment": equip,
+        "durationMin": dur,
+        "difficulty": args.difficulty.strip(),
+        "targetMuscles": args.target.strip(),
+        "body": args.body.strip(),
+        "tags": tags,
+        "pinned": bool(args.pinned),
+        "doneCount": 0,
+        "lastDoneAt": None,
+        "createdAt": now,
+        "updatedAt": now,
+    }
+    new_data.setdefault("routines", []).append(rec)
+    new_data["updatedAt"] = now
+    srv.atomic_write_json(srv.EXERCISES_FILE, new_data)
+    summary, details = srv.summarize_shared_change(hh, "exercises", old_data, new_data)
+    if summary:
+        srv.append_activity(hh, pid, args.source, "exercises", "/exercises.html", summary, details)
+    print(f"Added exercise routine `{rid}`: {rec['title']} ({rec['category']})")
+    return 0
+
+
+def cmd_exercise_log(args: argparse.Namespace) -> int:
+    hh = _require_enrolled()
+    pid, _ = _resolve_profile(hh, args.profile)
+    old_data = srv.load_json(srv.EXERCISES_FILE, srv.default_exercises_data())
+    new_data = json.loads(json.dumps(old_data))
+    now = srv.now_iso()
+    date_str = (args.date or "").strip() or srv.today_local()
+    needle = (args.routine or "").strip().lower()
+    matched = None
+    if needle:
+        for r in new_data.get("routines") or []:
+            if not isinstance(r, dict):
+                continue
+            if needle == str(r.get("id") or "").lower() or needle in str(r.get("title") or "").lower():
+                matched = r
+                break
+    title = (args.title or "").strip() or (matched.get("title") if matched else "") or (args.routine or "").strip()
+    if not title:
+        raise SystemExit("Provide --routine or --title to log a workout.")
+    dur = args.duration if (args.duration is not None and args.duration > 0) else (matched.get("durationMin") if matched else None)
+    lid = f"exlog-{secrets.token_hex(3)}"
+    log_rec = {
+        "id": lid,
+        "routineId": matched.get("id", "") if matched else "",
+        "routineTitle": title,
+        "category": matched.get("category", "") if matched else (args.category or "").strip(),
+        "date": date_str,
+        "memberId": (args.member or "").strip() or pid,
+        "durationMin": dur,
+        "notes": (args.notes or "").strip(),
+        "createdAt": now,
+    }
+    new_data.setdefault("logs", []).insert(0, log_rec)
+    if matched is not None:
+        matched["doneCount"] = int(matched.get("doneCount") or 0) + 1
+        matched["lastDoneAt"] = date_str
+        matched["updatedAt"] = now
+    new_data["updatedAt"] = now
+    srv.atomic_write_json(srv.EXERCISES_FILE, new_data)
+    summary, details = srv.summarize_shared_change(hh, "exercises", old_data, new_data)
+    if summary:
+        srv.append_activity(hh, pid, args.source, "exercises", "/exercises.html", summary, details)
+    print(f"Logged workout `{lid}` on {date_str}: {title}")
+    return 0
+
+
 def cmd_maintenance_done(args: argparse.Namespace) -> int:
     hh = _require_enrolled()
     pid, member = _resolve_profile(hh, args.profile)
@@ -3138,6 +3276,7 @@ def build_parser() -> argparse.ArgumentParser:
             "media",
             "references",
             "diary",
+            "exercises",
             "intimacy",
             "sync",
             "conflicts",
@@ -3349,6 +3488,32 @@ def build_parser() -> argparse.ArgumentParser:
     sref.add_argument("--pinned", action="store_true", help="Pin item to top of subcategory.")
     sref.add_argument("--source", default="chat")
     sref.set_defaults(func=cmd_reference_add)
+
+    sexa = sub.add_parser("exercise-add", help="Add a free-form exercise routine to shared/exercises.json + log activity.")
+    sexa.add_argument("--profile", required=True)
+    sexa.add_argument("--title", required=True, help="Routine name.")
+    sexa.add_argument("--category", default="Strength (Dumbbells)", help="Category (e.g., Running, Indoor Cycle, Strength (Dumbbells), Pull-Up Bar & Calisthenics, Hybrid / Full Body, Core & Mobility, Custom).")
+    sexa.add_argument("--equipment", default="", help="Comma-separated equipment list.")
+    sexa.add_argument("--duration", type=int, default=None, help="Estimated duration in minutes.")
+    sexa.add_argument("--difficulty", default="", help="Easy, Moderate, Hard, or blank.")
+    sexa.add_argument("--target", default="", help="Target muscles or training focus.")
+    sexa.add_argument("--body", default="", help="Free-form workout steps, sets, reps, weights, or cues.")
+    sexa.add_argument("--tags", default="", help="Comma-separated tags.")
+    sexa.add_argument("--pinned", action="store_true", help="Pin as a go-to routine.")
+    sexa.add_argument("--source", default="chat")
+    sexa.set_defaults(func=cmd_exercise_add)
+
+    sexl = sub.add_parser("exercise-log", help="Log a completed workout to shared/exercises.json + log activity.")
+    sexl.add_argument("--profile", required=True)
+    sexl.add_argument("--routine", default="", help="Optional routine id or title substring to match.")
+    sexl.add_argument("--title", default="", help="Workout title (optional if --routine matches).")
+    sexl.add_argument("--category", default="", help="Category (used if not matching an existing routine).")
+    sexl.add_argument("--date", default="", help="YYYY-MM-DD (defaults to today).")
+    sexl.add_argument("--duration", type=int, default=None, help="Duration in minutes.")
+    sexl.add_argument("--member", default="", help="Member id (defaults to --profile).")
+    sexl.add_argument("--notes", default="", help="Session notes (weights, reps, pace, distance).")
+    sexl.add_argument("--source", default="chat")
+    sexl.set_defaults(func=cmd_exercise_log)
 
     sva = sub.add_parser("vehicle-add", help="Add a vehicle to shared/vehicles.json + log activity.")
     sva.add_argument("--profile", required=True)

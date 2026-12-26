@@ -70,6 +70,7 @@ CONTACTS_FILE = DATA_DIR / "shared" / "contacts.json"
 FAMILY_TREE_FILE = DATA_DIR / "shared" / "family_tree.json"
 MEDIA_FILE = DATA_DIR / "shared" / "media.json"
 DIARY_FILE = DATA_DIR / "shared" / "diary.json"
+EXERCISES_FILE = DATA_DIR / "shared" / "exercises.json"
 INTIMACY_FILE = DATA_DIR / "shared" / "intimacy.json"
 CUSTOM_PAGES_DIR = DATA_DIR / "shared" / "custom_pages"
 ACTIVITY_FILE = DATA_DIR / "shared" / "activity.json"
@@ -121,6 +122,7 @@ SHARED_PAGES = {
     "/conflicts.html",
     "/finances.html",
     "/health.html",
+    "/exercises.html",
     "/intimacy.html",
     "/history.html",
     "/goal-page.html",
@@ -160,6 +162,7 @@ SHARED_API_PAGE_MAP = {
     "/api/shared/media": "/media.html",
     "/api/shared/references": "/references.html",
     "/api/shared/diary": "/diary.html",
+    "/api/shared/exercises": "/exercises.html",
     "/api/shared/intimacy": "/intimacy.html",
 }
 PUBLIC_STATIC = {
@@ -941,6 +944,7 @@ MODULE_AI_CONSENT_PAGES: dict[str, tuple[str, ...]] = {
     "references": ("/references.html",),
     "diary": ("/diary.html",),
     "private-diary": ("/diary.html",),
+    "exercises": ("/exercises.html",),
     "intimacy": ("/intimacy.html",),
     "history": ("/history.html",),
     "family-context": ("/family.html",),
@@ -2020,6 +2024,47 @@ def summarize_shared_change(hh: dict, area: str, old_data: dict, new_data: dict)
                 d_label = f" ({d})" if d else ""
                 details.append(f"Removed a Family Diary entry{d_label}")
         summary = details[0] if len(details) == 1 else f"Updated Family Diary ({len(details) or 1} changes)"
+        return summary, details
+
+    if area == "exercises":
+        if not old_data:
+            old_data = default_exercises_data()
+        old_r = {str(r.get("id")): r for r in (old_data.get("routines") or []) if isinstance(r, dict) and r.get("id")}
+        new_r = {str(r.get("id")): r for r in (new_data.get("routines") or []) if isinstance(r, dict) and r.get("id")}
+        for rid, r in new_r.items():
+            rtitle = _trunc(r.get("title") or "Routine", 50)
+            cat = str(r.get("category") or "").strip()
+            cat_s = f" ({cat})" if cat else ""
+            if rid not in old_r:
+                details.append(f"Added exercise routine: {rtitle}{cat_s}")
+            elif _strip_meta(old_r[rid]) != _strip_meta(r):
+                old_cnt = int(old_r[rid].get("doneCount") or 0)
+                new_cnt = int(r.get("doneCount") or 0)
+                if new_cnt == old_cnt + 1 and str(old_r[rid].get("body") or "") == str(r.get("body") or "") and str(old_r[rid].get("title") or "") == str(r.get("title") or ""):
+                    pass
+                else:
+                    details.append(f"Updated exercise routine: {rtitle}{cat_s}")
+        for rid, r in old_r.items():
+            if rid not in new_r:
+                details.append(f"Removed exercise routine: {_trunc(r.get('title') or 'Routine', 50)}")
+        old_l = {str(l.get("id")): l for l in (old_data.get("logs") or []) if isinstance(l, dict) and l.get("id")}
+        new_l = {str(l.get("id")): l for l in (new_data.get("logs") or []) if isinstance(l, dict) and l.get("id")}
+        for lid, log in new_l.items():
+            ltitle = _trunc(log.get("routineTitle") or "Workout", 50)
+            if lid not in old_l:
+                dur = log.get("durationMin")
+                dur_s = f" ({dur} min)" if dur else ""
+                details.append(f"Logged workout: {ltitle}{dur_s}")
+            elif _strip_meta(old_l[lid]) != _strip_meta(log):
+                details.append(f"Updated workout log: {ltitle}")
+        for lid, log in old_l.items():
+            if lid not in new_l:
+                details.append(f"Removed workout log: {_trunc(log.get('routineTitle') or 'Workout', 50)}")
+        if not details and (old_data.get("equipment") or []) != (new_data.get("equipment") or []):
+            details.append("Updated home gym equipment list")
+        if not details and str(old_data.get("notes") or "") != str(new_data.get("notes") or ""):
+            details.append("Updated general exercise notes")
+        summary = details[0] if len(details) == 1 else f"Updated Exercises ({len(details) or 1} changes)"
         return summary, details
 
     if area == "intimacy":
@@ -3664,6 +3709,205 @@ def default_diary_data() -> dict:
     }
 
 
+def default_exercises_starter_routines() -> list[dict]:
+    starters = [
+        (
+            "ex-starter-zone2-run",
+            "Easy Zone 2 Run",
+            "Running",
+            ["Running"],
+            30,
+            "Easy",
+            "Aerobic Base / Cardio",
+            (
+                "Warm-up (5 min): Brisk walk into easy jog.\n"
+                "Main Set (20 min): Steady conversational pace (Zone 2 — able to speak in short sentences).\n"
+                "Cool-down (5 min): Easy walk + calf & hamstring stretch."
+            ),
+            ["running", "zone2", "cardio", "aerobic"],
+            True,
+        ),
+        (
+            "ex-starter-run-intervals",
+            "Running Intervals (1-Min Repeats)",
+            "Running",
+            ["Running"],
+            25,
+            "Hard",
+            "VO2 Max / Running Speed",
+            (
+                "Warm-up (5 min): Easy jog + 2 × 20s light strides.\n"
+                "Main Set (15 min): 8 rounds of 1 min brisk/threshold run + 1 min easy jog or walk recovery.\n"
+                "Cool-down (5 min): Easy walk + hip flexor & calf stretch."
+            ),
+            ["running", "intervals", "hiit", "cardio"],
+            False,
+        ),
+        (
+            "ex-starter-cycle-endurance",
+            "Zone 2 Endurance Ride",
+            "Indoor Cycle",
+            ["Indoor Cycle"],
+            35,
+            "Easy",
+            "Aerobic Base / Low-Impact Cardio",
+            (
+                "Warm-up (5 min): Light resistance, smooth cadence (80–90 RPM).\n"
+                "Main Set (25 min): Steady moderate resistance at conversational effort (Zone 2, 75–90 RPM).\n"
+                "Cool-down (5 min): Easy spin, drop resistance gradually."
+            ),
+            ["indoor-cycle", "zone2", "cardio", "low-impact"],
+            True,
+        ),
+        (
+            "ex-starter-cycle-hiit",
+            "20-Min HIIT Spin Intervals",
+            "Indoor Cycle",
+            ["Indoor Cycle"],
+            20,
+            "Hard",
+            "Conditioning / Legs & Cardio",
+            (
+                "Warm-up (4 min): Easy spin with 2 short 15s pickups.\n"
+                "Main Set (12 min): 8 rounds of 30s hard climb/sprint + 60s easy recovery spin.\n"
+                "Cool-down (4 min): Light resistance spin + quad & glute stretch."
+            ),
+            ["indoor-cycle", "hiit", "intervals", "express"],
+            False,
+        ),
+        (
+            "ex-starter-upper-db-bar",
+            "Upper Body Push & Pull (Dumbbells + Pull-Up Bar)",
+            "Strength (Dumbbells)",
+            ["Adjustable Dumbbells (up to 50 lbs)", "Pull-Up Bar"],
+            30,
+            "Moderate",
+            "Back, Chest, Shoulders & Arms",
+            (
+                "Warm-up (3 min): Arm circles, band/scapular pull-ups (2×6), light overhead presses.\n"
+                "1. Pull-Ups or Chin-Ups: 3 × 5–10 reps (or slow 4s negatives / assisted)\n"
+                "2. Dumbbell Floor Press or Bench Press: 3 × 8–12 (25–50 lbs each)\n"
+                "3. One-Arm Dumbbell Row: 3 × 10/side (30–50 lbs)\n"
+                "4. Dumbbell Overhead Press: 3 × 8–10 (20–35 lbs each)\n"
+                "Finisher (2 rounds): Hammer Curls (10–12 @ 15–30 lbs) + Lateral Raises (12 @ 10–20 lbs)"
+            ),
+            ["strength", "upper-body", "dumbbells", "pull-up-bar"],
+            True,
+        ),
+        (
+            "ex-starter-lower-db",
+            "Lower Body Dumbbell Strength",
+            "Strength (Dumbbells)",
+            ["Adjustable Dumbbells (up to 50 lbs)"],
+            30,
+            "Moderate",
+            "Quads, Hamstrings & Glutes",
+            (
+                "Warm-up (4 min): Bodyweight squats (15), hip hinges (10), alternating lunges (10).\n"
+                "1. Dumbbell Goblet Squat: 3 × 10–12 (single 35–50 lb DB)\n"
+                "2. Dumbbell Romanian Deadlift (RDL): 3 × 10 (30–50 lbs each)\n"
+                "3. Reverse Lunges or Split Squats: 3 × 8–10/leg (15–35 lbs each)\n"
+                "4. Weighted Glute Bridge or Standing Calf Raises: 3 × 15 (35–50 lbs)\n"
+                "Rest 60–90s between sets."
+            ),
+            ["strength", "lower-body", "legs", "dumbbells"],
+            False,
+        ),
+        (
+            "ex-starter-fullbody-express",
+            "20-Min Express Full-Body Circuit",
+            "Hybrid / Full Body",
+            ["Adjustable Dumbbells (up to 50 lbs)", "Pull-Up Bar", "Bodyweight"],
+            20,
+            "Moderate",
+            "Full Body (Busy-Day Routine)",
+            (
+                "3 rounds, 45–60s rest between exercises (90s between rounds):\n"
+                "• Dumbbell Goblet Squat: 12 reps (30–50 lbs)\n"
+                "• Push-Ups or Dumbbell Floor Press: 10–15 reps\n"
+                "• Pull-Ups or One-Arm DB Row: 6–10 reps\n"
+                "• Dumbbell Romanian Deadlift: 10 reps (25–45 lbs each)\n"
+                "• Hanging Knee Raises or Plank: 10 reps / 40s"
+            ),
+            ["full-body", "express", "dumbbells", "pull-up-bar"],
+            True,
+        ),
+        (
+            "ex-starter-pullup-core",
+            "Pull-Up Bar & Core Builder",
+            "Pull-Up Bar & Calisthenics",
+            ["Pull-Up Bar", "Bodyweight"],
+            15,
+            "Moderate",
+            "Back, Grip & Core",
+            (
+                "1. Scapular Pull-Ups: 2 × 8 (controlled pause at top)\n"
+                "2. Pull-Ups or Chin-Ups: 4 sets leaving 1–2 reps in reserve (90s rest)\n"
+                "3. Dead Hangs: 2 × 30–45s (grip strength & shoulder decompression)\n"
+                "4. Hanging Knee or Leg Raises: 3 × 8–12\n"
+                "5. Side Planks or Hollow Body Hold: 2 × 30s/side"
+            ),
+            ["pull-up-bar", "calisthenics", "core", "grip"],
+            False,
+        ),
+        (
+            "ex-starter-mobility",
+            "10-Min Post-Workout Stretch & Mobility",
+            "Core & Mobility",
+            ["Pull-Up Bar", "Bodyweight"],
+            10,
+            "Easy",
+            "Recovery / Hips, Shoulders & Back",
+            (
+                "• Easy Dead Hang (pull-up bar): 30s (relax shoulders, breathe slowly)\n"
+                "• World's Greatest Stretch: 5/side\n"
+                "• Half-Kneeling Hip Flexor Stretch: 45s/side\n"
+                "• Seated or Standing Hamstring + Calf Stretch: 45s/side\n"
+                "• Thoracic Open-Book Rotations: 6/side\n"
+                "• Child's Pose with 5 slow deep breaths"
+            ),
+            ["mobility", "recovery", "stretching"],
+            False,
+        ),
+    ]
+    return [
+        {
+            "id": rid,
+            "title": title,
+            "category": cat,
+            "equipment": equip,
+            "durationMin": dur,
+            "difficulty": diff,
+            "targetMuscles": focus,
+            "body": body,
+            "tags": tags,
+            "pinned": pinned,
+            "doneCount": 0,
+            "lastDoneAt": None,
+            "createdAt": None,
+            "updatedAt": None,
+        }
+        for (rid, title, cat, equip, dur, diff, focus, body, tags, pinned) in starters
+    ]
+
+
+def default_exercises_data() -> dict:
+    return {
+        "version": 1,
+        "updatedAt": None,
+        "equipment": [
+            "Running",
+            "Indoor Cycle",
+            "Adjustable Dumbbells (up to 50 lbs)",
+            "Pull-Up Bar",
+            "Bodyweight",
+        ],
+        "notes": "",
+        "routines": default_exercises_starter_routines(),
+        "logs": [],
+    }
+
+
 def default_intimacy_starter_ideas() -> list[dict]:
     items = [
         ("Slow Blindfold Sensory Massage", "Sensory", 2, "Warm oil, soft music, and slow touch while one partner is blindfolded so every sensation is amplified."),
@@ -4095,6 +4339,32 @@ def run_global_search(hh: dict, user: str, member: dict | None, query: str, limi
         maybe_add(etitle, tmeta or "Tech note", "tech-notes.html", "Tech Notes")
     if str(tech_doc.get("notes") or "").strip():
         maybe_add("General Tech Notes", str(tech_doc.get("notes") or "").strip(), "tech-notes.html", "Tech Notes")
+
+    # Shared: Exercises
+    ex_doc = load_json(EXERCISES_FILE, default_exercises_data())
+    for r in (ex_doc.get("routines") or []):
+        if not isinstance(r, dict):
+            continue
+        rtitle = str(r.get("title") or "").strip() or "Exercise Routine"
+        eq_s = ", ".join(str(x).strip() for x in (r.get("equipment") or []) if str(x or "").strip())
+        tags_s = ", ".join(str(t).strip() for t in (r.get("tags") or []) if str(t or "").strip())
+        dur_s = f"{r['durationMin']} min" if r.get("durationMin") else ""
+        rmeta = " · ".join(
+            str(x).strip()
+            for x in (
+                r.get("category"),
+                dur_s,
+                r.get("difficulty"),
+                r.get("targetMuscles"),
+                eq_s,
+                tags_s,
+                r.get("body"),
+            )
+            if str(x or "").strip()
+        )
+        maybe_add(rtitle, rmeta or "Exercise routine", "exercises.html", "Exercises")
+    if str(ex_doc.get("notes") or "").strip():
+        maybe_add("General Exercise Notes", str(ex_doc.get("notes") or "").strip(), "exercises.html", "Exercises")
 
     # Shared: References
     ref_doc = load_json(REFERENCES_FILE, default_references_data())
@@ -4718,6 +4988,10 @@ def _merge_sync_json(rel_key: str, existing: dict, incoming: dict) -> dict:
         ],
         "diary.json": [
             ("entries", ("id", "date+createdAt")),
+        ],
+        "exercises.json": [
+            ("routines", ("id", "title")),
+            ("logs", ("id", "date+createdAt")),
         ],
         "intimacy.json": [
             ("entries", ("id", "date+createdAt")),
@@ -6666,6 +6940,15 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 self._send_json(500, {"error": str(exc)})
             return
 
+        if path == "/api/shared/exercises":
+            if not self._require_access(hh, get_allowed_profiles_for_shared_page(hh, "/exercises.html"), is_api=True):
+                return
+            try:
+                self._send_json(200, load_json(EXERCISES_FILE, default_exercises_data()))
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
         if path == "/api/shared/intimacy":
             if not self._require_access(hh, get_allowed_profiles_for_shared_page(hh, "/intimacy.html"), is_api=True):
                 return
@@ -8370,6 +8653,7 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             "/api/shared/media",
             "/api/shared/references",
             "/api/shared/diary",
+            "/api/shared/exercises",
             "/api/shared/intimacy",
         ):
             required_page = SHARED_API_PAGE_MAP[path]
@@ -8397,6 +8681,7 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 "/api/shared/media": (MEDIA_FILE, "media", "/media.html"),
                 "/api/shared/references": (REFERENCES_FILE, "references", "/references.html"),
                 "/api/shared/diary": (DIARY_FILE, "diary", "/diary.html"),
+                "/api/shared/exercises": (EXERCISES_FILE, "exercises", "/exercises.html"),
                 "/api/shared/intimacy": (INTIMACY_FILE, "intimacy", "/intimacy.html"),
             }
             target_file, area, page = target_map[path]

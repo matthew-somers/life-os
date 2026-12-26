@@ -43,6 +43,7 @@
     "/conflicts.html",
     "/finances.html",
     "/health.html",
+    "/exercises.html",
     "/intimacy.html",
     "/history.html",
     "/goal-page.html",
@@ -312,6 +313,148 @@
       { id: "references", label: "References", href: "/references.html", enabled: true, status: "active" },
       { id: "diary", label: "Diary", href: "/diary.html", enabled: true, status: "active" }
     ];
+  }
+
+  function defaultExercises() {
+    const rows = [
+      [
+        "ex-starter-zone2-run",
+        "Easy Zone 2 Run",
+        "Running",
+        ["Running"],
+        30,
+        "Easy",
+        "Aerobic Base / Cardio",
+        "Warm-up (5 min): Brisk walk into easy jog.\nMain Set (20 min): Steady conversational pace (Zone 2 — able to speak in short sentences).\nCool-down (5 min): Easy walk + calf & hamstring stretch.",
+        ["running", "zone2", "cardio", "aerobic"],
+        true
+      ],
+      [
+        "ex-starter-run-intervals",
+        "Running Intervals (1-Min Repeats)",
+        "Running",
+        ["Running"],
+        25,
+        "Hard",
+        "VO2 Max / Running Speed",
+        "Warm-up (5 min): Easy jog + 2 × 20s light strides.\nMain Set (15 min): 8 rounds of 1 min brisk/threshold run + 1 min easy jog or walk recovery.\nCool-down (5 min): Easy walk + hip flexor & calf stretch.",
+        ["running", "intervals", "hiit", "cardio"],
+        false
+      ],
+      [
+        "ex-starter-cycle-endurance",
+        "Zone 2 Endurance Ride",
+        "Indoor Cycle",
+        ["Indoor Cycle"],
+        35,
+        "Easy",
+        "Aerobic Base / Low-Impact Cardio",
+        "Warm-up (5 min): Light resistance, smooth cadence (80–90 RPM).\nMain Set (25 min): Steady moderate resistance at conversational effort (Zone 2, 75–90 RPM).\nCool-down (5 min): Easy spin, drop resistance gradually.",
+        ["indoor-cycle", "zone2", "cardio", "low-impact"],
+        true
+      ],
+      [
+        "ex-starter-cycle-hiit",
+        "20-Min HIIT Spin Intervals",
+        "Indoor Cycle",
+        ["Indoor Cycle"],
+        20,
+        "Hard",
+        "Conditioning / Legs & Cardio",
+        "Warm-up (4 min): Easy spin with 2 short 15s pickups.\nMain Set (12 min): 8 rounds of 30s hard climb/sprint + 60s easy recovery spin.\nCool-down (4 min): Light resistance spin + quad & glute stretch.",
+        ["indoor-cycle", "hiit", "intervals", "express"],
+        false
+      ],
+      [
+        "ex-starter-upper-db-bar",
+        "Upper Body Push & Pull (Dumbbells + Pull-Up Bar)",
+        "Strength (Dumbbells)",
+        ["Adjustable Dumbbells (up to 50 lbs)", "Pull-Up Bar"],
+        30,
+        "Moderate",
+        "Back, Chest, Shoulders & Arms",
+        "Warm-up (3 min): Arm circles, band/scapular pull-ups (2×6), light overhead presses.\n1. Pull-Ups or Chin-Ups: 3 × 5–10 reps (or slow 4s negatives / assisted)\n2. Dumbbell Floor Press or Bench Press: 3 × 8–12 (25–50 lbs each)\n3. One-Arm Dumbbell Row: 3 × 10/side (30–50 lbs)\n4. Dumbbell Overhead Press: 3 × 8–10 (20–35 lbs each)\nFinisher (2 rounds): Hammer Curls (10–12 @ 15–30 lbs) + Lateral Raises (12 @ 10–20 lbs)",
+        ["strength", "upper-body", "dumbbells", "pull-up-bar"],
+        true
+      ],
+      [
+        "ex-starter-lower-db",
+        "Lower Body Dumbbell Strength",
+        "Strength (Dumbbells)",
+        ["Adjustable Dumbbells (up to 50 lbs)"],
+        30,
+        "Moderate",
+        "Quads, Hamstrings & Glutes",
+        "Warm-up (4 min): Bodyweight squats (15), hip hinges (10), alternating lunges (10).\n1. Dumbbell Goblet Squat: 3 × 10–12 (single 35–50 lb DB)\n2. Dumbbell Romanian Deadlift (RDL): 3 × 10 (30–50 lbs each)\n3. Reverse Lunges or Split Squats: 3 × 8–10/leg (15–35 lbs each)\n4. Weighted Glute Bridge or Standing Calf Raises: 3 × 15 (35–50 lbs)\nRest 60–90s between sets.",
+        ["strength", "lower-body", "legs", "dumbbells"],
+        false
+      ],
+      [
+        "ex-starter-fullbody-express",
+        "20-Min Express Full-Body Circuit",
+        "Hybrid / Full Body",
+        ["Adjustable Dumbbells (up to 50 lbs)", "Pull-Up Bar", "Bodyweight"],
+        20,
+        "Moderate",
+        "Full Body (Busy-Day Routine)",
+        "3 rounds, 45–60s rest between exercises (90s between rounds):\n• Dumbbell Goblet Squat: 12 reps (30–50 lbs)\n• Push-Ups or Dumbbell Floor Press: 10–15 reps\n• Pull-Ups or One-Arm DB Row: 6–10 reps\n• Dumbbell Romanian Deadlift: 10 reps (25–45 lbs each)\n• Hanging Knee Raises or Plank: 10 reps / 40s",
+        ["full-body", "express", "dumbbells", "pull-up-bar"],
+        true
+      ],
+      [
+        "ex-starter-pullup-core",
+        "Pull-Up Bar & Core Builder",
+        "Pull-Up Bar & Calisthenics",
+        ["Pull-Up Bar", "Bodyweight"],
+        15,
+        "Moderate",
+        "Back, Grip & Core",
+        "1. Scapular Pull-Ups: 2 × 8 (controlled pause at top)\n2. Pull-Ups or Chin-Ups: 4 sets leaving 1–2 reps in reserve (90s rest)\n3. Dead Hangs: 2 × 30–45s (grip strength & shoulder decompression)\n4. Hanging Knee or Leg Raises: 3 × 8–12\n5. Side Planks or Hollow Body Hold: 2 × 30s/side",
+        ["pull-up-bar", "calisthenics", "core", "grip"],
+        false
+      ],
+      [
+        "ex-starter-mobility",
+        "10-Min Post-Workout Stretch & Mobility",
+        "Core & Mobility",
+        ["Pull-Up Bar", "Bodyweight"],
+        10,
+        "Easy",
+        "Recovery / Hips, Shoulders & Back",
+        "• Easy Dead Hang (pull-up bar): 30s (relax shoulders, breathe slowly)\n• World's Greatest Stretch: 5/side\n• Half-Kneeling Hip Flexor Stretch: 45s/side\n• Seated or Standing Hamstring + Calf Stretch: 45s/side\n• Thoracic Open-Book Rotations: 6/side\n• Child's Pose with 5 slow deep breaths",
+        ["mobility", "recovery", "stretching"],
+        false
+      ]
+    ];
+    return {
+      version: 1,
+      updatedAt: null,
+      equipment: [
+        "Running",
+        "Indoor Cycle",
+        "Adjustable Dumbbells (up to 50 lbs)",
+        "Pull-Up Bar",
+        "Bodyweight"
+      ],
+      notes: "",
+      routines: rows.map(([id, title, category, equipment, durationMin, difficulty, targetMuscles, body, tags, pinned]) => ({
+        id,
+        title,
+        category,
+        equipment,
+        durationMin,
+        difficulty,
+        targetMuscles,
+        body,
+        tags,
+        pinned,
+        doneCount: 0,
+        lastDoneAt: null,
+        createdAt: null,
+        updatedAt: null
+      })),
+      logs: []
+    };
   }
 
   function defaultReferences() {
@@ -922,6 +1065,19 @@
     });
     if (String(techDoc.notes || "").trim()) {
       maybeAdd("General Tech Notes", String(techDoc.notes || "").trim(), "tech-notes.html", "Tech Notes");
+    }
+
+    const exDoc = await dbGet("shared/exercises.json", defaultExercises());
+    (exDoc.routines || []).forEach(r => {
+      if (!r) return;
+      const eqS = (r.equipment || []).filter(Boolean).join(", ");
+      const tagsS = (r.tags || []).filter(Boolean).join(", ");
+      const durS = r.durationMin ? `${r.durationMin} min` : "";
+      const rmeta = [r.category, durS, r.difficulty, r.targetMuscles, eqS, tagsS, r.body].filter(Boolean).join(" · ");
+      maybeAdd(r.title || "Exercise Routine", rmeta || "Exercise routine", "exercises.html", "Exercises");
+    });
+    if (String(exDoc.notes || "").trim()) {
+      maybeAdd("General Exercise Notes", String(exDoc.notes || "").trim(), "exercises.html", "Exercises");
     }
 
     const refDoc = await dbGet("shared/references.json", defaultReferences());
@@ -1917,6 +2073,12 @@
         page: "/diary.html",
         def: () => ({ version: 1, updatedAt: null, entries: [] })
       },
+      "/api/shared/exercises": {
+        key: "shared/exercises.json",
+        area: "exercises",
+        page: "/exercises.html",
+        def: defaultExercises
+      },
       "/api/shared/intimacy": {
         key: "shared/intimacy.json",
         area: "intimacy",
@@ -2688,6 +2850,7 @@
     "/api/shared/media",
     "/api/shared/references",
     "/api/shared/diary",
+    "/api/shared/exercises",
     "/api/shared/intimacy",
     "/api/shared/priorities",
     "/api/shared/sync",
@@ -2994,6 +3157,7 @@
       "/api/shared/media",
       "/api/shared/references",
       "/api/shared/diary",
+      "/api/shared/exercises",
     "/api/shared/intimacy",
       "/api/shared/priorities",
       "/api/shared/sync",

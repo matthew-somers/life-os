@@ -1,0 +1,1420 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Family Life OS — Exercises</title>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#0d1117" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Life OS" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <link rel="icon" type="image/png" href="reminder.png" />
+  <style>
+    :root {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface-2: #1f2630;
+      --border: #2d3540;
+      --border-hover: #445060;
+      --text: #e6edf3;
+      --text-muted: #8b949e;
+      --accent: #58a6ff;
+      --accent-soft: rgba(88, 166, 255, 0.14);
+      --green: #3fb950;
+      --green-soft: rgba(63, 185, 80, 0.14);
+      --yellow: #d29922;
+      --yellow-soft: rgba(210, 153, 34, 0.15);
+      --red: #f85149;
+      --red-soft: rgba(248, 81, 73, 0.14);
+      --purple: #a371f7;
+      --purple-soft: rgba(163, 113, 247, 0.15);
+      --gray-soft: rgba(139, 148, 158, 0.16);
+      --radius: 10px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body.light {
+      --bg: #f6f8fa;
+      --surface: #ffffff;
+      --surface-2: #f0f3f6;
+      --border: #d0d7de;
+      --border-hover: #afb8c1;
+      --text: #1f2328;
+      --text-muted: #57606a;
+      --accent: #0969da;
+      --accent-soft: rgba(9, 105, 218, 0.1);
+      --green: #1a7f37;
+      --green-soft: rgba(26, 127, 55, 0.1);
+      --yellow: #9a6700;
+      --yellow-soft: rgba(154, 103, 0, 0.12);
+      --red: #cf222e;
+      --red-soft: rgba(207, 34, 46, 0.1);
+      --purple: #8250df;
+      --purple-soft: rgba(130, 80, 223, 0.12);
+      --gray-soft: rgba(87, 96, 106, 0.12);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg); color: var(--text); font-family: var(--sans);
+      font-size: 14px; line-height: 1.45; min-height: 100vh; padding: 20px;
+    }
+    .container { max-width: 1360px; margin: 0 auto; }
+
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--border); margin-bottom: 16px;
+    }
+    .title-group h1 { font-size: 20px; font-weight: 650; letter-spacing: -0.02em; }
+    .subtitle-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 3px; font-size: 12px; color: var(--text-muted); }
+    .sync-pill {
+      display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px;
+      border-radius: 99px; font-size: 11px; font-weight: 600; font-family: var(--mono);
+    }
+    .sync-pill.synced { background: var(--green-soft); color: var(--green); }
+    .sync-pill.local { background: var(--yellow-soft); color: var(--yellow); }
+
+    .header-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .reminder-thumb {
+      width: 52px; height: 52px; border-radius: 10px; object-fit: cover; object-position: center 35%;
+      border: 2px solid var(--accent); flex-shrink: 0;
+    }
+
+    button, select, input, textarea {
+      font-family: inherit; font-size: 13px; color: var(--text);
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 6px; padding: 6px 10px; outline: none;
+    }
+    button { cursor: pointer; font-weight: 500; }
+    button:hover, select:hover, input:focus, textarea:focus { border-color: var(--border-hover); }
+    button.primary { background: var(--accent); color: #fff; border-color: transparent; }
+    button.primary:hover { filter: brightness(1.08); }
+    button.success { background: var(--green-soft); color: var(--green); border-color: var(--green); }
+    button.success:hover { filter: brightness(1.08); }
+    button.small { padding: 4px 9px; font-size: 12px; }
+    button.danger { color: var(--red); }
+    button.danger:hover { border-color: var(--red); background: var(--red-soft); }
+
+    .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+    .tab-btn {
+      background: transparent; border: 1px solid transparent; color: var(--text-muted);
+      padding: 7px 14px; border-radius: 7px; font-weight: 600; text-decoration: none;
+      display: inline-flex; align-items: center; gap: 5px; font-size: 13px;
+    }
+    .tab-btn:hover { color: var(--text); border-color: var(--border); }
+    .tab-btn.active { background: var(--surface); border-color: var(--border); color: var(--text); }
+
+    .sub-tabs {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+      padding: 6px 10px; margin-bottom: 16px;
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+    }
+    .sub-tabs-label {
+      font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
+      color: var(--text-muted); margin-right: 4px;
+    }
+    .sub-tab {
+      text-decoration: none; color: var(--text-muted); font-size: 12.5px; font-weight: 600;
+      padding: 5px 11px; border-radius: 7px; border: 1px solid transparent;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .sub-tab:hover { color: var(--text); background: var(--surface-2); border-color: var(--border); }
+    .sub-tab.active { color: var(--accent); background: var(--accent-soft); border-color: var(--accent); }
+
+    .kpi-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px; margin-bottom: 16px;
+    }
+    .kpi-card {
+      background: var(--surface); border: 1px solid var(--border); border-top: 3px solid var(--accent);
+      border-radius: var(--radius); padding: 12px 14px;
+    }
+    .kpi-card.green-top { border-top-color: var(--green); }
+    .kpi-card.purple-top { border-top-color: var(--purple); }
+    .kpi-card.yellow-top { border-top-color: var(--yellow); }
+    .kpi-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
+    .kpi-val { font-size: 22px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
+    .kpi-sub { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+
+    .toolbar {
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between;
+      margin-bottom: 10px;
+    }
+    .toolbar-left { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; flex: 1; min-width: 240px; }
+    .toolbar input[type="search"] { flex: 1; min-width: 220px; max-width: 420px; }
+    .view-toggle { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+    .view-toggle button {
+      border: none; border-radius: 0; background: var(--surface-2); color: var(--text-muted);
+      padding: 6px 11px; font-size: 12px; font-weight: 600;
+    }
+    .view-toggle button.active { background: var(--accent-soft); color: var(--accent); }
+
+    .equip-filter-bar {
+      display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 16px;
+    }
+    .equip-filter-label {
+      font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
+      color: var(--text-muted); margin-right: 4px;
+    }
+    .filter-pill {
+      background: var(--surface); border: 1px solid var(--border); color: var(--text-muted);
+      padding: 4px 10px; border-radius: 99px; font-size: 12px; font-weight: 600;
+    }
+    .filter-pill:hover { color: var(--text); border-color: var(--border-hover); }
+    .filter-pill.active { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+
+    .section-block { margin-bottom: 20px; }
+    .section-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      margin-bottom: 10px; padding-bottom: 6px; border-bottom: 1px solid var(--border);
+    }
+    .section-title { font-size: 14px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+
+    .cards-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+      gap: 12px;
+    }
+    .routine-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 14px 16px; display: flex; flex-direction: column; gap: 10px;
+      transition: border-color 0.15s;
+    }
+    .routine-card:hover { border-color: var(--border-hover); }
+    .routine-card.pinned { border-top: 3px solid var(--yellow); }
+
+    .card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+    .card-title-wrap { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+    .card-title { font-size: 15px; font-weight: 650; word-break: break-word; }
+    .card-actions { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
+
+    .pin-btn {
+      background: transparent; border: 1px solid var(--border); color: var(--text-muted);
+      padding: 3px 7px; font-size: 12px; border-radius: 6px; line-height: 1.2;
+    }
+    .pin-btn.active { background: var(--yellow-soft); color: var(--yellow); border-color: var(--yellow); }
+
+    .badge {
+      display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px;
+      border-radius: 99px; font-size: 11px; font-weight: 600;
+      background: var(--gray-soft); color: var(--text-muted);
+    }
+    .badge.accent { background: var(--accent-soft); color: var(--accent); }
+    .badge.green { background: var(--green-soft); color: var(--green); }
+    .badge.yellow { background: var(--yellow-soft); color: var(--yellow); }
+    .badge.red { background: var(--red-soft); color: var(--red); }
+    .badge.purple { background: var(--purple-soft); color: var(--purple); }
+
+    .meta-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .meta-text { font-size: 12px; color: var(--text-muted); }
+
+    .equip-row { display: flex; flex-wrap: wrap; gap: 5px; }
+    .equip-chip {
+      font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 6px;
+      background: var(--surface-2); border: 1px solid var(--border); color: var(--text);
+    }
+
+    .routine-body {
+      font-size: 13px; color: var(--text); white-space: pre-wrap; word-break: break-word;
+      background: var(--surface-2); border: 1px solid var(--border); border-radius: 7px;
+      padding: 10px 12px; line-height: 1.55;
+    }
+    .routine-body a { color: var(--accent); text-decoration: none; }
+    .routine-body a:hover { text-decoration: underline; }
+
+    .card-footer {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 8px; margin-top: auto; padding-top: 4px;
+    }
+    .tags-row { display: flex; flex-wrap: wrap; gap: 5px; }
+    .tag-chip {
+      font-size: 11px; padding: 1px 7px; border-radius: 99px;
+      background: var(--accent-soft); color: var(--accent); font-weight: 500;
+    }
+    .done-meta { font-size: 11.5px; color: var(--text-muted); font-family: var(--mono); }
+
+    .panel {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 16px; margin-top: 16px;
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .panel h2 {
+      font-size: 15px; font-weight: 650; display: flex; justify-content: space-between;
+      align-items: center; flex-wrap: wrap; gap: 8px;
+    }
+    .panel textarea { width: 100%; resize: vertical; min-height: 84px; font-family: inherit; }
+
+    .equip-manager-row {
+      display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+    }
+    .equip-pill-edit {
+      display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px;
+      border-radius: 99px; background: var(--surface-2); border: 1px solid var(--border);
+      font-size: 12px; font-weight: 600;
+    }
+    .equip-pill-edit button {
+      background: transparent; border: none; color: var(--text-muted); padding: 0 2px;
+      font-size: 13px; line-height: 1;
+    }
+    .equip-pill-edit button:hover { color: var(--red); }
+    .equip-add-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .equip-add-row input { flex: 1; min-width: 200px; max-width: 360px; }
+
+    .log-list { display: flex; flex-direction: column; gap: 8px; }
+    .log-item {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px;
+      padding: 9px 12px; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--border);
+    }
+    .log-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
+    .log-title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-weight: 600; font-size: 13px; }
+    .log-notes { font-size: 12.5px; color: var(--text-muted); white-space: pre-wrap; }
+
+    .empty-state {
+      background: var(--surface); border: 1px dashed var(--border); border-radius: var(--radius);
+      padding: 36px 20px; text-align: center; color: var(--text-muted);
+      display: flex; flex-direction: column; align-items: center; gap: 10px;
+    }
+    .empty-state h3 { color: var(--text); font-size: 15px; }
+
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.65);
+      display: none; align-items: center; justify-content: center; padding: 16px; z-index: 100;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      width: 100%; max-width: 600px; max-height: 92vh; overflow-y: auto;
+      padding: 18px; display: flex; flex-direction: column; gap: 12px;
+    }
+    .modal h3 { font-size: 16px; font-weight: 650; }
+    .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    .field.wide { grid-column: 1 / -1; }
+    .field label { font-size: 12px; font-weight: 600; color: var(--text-muted); }
+    .field input, .field select, .field textarea { width: 100%; }
+    .field-check { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
+    .field-check input { width: auto; }
+    .equip-check-grid {
+      display: flex; flex-wrap: wrap; gap: 6px; padding: 8px;
+      background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px;
+    }
+    .equip-check-item {
+      display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px;
+      border-radius: 99px; border: 1px solid var(--border); background: var(--surface);
+      font-size: 12px; cursor: pointer; user-select: none;
+    }
+    .equip-check-item input { width: auto; }
+    .modal-actions {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      padding-top: 8px; border-top: 1px solid var(--border);
+    }
+    .modal-actions-right { display: flex; gap: 8px; margin-left: auto; }
+
+    .toast {
+      position: fixed; bottom: 18px; right: 18px; background: var(--surface-2); border: 1px solid var(--accent);
+      color: var(--text); padding: 8px 14px; border-radius: 8px; font-size: 12px; font-weight: 600;
+      opacity: 0; pointer-events: none; transition: opacity 0.2s; z-index: 200;
+    }
+    .toast.show { opacity: 1; }
+
+    @media (max-width: 640px) {
+      body { padding: 12px; }
+      .cards-grid { grid-template-columns: 1fr; }
+      .form-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+  <script src="lifeos-local.js"></script>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="title-group">
+        <h1>Exercises &amp; Routines</h1>
+        <div class="subtitle-row">
+          <span class="sync-pill local" id="syncPill">○ Connecting...</span>
+          <span id="updatedAtText">Shared file: exercises.json</span>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button class="primary" id="btnAddRoutine">+ Add Routine</button>
+        <button id="btnQuickLog">+ Log Workout</button>
+        <button id="btnReload">Reload Disk</button>
+        <button id="btnTheme">Light / Dark</button>
+        <a href="reminder.png" target="_blank"><img src="reminder.png" alt="Reminder" class="reminder-thumb" /></a>
+      </div>
+    </header>
+
+    <nav class="tabs" data-lifeos-nav="shared"></nav>
+
+    <nav class="sub-tabs" aria-label="Health sub-pages">
+      <span class="sub-tabs-label">Health</span>
+      <a href="health.html" class="sub-tab">Health &amp; Sync</a>
+      <a href="exercises.html" class="sub-tab active">Exercises</a>
+      <a href="intimacy.html" class="sub-tab">Intimacy</a>
+    </nav>
+
+    <!-- Summary KPIs -->
+    <section class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">Total Routines</div>
+        <div class="kpi-val" id="kpiTotal">0</div>
+        <div class="kpi-sub">Saved &amp; custom workouts</div>
+      </div>
+      <div class="kpi-card green-top">
+        <div class="kpi-label">Cardio</div>
+        <div class="kpi-val" id="kpiCardio">0</div>
+        <div class="kpi-sub">Running &amp; indoor cycle</div>
+      </div>
+      <div class="kpi-card purple-top">
+        <div class="kpi-label">Strength &amp; Bar</div>
+        <div class="kpi-val" id="kpiStrength">0</div>
+        <div class="kpi-sub">Dumbbells, pull-up bar &amp; hybrid</div>
+      </div>
+      <div class="kpi-card yellow-top">
+        <div class="kpi-label">Logged (30 Days)</div>
+        <div class="kpi-val" id="kpiLogs30">0</div>
+        <div class="kpi-sub" id="kpiLogsSub">No workouts logged yet</div>
+      </div>
+    </section>
+
+    <!-- Search & Filter Toolbar -->
+    <section class="toolbar">
+      <div class="toolbar-left">
+        <input type="search" id="searchInput" placeholder="Search routines, exercises, muscles, equipment, or tags…" />
+        <select id="filterCategory" aria-label="Filter by category">
+          <option value="__all__">All Categories</option>
+        </select>
+      </div>
+      <div class="view-toggle" role="group" aria-label="View mode">
+        <button type="button" id="btnViewGrouped" class="active">By Category</button>
+        <button type="button" id="btnViewAll">All Routines</button>
+      </div>
+    </section>
+
+    <!-- Equipment Quick Filter -->
+    <section class="equip-filter-bar" id="equipFilterBar" aria-label="Filter by equipment"></section>
+
+    <!-- Routines Content -->
+    <main id="routinesRoot"></main>
+
+    <!-- Recent Workout Log -->
+    <section class="panel" id="logsPanel">
+      <h2>
+        <span>Recent Completed Workouts <span class="badge" id="logsCountBadge">0</span></span>
+        <button type="button" class="small primary" id="btnQuickLogPanel">+ Log Workout</button>
+      </h2>
+      <div class="log-list" id="logsList"></div>
+    </section>
+
+    <!-- Home Gym Equipment & General Notes -->
+    <section class="panel">
+      <h2>
+        <span>Home Gym Equipment &amp; Training Notes</span>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <button type="button" class="small" id="btnRestoreStarters">Add Missing Starters</button>
+          <button type="button" class="small primary" id="btnSaveGeneralNotes">Save Notes</button>
+        </div>
+      </h2>
+      <div class="equip-manager-row" id="equipManagerRow"></div>
+      <div class="equip-add-row">
+        <input type="text" id="newEquipInput" placeholder="Add equipment (e.g., Kettlebell 35 lbs, Resistance Bands, Jump Rope)…" />
+        <button type="button" class="small" id="btnAddEquip">+ Add Equipment</button>
+      </div>
+      <textarea id="fGeneralNotes" rows="3" placeholder="Weekly training split, dumbbell weight increments, heart rate zones, warm-up cues, injury modifications…"></textarea>
+    </section>
+  </div>
+
+  <!-- Add/Edit Routine Modal -->
+  <div class="modal-backdrop" id="routineModal">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="routineModalTitle">
+      <h3 id="routineModalTitle">Add Exercise Routine</h3>
+      <div class="form-grid">
+        <div class="field wide">
+          <label for="mTitle">Routine Name *</label>
+          <input type="text" id="mTitle" placeholder="e.g., 25-Min Dumbbell Push/Pull, Tempo 5K Run, Hill Climb Ride" />
+        </div>
+        <div class="field">
+          <label for="mCategory">Category</label>
+          <input type="text" id="mCategory" list="categoryOptions" placeholder="Running, Indoor Cycle, Strength (Dumbbells)…" />
+          <datalist id="categoryOptions">
+            <option value="Running"></option>
+            <option value="Indoor Cycle"></option>
+            <option value="Strength (Dumbbells)"></option>
+            <option value="Pull-Up Bar &amp; Calisthenics"></option>
+            <option value="Hybrid / Full Body"></option>
+            <option value="Core &amp; Mobility"></option>
+            <option value="Custom"></option>
+          </datalist>
+        </div>
+        <div class="field">
+          <label for="mDuration">Est. Duration (min)</label>
+          <input type="number" id="mDuration" min="1" max="300" placeholder="e.g., 30" />
+        </div>
+        <div class="field">
+          <label for="mDifficulty">Effort / Intensity</label>
+          <select id="mDifficulty">
+            <option value="">Flexible</option>
+            <option value="Easy">Easy</option>
+            <option value="Moderate">Moderate</option>
+            <option value="Hard">Hard</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="mTarget">Target / Focus</label>
+          <input type="text" id="mTarget" placeholder="e.g., Upper Body, Zone 2 Cardio, Legs &amp; Glutes" />
+        </div>
+        <div class="field wide">
+          <label>Equipment Used</label>
+          <div class="equip-check-grid" id="mEquipChecks"></div>
+        </div>
+        <div class="field wide">
+          <label for="mExtraEquip">Other Equipment (optional, comma-separated)</label>
+          <input type="text" id="mExtraEquip" placeholder="e.g., Resistance Band, Yoga Mat, Bench" />
+        </div>
+        <div class="field wide">
+          <label for="mBody">Free-Form Routine Steps, Sets, Reps &amp; Cues</label>
+          <textarea id="mBody" rows="7" placeholder="Write your workout in any format you like — warm-up, sets × reps, weights (up to 50 lbs), intervals, pace/cadence targets, rest times, or links…"></textarea>
+        </div>
+        <div class="field wide">
+          <label for="mTags">Tags (comma-separated)</label>
+          <input type="text" id="mTags" placeholder="e.g., dumbbells, upper-body, quick, zone2" />
+        </div>
+        <div class="field wide">
+          <label class="field-check">
+            <input type="checkbox" id="mPinned" />
+            <span>Pin to top as a go-to routine</span>
+          </label>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="danger" id="btnDeleteRoutine" style="display:none;">Delete</button>
+        <div class="modal-actions-right">
+          <button type="button" id="btnCancelRoutine">Cancel</button>
+          <button type="button" class="primary" id="btnSaveRoutine">Save Routine</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Log Workout Modal -->
+  <div class="modal-backdrop" id="logModal">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="logModalTitle">
+      <h3 id="logModalTitle">Log Completed Workout</h3>
+      <div class="form-grid">
+        <div class="field wide">
+          <label for="lRoutineSelect">Routine</label>
+          <select id="lRoutineSelect">
+            <option value="">Custom / Free-form workout</option>
+          </select>
+        </div>
+        <div class="field wide">
+          <label for="lTitle">Workout Title *</label>
+          <input type="text" id="lTitle" placeholder="e.g., Upper Body Push &amp; Pull, 3-Mile Run" />
+        </div>
+        <div class="field">
+          <label for="lDate">Date</label>
+          <input type="date" id="lDate" />
+        </div>
+        <div class="field">
+          <label for="lDuration">Duration (min)</label>
+          <input type="number" id="lDuration" min="1" max="360" placeholder="e.g., 30" />
+        </div>
+        <div class="field wide">
+          <label for="lMember">Who completed it?</label>
+          <select id="lMember"></select>
+        </div>
+        <div class="field wide">
+          <label for="lNotes">Session Notes (weights, reps, distance, pace, how it felt)</label>
+          <textarea id="lNotes" rows="3" placeholder="e.g., 35 lb DBs on rows &amp; press, 3×6 pull-ups; or 3.2 mi easy run @ 9:30/mi…"></textarea>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <div class="modal-actions-right">
+          <button type="button" id="btnCancelLog">Cancel</button>
+          <button type="button" class="primary" id="btnSaveLog">Save Log</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const $ = id => document.getElementById(id);
+
+    const DEFAULT_CATEGORIES = [
+      "Running",
+      "Indoor Cycle",
+      "Strength (Dumbbells)",
+      "Pull-Up Bar & Calisthenics",
+      "Hybrid / Full Body",
+      "Core & Mobility",
+      "Custom"
+    ];
+
+    const DEFAULT_EQUIPMENT = [
+      "Running",
+      "Indoor Cycle",
+      "Adjustable Dumbbells (up to 50 lbs)",
+      "Pull-Up Bar",
+      "Bodyweight"
+    ];
+
+    const STARTER_ROUTINES = [
+      {
+        id: "ex-starter-zone2-run",
+        title: "Easy Zone 2 Run",
+        category: "Running",
+        equipment: ["Running"],
+        durationMin: 30,
+        difficulty: "Easy",
+        targetMuscles: "Aerobic Base / Cardio",
+        body: "Warm-up (5 min): Brisk walk into easy jog.\nMain Set (20 min): Steady conversational pace (Zone 2 — able to speak in short sentences).\nCool-down (5 min): Easy walk + calf & hamstring stretch.",
+        tags: ["running", "zone2", "cardio", "aerobic"],
+        pinned: true,
+        doneCount: 0,
+        lastDoneAt: null
+      },
+      {
+        id: "ex-starter-run-intervals",
+        title: "Running Intervals (1-Min Repeats)",
+        category: "Running",
+        equipment: ["Running"],
+        durationMin: 25,
+        difficulty: "Hard",
+        targetMuscles: "VO2 Max / Running Speed",
+        body: "Warm-up (5 min): Easy jog + 2 × 20s light strides.\nMain Set (15 min): 8 rounds of 1 min brisk/threshold run + 1 min easy jog or walk recovery.\nCool-down (5 min): Easy walk + hip flexor & calf stretch.",
+        tags: ["running", "intervals", "hiit", "cardio"],
+        pinned: false,
+        doneCount: 0,
+        lastDoneAt: null
+      },
+      {
+        id: "ex-starter-cycle-endurance",
+        title: "Zone 2 Endurance Ride",
+        category: "Indoor Cycle",
+        equipment: ["Indoor Cycle"],
+        durationMin: 35,
+        difficulty: "Easy",
+        targetMuscles: "Aerobic Base / Low-Impact Cardio",
+        body: "Warm-up (5 min): Light resistance, smooth cadence (80–90 RPM).\nMain Set (25 min): Steady moderate resistance at conversational effort (Zone 2, 75–90 RPM).\nCool-down (5 min): Easy spin, drop resistance gradually.",
+        tags: ["indoor-cycle", "zone2", "cardio", "low-impact"],
+        pinned: true,
+        doneCount: 0,
+        lastDoneAt: null
+      },
+      {
+        id: "ex-starter-cycle-hiit",
+        title: "20-Min HIIT Spin Intervals",
+        category: "Indoor Cycle",
+        equipment: ["Indoor Cycle"],
+        durationMin: 20,
+        difficulty: "Hard",
+        targetMuscles: "Conditioning / Legs & Cardio",
+        body: "Warm-up (4 min): Easy spin with 2 short 15s pickups.\nMain Set (12 min): 8 rounds of 30s hard climb/sprint + 60s easy recovery spin.\nCool-down (4 min): Light resistance spin + quad & glute stretch.",
+        tags: ["indoor-cycle", "hiit", "intervals", "express"],
+        pinned: false,
+        doneCount: 0,
+        lastDoneAt: null
+      },
+      {
+        id: "ex-starter-upper-db-bar",
+        title: "Upper Body Push & Pull (Dumbbells + Pull-Up Bar)",
+        category: "Strength (Dumbbells)",
+        equipment: ["Adjustable Dumbbells (up to 50 lbs)", "Pull-Up Bar"],
+        durationMin: 30,
+        difficulty: "Moderate",
+        targetMuscles: "Back, Chest, Shoulders & Arms",
+        body: "Warm-up (3 min): Arm circles, band/scapular pull-ups (2×6), light overhead presses.\n1. Pull-Ups or Chin-Ups: 3 × 5–10 reps (or slow 4s negatives / assisted)\n2. Dumbbell Floor Press or Bench Press: 3 × 8–12 (25–50 lbs each)\n3. One-Arm Dumbbell Row: 3 × 10/side (30–50 lbs)\n4. Dumbbell Overhead Press: 3 × 8–10 (20–35 lbs each)\nFinisher (2 rounds): Hammer Curls (10–12 @ 15–30 lbs) + Lateral Raises (12 @ 10–20 lbs)",
+        tags: ["strength", "upper-body", "dumbbells", "pull-up-bar"],
+        pinned: true,
+        doneCount: 0,
+        lastDoneAt: null
+      },
+      {
+        id: "ex-starter-lower-db",
+        title: "Lower Body Dumbbell Strength",
+        category: "Strength (Dumbbells)",
+        equipment: ["Adjustable Dumbbells (up to 50 lbs)"],
+        durationMin: 30,
+        difficulty: "Moderate",
+        targetMuscles: "Quads, Hamstrings & Glutes",
+        body: "Warm-up (4 min): Bodyweight squats (15), hip hinges (10), alternating lunges (10).\n1. Dumbbell Goblet Squat: 3 × 10–12 (single 35–50 lb DB)\n2. Dumbbell Romanian Deadlift (RDL): 3 × 10 (30–50 lbs each)\n3. Reverse Lunges or Split Squats: 3 × 8–10/leg (15–35 lbs each)\n4. Weighted Glute Bridge or Standing Calf Raises: 3 × 15 (35–50 lbs)\nRest 60–90s between sets.",
+        tags: ["strength", "lower-body", "legs", "dumbbells"],
+        pinned: false,
+        doneCount: 0,
+        lastDoneAt: null
+      },
+      {
+        id: "ex-starter-fullbody-express",
+        title: "20-Min Express Full-Body Circuit",
+        category: "Hybrid / Full Body",
+        equipment: ["Adjustable Dumbbells (up to 50 lbs)", "Pull-Up Bar", "Bodyweight"],
+        durationMin: 20,
+        difficulty: "Moderate",
+        targetMuscles: "Full Body (Busy-Day Routine)",
+        body: "3 rounds, 45–60s rest between exercises (90s between rounds):\n• Dumbbell Goblet Squat: 12 reps (30–50 lbs)\n• Push-Ups or Dumbbell Floor Press: 10–15 reps\n• Pull-Ups or One-Arm DB Row: 6–10 reps\n• Dumbbell Romanian Deadlift: 10 reps (25–45 lbs each)\n• Hanging Knee Raises or Plank: 10 reps / 40s",
+        tags: ["full-body", "express", "dumbbells", "pull-up-bar"],
+        pinned: true,
+        doneCount: 0,
+        lastDoneAt: null
+      },
+      {
+        id: "ex-starter-pullup-core",
+        title: "Pull-Up Bar & Core Builder",
+        category: "Pull-Up Bar & Calisthenics",
+        equipment: ["Pull-Up Bar", "Bodyweight"],
+        durationMin: 15,
+        difficulty: "Moderate",
+        targetMuscles: "Back, Grip & Core",
+        body: "1. Scapular Pull-Ups: 2 × 8 (controlled pause at top)\n2. Pull-Ups or Chin-Ups: 4 sets leaving 1–2 reps in reserve (90s rest)\n3. Dead Hangs: 2 × 30–45s (grip strength & shoulder decompression)\n4. Hanging Knee or Leg Raises: 3 × 8–12\n5. Side Planks or Hollow Body Hold: 2 × 30s/side",
+        tags: ["pull-up-bar", "calisthenics", "core", "grip"],
+        pinned: false,
+        doneCount: 0,
+        lastDoneAt: null
+      },
+      {
+        id: "ex-starter-mobility",
+        title: "10-Min Post-Workout Stretch & Mobility",
+        category: "Core & Mobility",
+        equipment: ["Pull-Up Bar", "Bodyweight"],
+        durationMin: 10,
+        difficulty: "Easy",
+        targetMuscles: "Recovery / Hips, Shoulders & Back",
+        body: "• Easy Dead Hang (pull-up bar): 30s (relax shoulders, breathe slowly)\n• World's Greatest Stretch: 5/side\n• Half-Kneeling Hip Flexor Stretch: 45s/side\n• Seated or Standing Hamstring + Calf Stretch: 45s/side\n• Thoracic Open-Book Rotations: 6/side\n• Child's Pose with 5 slow deep breaths",
+        tags: ["mobility", "recovery", "stretching"],
+        pinned: false,
+        doneCount: 0,
+        lastDoneAt: null
+      }
+    ];
+
+    let state = {
+      version: 1,
+      updatedAt: null,
+      equipment: DEFAULT_EQUIPMENT.slice(),
+      notes: "",
+      routines: [],
+      logs: []
+    };
+    let currentUser = null;
+    let householdMembers = [];
+    let viewMode = localStorage.getItem("lifeos_exercises_view") || "grouped";
+    let equipFilter = "__all__";
+    let editingId = null;
+
+    function esc(s) {
+      return String(s ?? "").replace(/[&<>"']/g, c => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[c]));
+    }
+
+    function todayLocalIso() {
+      const d = new Date();
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, "0");
+      const day = String(d.getDate()).padStart(2, "0");
+      return `${y}-${m}-${day}`;
+    }
+
+    function showToast(msg) {
+      const t = $("toast");
+      t.textContent = msg;
+      t.classList.add("show");
+      clearTimeout(showToast._timer);
+      showToast._timer = setTimeout(() => t.classList.remove("show"), 2200);
+    }
+
+    function applyThemeFromStorage() {
+      const saved = localStorage.getItem("lifeos_theme");
+      if (saved === "light") document.body.classList.add("light");
+      else document.body.classList.remove("light");
+    }
+
+    $("btnTheme").onclick = () => {
+      document.body.classList.toggle("light");
+      localStorage.setItem("lifeos_theme", document.body.classList.contains("light") ? "light" : "dark");
+    };
+
+    function setSyncPill(ok, text) {
+      const el = $("syncPill");
+      el.className = "sync-pill " + (ok ? "synced" : "local");
+      el.textContent = (ok ? "● " : "○ ") + text;
+    }
+
+    function linkifyBody(raw) {
+      const escaped = esc(raw || "");
+      return escaped.replace(/(https?:\/\/[^\s<]+)/gi, (m) => {
+        return `<a href="${m}" target="_blank" rel="noopener noreferrer">${m}</a>`;
+      });
+    }
+
+    function memberDisplayName(memberId) {
+      if (!memberId) return "Household";
+      const found = householdMembers.find(m => m.id === memberId);
+      if (found) return found.displayName || found.id;
+      if (memberId === "family") return "Family";
+      return memberId;
+    }
+
+    function difficultyBadgeClass(diff) {
+      const d = String(diff || "").toLowerCase();
+      if (d === "easy") return "green";
+      if (d === "moderate") return "yellow";
+      if (d === "hard") return "red";
+      return "";
+    }
+
+    function getAllEquipmentList() {
+      const set = new Set();
+      (Array.isArray(state.equipment) ? state.equipment : DEFAULT_EQUIPMENT).forEach(eq => {
+        const s = String(eq || "").trim();
+        if (s) set.add(s);
+      });
+      (state.routines || []).forEach(r => {
+        (r?.equipment || []).forEach(eq => {
+          const s = String(eq || "").trim();
+          if (s) set.add(s);
+        });
+      });
+      return [...set];
+    }
+
+    function updateCategoryFilterOptions() {
+      const sel = $("filterCategory");
+      const current = sel.value || "__all__";
+      const cats = new Set(DEFAULT_CATEGORIES);
+      (state.routines || []).forEach(r => {
+        if (r && r.category && String(r.category).trim()) cats.add(String(r.category).trim());
+      });
+      const ordered = [
+        ...DEFAULT_CATEGORIES.filter(c => cats.has(c)),
+        ...[...cats].filter(c => !DEFAULT_CATEGORIES.includes(c)).sort((a, b) => a.localeCompare(b))
+      ];
+      sel.innerHTML = `<option value="__all__">All Categories</option>` +
+        ordered.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
+      sel.value = [...sel.options].some(o => o.value === current) ? current : "__all__";
+    }
+
+    function renderEquipmentFilters() {
+      const bar = $("equipFilterBar");
+      const allEq = getAllEquipmentList();
+      if (equipFilter !== "__all__" && !allEq.includes(equipFilter)) {
+        equipFilter = "__all__";
+      }
+      const pills = [
+        `<span class="equip-filter-label">Equipment</span>`,
+        `<button type="button" class="filter-pill ${equipFilter === "__all__" ? "active" : ""}" data-equip="__all__">All</button>`,
+        ...allEq.map(eq =>
+          `<button type="button" class="filter-pill ${equipFilter === eq ? "active" : ""}" data-equip="${esc(eq)}">${esc(eq)}</button>`
+        )
+      ];
+      bar.innerHTML = pills.join("");
+    }
+
+    function renderEquipmentManager() {
+      const row = $("equipManagerRow");
+      const list = Array.isArray(state.equipment) ? state.equipment : [];
+      if (!list.length) {
+        row.innerHTML = `<span class="meta-text">No equipment listed yet — add your gear below.</span>`;
+        return;
+      }
+      row.innerHTML = list.map((eq, idx) => `
+        <span class="equip-pill-edit">
+          <span>${esc(eq)}</span>
+          <button type="button" data-remove-equip="${idx}" title="Remove equipment" aria-label="Remove ${esc(eq)}">×</button>
+        </span>
+      `).join("");
+    }
+
+    function sortRoutines(list) {
+      return list.slice().sort((a, b) => {
+        const pa = a.pinned ? 0 : 1;
+        const pb = b.pinned ? 0 : 1;
+        if (pa !== pb) return pa - pb;
+        return String(a.title || "").localeCompare(String(b.title || ""), undefined, { sensitivity: "base" });
+      });
+    }
+
+    function formatShortDate(iso) {
+      if (!iso) return "";
+      const s = String(iso);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+      const d = new Date(s);
+      if (isNaN(d.getTime())) return s;
+      return d.toLocaleDateString();
+    }
+
+    function renderCard(r) {
+      const equip = Array.isArray(r.equipment) ? r.equipment.filter(Boolean) : [];
+      const tags = Array.isArray(r.tags) ? r.tags.filter(Boolean) : [];
+      const diffCls = difficultyBadgeClass(r.difficulty);
+      const doneText = r.doneCount
+        ? `Done ${r.doneCount}×${r.lastDoneAt ? ` · last ${formatShortDate(r.lastDoneAt)}` : ""}`
+        : "";
+      return `
+        <article class="routine-card ${r.pinned ? "pinned" : ""}" data-id="${esc(r.id)}">
+          <div class="card-top">
+            <div class="card-title-wrap">
+              <div class="card-title">${esc(r.title || "Untitled Routine")}</div>
+              <div class="meta-row">
+                <span class="badge accent">${esc(r.category || "Custom")}</span>
+                ${r.durationMin ? `<span class="badge purple">${esc(r.durationMin)} min</span>` : ""}
+                ${r.difficulty ? `<span class="badge ${diffCls}">${esc(r.difficulty)}</span>` : ""}
+                ${r.targetMuscles ? `<span class="meta-text">${esc(r.targetMuscles)}</span>` : ""}
+              </div>
+            </div>
+            <div class="card-actions">
+              <button type="button" class="pin-btn ${r.pinned ? "active" : ""}" data-action="pin" data-id="${esc(r.id)}" title="${r.pinned ? "Unpin" : "Pin to top"}">${r.pinned ? "★" : "☆"}</button>
+              <button type="button" class="small success" data-action="log" data-id="${esc(r.id)}" title="Log completed workout">✓ Done</button>
+              <button type="button" class="small" data-action="dup" data-id="${esc(r.id)}" title="Duplicate routine">Copy</button>
+              <button type="button" class="small" data-action="edit" data-id="${esc(r.id)}">Edit</button>
+            </div>
+          </div>
+
+          ${equip.length ? `
+            <div class="equip-row">
+              ${equip.map(eq => `<span class="equip-chip">${esc(eq)}</span>`).join("")}
+            </div>
+          ` : ""}
+
+          ${r.body ? `<div class="routine-body">${linkifyBody(r.body)}</div>` : ""}
+
+          <div class="card-footer">
+            <div class="tags-row">
+              ${tags.map(t => `<span class="tag-chip">#${esc(t)}</span>`).join("")}
+            </div>
+            ${doneText ? `<span class="done-meta">${esc(doneText)}</span>` : ""}
+          </div>
+        </article>
+      `;
+    }
+
+    function renderLogs() {
+      const logs = (Array.isArray(state.logs) ? state.logs : [])
+        .filter(l => l && typeof l === "object")
+        .slice()
+        .sort((a, b) => String(b.date || b.createdAt || "").localeCompare(String(a.date || a.createdAt || "")));
+
+      $("logsCountBadge").textContent = logs.length;
+
+      const cutoff = new Date();
+      cutoff.setDate(cutoff.getDate() - 30);
+      const cutoffStr = cutoff.toISOString().slice(0, 10);
+      const last30 = logs.filter(l => String(l.date || l.createdAt || "").slice(0, 10) >= cutoffStr);
+      $("kpiLogs30").textContent = last30.length;
+      if (logs.length) {
+        const latest = logs[0];
+        $("kpiLogsSub").textContent = `Last: ${latest.date || formatShortDate(latest.createdAt)} (${memberDisplayName(latest.memberId)})`;
+      } else {
+        $("kpiLogsSub").textContent = "Click ✓ Done on any routine";
+      }
+
+      const listEl = $("logsList");
+      if (!logs.length) {
+        listEl.innerHTML = `<div class="meta-text">No workouts logged yet. Click <strong>✓ Done</strong> on any routine card or <strong>+ Log Workout</strong> to record a session.</div>`;
+        return;
+      }
+
+      listEl.innerHTML = logs.slice(0, 20).map(l => `
+        <div class="log-item">
+          <div class="log-main">
+            <div class="log-title-row">
+              <span>${esc(l.routineTitle || "Workout")}</span>
+              ${l.category ? `<span class="badge accent">${esc(l.category)}</span>` : ""}
+              ${l.durationMin ? `<span class="badge purple">${esc(l.durationMin)} min</span>` : ""}
+              <span class="badge">${esc(l.date || formatShortDate(l.createdAt))}</span>
+              <span class="badge green">${esc(memberDisplayName(l.memberId))}</span>
+            </div>
+            ${l.notes ? `<div class="log-notes">${esc(l.notes)}</div>` : ""}
+          </div>
+          <button type="button" class="small danger" data-delete-log="${esc(l.id)}">Remove</button>
+        </div>
+      `).join("");
+    }
+
+    function renderAll() {
+      const routines = Array.isArray(state.routines) ? state.routines.filter(r => r && typeof r === "object") : [];
+      const cardioCount = routines.filter(r => {
+        const cat = String(r.category || "").toLowerCase();
+        const eq = (r.equipment || []).join(" ").toLowerCase();
+        return cat.includes("run") || cat.includes("cycle") || cat.includes("cardio") || eq.includes("running") || eq.includes("cycle");
+      }).length;
+      const strengthCount = routines.filter(r => {
+        const cat = String(r.category || "").toLowerCase();
+        const eq = (r.equipment || []).join(" ").toLowerCase();
+        return cat.includes("strength") || cat.includes("pull-up") || cat.includes("hybrid") || eq.includes("dumbbell") || eq.includes("pull-up");
+      }).length;
+
+      $("kpiTotal").textContent = routines.length;
+      $("kpiCardio").textContent = cardioCount;
+      $("kpiStrength").textContent = strengthCount;
+
+      $("updatedAtText").textContent = state.updatedAt
+        ? `Updated ${new Date(state.updatedAt).toLocaleString()}`
+        : "Shared file: exercises.json";
+      $("fGeneralNotes").value = state.notes || "";
+
+      updateCategoryFilterOptions();
+      renderEquipmentFilters();
+      renderEquipmentManager();
+      renderLogs();
+
+      $("btnViewGrouped").classList.toggle("active", viewMode === "grouped");
+      $("btnViewAll").classList.toggle("active", viewMode === "all");
+
+      const q = ($("searchInput").value || "").trim().toLowerCase();
+      const catFilter = $("filterCategory").value || "__all__";
+
+      const filtered = routines.filter(r => {
+        if (catFilter !== "__all__" && (r.category || "Custom") !== catFilter) return false;
+        if (equipFilter !== "__all__") {
+          const eqList = Array.isArray(r.equipment) ? r.equipment : [];
+          if (!eqList.includes(equipFilter)) return false;
+        }
+        if (!q) return true;
+        const hay = [
+          r.title, r.category, r.targetMuscles, r.difficulty,
+          (r.equipment || []).join(" "),
+          (r.tags || []).join(" "),
+          r.body
+        ].join(" ").toLowerCase();
+        return hay.includes(q);
+      });
+
+      const root = $("routinesRoot");
+      if (!routines.length) {
+        root.innerHTML = `
+          <div class="empty-state">
+            <h3>No exercise routines yet</h3>
+            <p>Add free-form routines for running, indoor cycling, adjustable dumbbells (up to 50 lbs), pull-up bar, or anything else.</p>
+            <div style="display:flex; gap:8px; flex-wrap:wrap; justify-content:center;">
+              <button type="button" class="primary" id="btnEmptyAdd">+ Add First Routine</button>
+              <button type="button" id="btnEmptyStarters">Load Basic Starters</button>
+            </div>
+          </div>
+        `;
+        $("btnEmptyAdd").onclick = () => openRoutineModal(null);
+        $("btnEmptyStarters").onclick = restoreMissingStarters;
+        return;
+      }
+
+      if (!filtered.length) {
+        root.innerHTML = `
+          <div class="empty-state">
+            <h3>No matching routines</h3>
+            <p>Try clearing your search, category filter, or equipment filter.</p>
+          </div>
+        `;
+        return;
+      }
+
+      if (viewMode === "all" || catFilter !== "__all__" || equipFilter !== "__all__") {
+        const sorted = sortRoutines(filtered);
+        root.innerHTML = `<div class="cards-grid">${sorted.map(renderCard).join("")}</div>`;
+        return;
+      }
+
+      const pinned = sortRoutines(filtered.filter(r => r.pinned));
+      const groups = new Map();
+      filtered.forEach(r => {
+        const cat = String(r.category || "Custom").trim() || "Custom";
+        if (!groups.has(cat)) groups.set(cat, []);
+        groups.get(cat).push(r);
+      });
+
+      const orderedCats = [
+        ...DEFAULT_CATEGORIES.filter(c => groups.has(c)),
+        ...[...groups.keys()].filter(c => !DEFAULT_CATEGORIES.includes(c)).sort((a, b) => a.localeCompare(b))
+      ];
+
+      let html = "";
+      if (pinned.length) {
+        html += `
+          <section class="section-block">
+            <div class="section-head">
+              <div class="section-title">★ Go-To Routines <span class="badge yellow">${pinned.length}</span></div>
+            </div>
+            <div class="cards-grid">${pinned.map(renderCard).join("")}</div>
+          </section>
+        `;
+      }
+      orderedCats.forEach(cat => {
+        const list = sortRoutines(groups.get(cat));
+        html += `
+          <section class="section-block">
+            <div class="section-head">
+              <div class="section-title">${esc(cat)} <span class="badge">${list.length}</span></div>
+            </div>
+            <div class="cards-grid">${list.map(renderCard).join("")}</div>
+          </section>
+        `;
+      });
+      root.innerHTML = html;
+    }
+
+    async function saveExercises(toastMsg) {
+      setSyncPill(false, "Saving...");
+      try {
+        const res = await fetch("/api/shared/exercises", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(state)
+        });
+        if (!res.ok) throw new Error("Save failed");
+        const out = await res.json().catch(() => ({}));
+        state.updatedAt = out.updatedAt || new Date().toISOString();
+        setSyncPill(true, "Synced");
+        renderAll();
+        if (toastMsg) showToast(toastMsg);
+      } catch {
+        setSyncPill(false, "Save failed");
+        showToast("Could not save exercises");
+      }
+    }
+
+    function openRoutineModal(id) {
+      editingId = id || null;
+      const rec = id ? (state.routines || []).find(r => r.id === id) : null;
+      $("routineModalTitle").textContent = rec ? "Edit Exercise Routine" : "Add Exercise Routine";
+      $("mTitle").value = rec?.title || "";
+      $("mCategory").value = rec?.category || "Strength (Dumbbells)";
+      $("mDuration").value = rec?.durationMin || "";
+      $("mDifficulty").value = rec?.difficulty || "";
+      $("mTarget").value = rec?.targetMuscles || "";
+      $("mBody").value = rec?.body || "";
+      $("mTags").value = Array.isArray(rec?.tags) ? rec.tags.join(", ") : "";
+      $("mPinned").checked = Boolean(rec?.pinned);
+
+      const knownEq = getAllEquipmentList();
+      const recEq = new Set(Array.isArray(rec?.equipment) ? rec.equipment : []);
+      const extraEq = [...recEq].filter(x => !knownEq.includes(x));
+      $("mEquipChecks").innerHTML = knownEq.map(eq => `
+        <label class="equip-check-item">
+          <input type="checkbox" value="${esc(eq)}" ${recEq.has(eq) ? "checked" : ""} />
+          <span>${esc(eq)}</span>
+        </label>
+      `).join("");
+      $("mExtraEquip").value = extraEq.join(", ");
+
+      $("btnDeleteRoutine").style.display = rec ? "inline-flex" : "none";
+      $("routineModal").classList.add("open");
+      setTimeout(() => $("mTitle").focus(), 30);
+    }
+
+    function closeRoutineModal() {
+      $("routineModal").classList.remove("open");
+      editingId = null;
+    }
+
+    function populateLogMemberSelect() {
+      const sel = $("lMember");
+      const opts = [];
+      householdMembers.forEach(m => {
+        opts.push(`<option value="${esc(m.id)}">${esc(m.displayName || m.id)}</option>`);
+      });
+      opts.push(`<option value="family">Household / Together</option>`);
+      sel.innerHTML = opts.join("");
+      if (currentUser && currentUser.user && [...sel.options].some(o => o.value === currentUser.user)) {
+        sel.value = currentUser.user;
+      }
+    }
+
+    function openLogModal(routineId) {
+      const sel = $("lRoutineSelect");
+      const routines = sortRoutines(Array.isArray(state.routines) ? state.routines : []);
+      sel.innerHTML = `<option value="">Custom / Free-form workout</option>` +
+        routines.map(r => `<option value="${esc(r.id)}">${esc(r.title)} (${esc(r.category || "Custom")})</option>`).join("");
+      populateLogMemberSelect();
+
+      const rec = routineId ? routines.find(r => r.id === routineId) : null;
+      sel.value = rec ? rec.id : "";
+      $("lTitle").value = rec ? rec.title : "";
+      $("lDate").value = todayLocalIso();
+      $("lDuration").value = rec?.durationMin || "";
+      $("lNotes").value = "";
+      $("logModal").classList.add("open");
+      setTimeout(() => (rec ? $("lNotes") : $("lTitle")).focus(), 30);
+    }
+
+    function closeLogModal() {
+      $("logModal").classList.remove("open");
+    }
+
+    $("lRoutineSelect").onchange = () => {
+      const rid = $("lRoutineSelect").value;
+      const rec = (state.routines || []).find(r => r.id === rid);
+      if (rec) {
+        $("lTitle").value = rec.title || "";
+        if (rec.durationMin) $("lDuration").value = rec.durationMin;
+      }
+    };
+
+    async function restoreMissingStarters() {
+      state.routines = Array.isArray(state.routines) ? state.routines : [];
+      const existingIds = new Set(state.routines.map(r => r.id));
+      const existingTitles = new Set(state.routines.map(r => String(r.title || "").trim().toLowerCase()));
+      let added = 0;
+      const now = new Date().toISOString();
+      STARTER_ROUTINES.forEach(st => {
+        if (!existingIds.has(st.id) && !existingTitles.has(st.title.toLowerCase())) {
+          state.routines.push({ ...JSON.parse(JSON.stringify(st)), createdAt: now, updatedAt: now });
+          added++;
+        }
+      });
+      if (!added) {
+        showToast("All starter routines are already present");
+        return;
+      }
+      renderAll();
+      await saveExercises(`Added ${added} starter routine${added === 1 ? "" : "s"}`);
+    }
+
+    $("btnAddRoutine").onclick = () => openRoutineModal(null);
+    $("btnCancelRoutine").onclick = closeRoutineModal;
+    $("routineModal").onclick = (e) => { if (e.target === $("routineModal")) closeRoutineModal(); };
+
+    $("btnQuickLog").onclick = () => openLogModal(null);
+    $("btnQuickLogPanel").onclick = () => openLogModal(null);
+    $("btnCancelLog").onclick = closeLogModal;
+    $("logModal").onclick = (e) => { if (e.target === $("logModal")) closeLogModal(); };
+
+    $("btnSaveRoutine").onclick = async () => {
+      const title = $("mTitle").value.trim();
+      if (!title) { showToast("Enter a routine name"); $("mTitle").focus(); return; }
+      const now = new Date().toISOString();
+      const existing = editingId ? (state.routines || []).find(r => r.id === editingId) : null;
+      const checkedEq = [...$("mEquipChecks").querySelectorAll("input[type='checkbox']:checked")].map(cb => cb.value);
+      const extraEq = $("mExtraEquip").value.split(",").map(s => s.trim()).filter(Boolean);
+      const equipment = [...new Set([...checkedEq, ...extraEq])];
+      const tags = $("mTags").value.split(",").map(t => t.trim()).filter(Boolean);
+      const durRaw = parseInt($("mDuration").value, 10);
+      const durationMin = Number.isFinite(durRaw) && durRaw > 0 ? durRaw : null;
+
+      const rec = {
+        id: editingId || ("ex-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)),
+        title,
+        category: $("mCategory").value.trim() || "Custom",
+        equipment,
+        durationMin,
+        difficulty: $("mDifficulty").value || "",
+        targetMuscles: $("mTarget").value.trim(),
+        body: $("mBody").value.trim(),
+        tags,
+        pinned: $("mPinned").checked,
+        doneCount: existing?.doneCount || 0,
+        lastDoneAt: existing?.lastDoneAt || null,
+        createdAt: existing?.createdAt || now,
+        updatedAt: now
+      };
+
+      state.routines = Array.isArray(state.routines) ? state.routines : [];
+      if (editingId) {
+        const idx = state.routines.findIndex(r => r.id === editingId);
+        if (idx >= 0) state.routines[idx] = rec;
+        else state.routines.push(rec);
+      } else {
+        state.routines.push(rec);
+      }
+      closeRoutineModal();
+      renderAll();
+      await saveExercises(existing ? "Routine updated" : "Routine added");
+    };
+
+    $("btnDeleteRoutine").onclick = async () => {
+      if (!editingId) return;
+      state.routines = (state.routines || []).filter(r => r.id !== editingId);
+      closeRoutineModal();
+      renderAll();
+      await saveExercises("Routine removed");
+    };
+
+    $("btnSaveLog").onclick = async () => {
+      const title = $("lTitle").value.trim();
+      if (!title) { showToast("Enter a workout title"); $("lTitle").focus(); return; }
+      const now = new Date().toISOString();
+      const rid = $("lRoutineSelect").value || "";
+      const matched = rid ? (state.routines || []).find(r => r.id === rid) : null;
+      const durRaw = parseInt($("lDuration").value, 10);
+      const durationMin = Number.isFinite(durRaw) && durRaw > 0 ? durRaw : null;
+      const dateStr = $("lDate").value || todayLocalIso();
+
+      const logRec = {
+        id: "exlog-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+        routineId: matched ? matched.id : "",
+        routineTitle: title,
+        category: matched?.category || "",
+        date: dateStr,
+        memberId: $("lMember").value || (currentUser?.user || "family"),
+        durationMin,
+        notes: $("lNotes").value.trim(),
+        createdAt: now
+      };
+
+      state.logs = Array.isArray(state.logs) ? state.logs : [];
+      state.logs.unshift(logRec);
+      if (matched) {
+        matched.doneCount = (parseInt(matched.doneCount, 10) || 0) + 1;
+        matched.lastDoneAt = dateStr;
+        matched.updatedAt = now;
+      }
+
+      closeLogModal();
+      renderAll();
+      await saveExercises("Workout logged");
+    };
+
+    $("btnAddEquip").onclick = async () => {
+      const val = $("newEquipInput").value.trim();
+      if (!val) return;
+      state.equipment = Array.isArray(state.equipment) ? state.equipment : [];
+      if (!state.equipment.some(e => e.toLowerCase() === val.toLowerCase())) {
+        state.equipment.push(val);
+        $("newEquipInput").value = "";
+        renderAll();
+        await saveExercises(`Added equipment: ${val}`);
+      } else {
+        showToast("Equipment already in list");
+      }
+    };
+
+    $("newEquipInput").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); $("btnAddEquip").click(); }
+    });
+
+    $("equipManagerRow").onclick = async (e) => {
+      const btn = e.target.closest("[data-remove-equip]");
+      if (!btn) return;
+      const idx = parseInt(btn.dataset.removeEquip, 10);
+      if (!Number.isFinite(idx)) return;
+      state.equipment = (state.equipment || []).filter((_, i) => i !== idx);
+      renderAll();
+      await saveExercises("Equipment updated");
+    };
+
+    $("equipFilterBar").onclick = (e) => {
+      const pill = e.target.closest("[data-equip]");
+      if (!pill) return;
+      equipFilter = pill.dataset.equip || "__all__";
+      renderAll();
+    };
+
+    $("btnSaveGeneralNotes").onclick = async () => {
+      state.notes = $("fGeneralNotes").value.trim();
+      await saveExercises("Training notes saved");
+    };
+
+    $("btnRestoreStarters").onclick = restoreMissingStarters;
+
+    $("routinesRoot").onclick = async (e) => {
+      const target = e.target.closest("[data-action]");
+      if (!target) return;
+      const action = target.dataset.action;
+      const id = target.dataset.id;
+      if (action === "edit") {
+        openRoutineModal(id);
+      } else if (action === "log") {
+        openLogModal(id);
+      } else if (action === "pin") {
+        const rec = (state.routines || []).find(x => x.id === id);
+        if (!rec) return;
+        rec.pinned = !rec.pinned;
+        rec.updatedAt = new Date().toISOString();
+        renderAll();
+        await saveExercises(rec.pinned ? "Pinned to Go-To Routines" : "Unpinned");
+      } else if (action === "dup") {
+        const rec = (state.routines || []).find(x => x.id === id);
+        if (!rec) return;
+        const now = new Date().toISOString();
+        const copy = {
+          ...JSON.parse(JSON.stringify(rec)),
+          id: "ex-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+          title: `${rec.title} (Copy)`,
+          pinned: false,
+          doneCount: 0,
+          lastDoneAt: null,
+          createdAt: now,
+          updatedAt: now
+        };
+        state.routines.push(copy);
+        renderAll();
+        await saveExercises("Routine duplicated");
+      }
+    };
+
+    $("logsList").onclick = async (e) => {
+      const btn = e.target.closest("[data-delete-log]");
+      if (!btn) return;
+      const lid = btn.dataset.deleteLog;
+      state.logs = (state.logs || []).filter(l => l.id !== lid);
+      renderAll();
+      await saveExercises("Workout log removed");
+    };
+
+    $("searchInput").oninput = renderAll;
+    $("filterCategory").onchange = renderAll;
+    $("btnViewGrouped").onclick = () => {
+      viewMode = "grouped";
+      localStorage.setItem("lifeos_exercises_view", viewMode);
+      renderAll();
+    };
+    $("btnViewAll").onclick = () => {
+      viewMode = "all";
+      localStorage.setItem("lifeos_exercises_view", viewMode);
+      renderAll();
+    };
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        closeRoutineModal();
+        closeLogModal();
+      }
+    });
+
+    async function loadContext() {
+      try {
+        const [meRes, hhRes] = await Promise.all([
+          fetch("/api/auth/me", { cache: "no-store" }),
+          fetch("/api/household", { cache: "no-store" })
+        ]);
+        if (meRes.ok) currentUser = await meRes.json();
+        if (hhRes.ok) {
+          const hh = await hhRes.json();
+          householdMembers = Array.isArray(hh.members) ? hh.members : [];
+        }
+      } catch {}
+    }
+
+    async function loadExercises() {
+      setSyncPill(false, "Loading...");
+      try {
+        const res = await fetch("/api/shared/exercises", { cache: "no-store" });
+        if (!res.ok) throw new Error("Failed");
+        const data = await res.json();
+        state = {
+          version: data.version || 1,
+          updatedAt: data.updatedAt || null,
+          equipment: Array.isArray(data.equipment) && data.equipment.length ? data.equipment : DEFAULT_EQUIPMENT.slice(),
+          notes: typeof data.notes === "string" ? data.notes : "",
+          routines: Array.isArray(data.routines) ? data.routines : [],
+          logs: Array.isArray(data.logs) ? data.logs : []
+        };
+        setSyncPill(true, "Synced");
+        renderAll();
+      } catch {
+        setSyncPill(false, "Offline");
+        renderAll();
+      }
+    }
+
+    $("btnReload").onclick = () => { loadExercises(); showToast("Reloaded from disk"); };
+
+    applyThemeFromStorage();
+    loadContext().then(loadExercises);
+  </script>
+  <script src="lifeos-session.js"></script>
+</body>
+</html>

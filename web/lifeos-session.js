@@ -20,6 +20,7 @@
     "/conflicts.html",
     "/finances.html",
     "/health.html",
+    "/exercises.html",
     "/intimacy.html",
     "/history.html",
     "/goal-page.html",
@@ -37,6 +38,7 @@
     "/tech-notes.html",
     "/housing.html",
     "/conflicts.html",
+    "/exercises.html",
     "/intimacy.html",
     "/family-tree.html",
     "/stats.html",
@@ -56,6 +58,7 @@
     "/tech-notes.html": "/house.html",
     "/housing.html": "/house.html",
     "/conflicts.html": "/sync.html",
+    "/exercises.html": "/health.html",
     "/intimacy.html": "/health.html",
     "/family-tree.html": "/contacts.html",
     "/stats.html": "/index.html",
@@ -68,7 +71,7 @@
     "/meals.html": ["/meals.html", "/shopping.html"],
     "/house.html": ["/house.html", "/maintenance.html", "/storage.html", "/pets.html", "/vehicles.html", "/tech-notes.html", "/housing.html"],
     "/sync.html": ["/sync.html", "/conflicts.html"],
-    "/health.html": ["/health.html", "/intimacy.html"],
+    "/health.html": ["/health.html", "/exercises.html", "/intimacy.html"],
     "/contacts.html": ["/contacts.html", "/family-tree.html"]
   };
 
@@ -1982,6 +1985,7 @@
         enabledSharedPaths.add("/conflicts.html");
       }
       if (enabledSharedPaths.has("/health.html")) {
+        enabledSharedPaths.add("/exercises.html");
         enabledSharedPaths.add("/intimacy.html");
       }
       if (enabledSharedPaths.has("/contacts.html")) {
@@ -2428,6 +2432,7 @@
       pushJump("/vehicles.html", "Vehicles", "Home Sub-page");
       pushJump("/tech-notes.html", "Tech Notes", "Home Sub-page");
       pushJump("/conflicts.html", "Conflicts & Alignment", "Partner Sync Sub-page");
+      pushJump("/exercises.html", "Exercises & Routines", "Health Sub-page");
       pushJump("/intimacy.html", "Intimacy", "Health Sub-page");
       pushJump("/family-tree.html", "Family Tree", "People Sub-page");
       pushJump("/history.html", "History & Audit", "Top Menu");
@@ -2681,6 +2686,7 @@
         vehicles: "Vehicles",
         "tech-notes": "Tech Notes",
         references: "References",
+        exercises: "Exercises",
         intimacy: "Intimacy",
         meals: "Meals",
         sync: "Weekly Sync",
