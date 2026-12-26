@@ -945,6 +945,15 @@
         maybeAdd(`${depName} Upcoming: ${u.title || ""}`, `[${u.domain || ""} · ${u.targetAge || ""} · ${u.status || ""}] ${u.whyItMatters || ""} ${stepsTxt}`, "child.html?tab=upcoming", depName);
       }
     });
+    const cPlans = (child.carePlans && typeof child.carePlans === "object") ? child.carePlans : {};
+    [
+      ["food", "Food Plan"],
+      ["bath", "Bath Plan"],
+      ["diaperChanges", "Diaper Changes Plan"],
+      ["sleep", "Sleep Plan"]
+    ].forEach(([ck, clbl]) => {
+      if (cPlans[ck]) maybeAdd(`${depName} — ${clbl}`, String(cPlans[ck]), "child.html?tab=schedule", depName);
+    });
     (child.monthlyExpectations || []).forEach(e => {
       if (e) maybeAdd(`${depName} — ${e.area || ""}`, e.expectation || "", "child.html?tab=schedule", depName);
     });
@@ -1247,6 +1256,7 @@
         await dbSet("shared/child.json", {
           version: 1,
           childName: newHh.dependents[0].displayName,
+          carePlans: { food: "", bath: "", diaperChanges: "", sleep: "" },
           dailyRhythm: [],
           monthlyExpectations: [],
           games: [],
@@ -1422,6 +1432,7 @@
         await dbSet("shared/child.json", {
           version: 1,
           childName: newHh.dependents[0].displayName,
+          carePlans: { food: "", bath: "", diaperChanges: "", sleep: "" },
           dailyRhythm: [],
           monthlyExpectations: [],
           games: [],
@@ -1950,6 +1961,7 @@
           facts: [],
           growthLog: [],
           upcomingMilestones: [],
+          carePlans: { food: "", bath: "", diaperChanges: "", sleep: "" },
           dailyRhythm: [],
           monthlyExpectations: [],
           games: [],

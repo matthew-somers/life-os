@@ -851,6 +851,12 @@ def default_child_data(display_name: str = "Child") -> dict:
         "facts": [],
         "growthLog": [],
         "upcomingMilestones": [],
+        "carePlans": {
+            "food": "",
+            "bath": "",
+            "diaperChanges": "",
+            "sleep": "",
+        },
         "dailyRhythm": [],
         "monthlyExpectations": [],
         "games": [],
@@ -1493,6 +1499,21 @@ def summarize_shared_change(hh: dict, area: str, old_data: dict, new_data: dict)
                     details.append(f"Fact ({item.get('category', 'General')}): {_trunc(item.get('label'))} — {_trunc(item.get('value'), 40)}")
         elif _strip_meta(old_facts) != _strip_meta(new_facts):
             details.append("Updated child facts")
+        if _strip_meta(old_data.get("carePlans")) != _strip_meta(new_data.get("carePlans")):
+            old_cp = old_data.get("carePlans") if isinstance(old_data.get("carePlans"), dict) else {}
+            new_cp = new_data.get("carePlans") if isinstance(new_data.get("carePlans"), dict) else {}
+            changed_cp = [
+                lbl for k, lbl in (
+                    ("food", "Food"),
+                    ("bath", "Bath"),
+                    ("diaperChanges", "Diaper Changes"),
+                    ("sleep", "Sleep"),
+                )
+                if str(old_cp.get(k) or "").strip() != str(new_cp.get(k) or "").strip()
+            ]
+            details.append(
+                f"Updated care plans ({', '.join(changed_cp)})" if changed_cp else "Updated current care plans"
+            )
         if _strip_meta(old_data.get("monthlyExpectations")) != _strip_meta(new_data.get("monthlyExpectations")):
             details.append("Updated 30-day expectations")
         if _strip_meta(old_data.get("dailyRhythm")) != _strip_meta(new_data.get("dailyRhythm")):
@@ -2443,6 +2464,33 @@ def build_child_audit_entries(hh: dict, actor: str, old_data: dict, new_data: di
                 "summary": changes[0] if changes else f"Updated {dev_area} expectation",
                 "details": changes,
             })
+
+    if _strip_meta(old_data.get("carePlans")) != _strip_meta(new_data.get("carePlans")):
+        old_cp = old_data.get("carePlans") if isinstance(old_data.get("carePlans"), dict) else {}
+        new_cp = new_data.get("carePlans") if isinstance(new_data.get("carePlans"), dict) else {}
+        cp_details = []
+        changed_labels = []
+        for k, lbl in (
+            ("food", "Food"),
+            ("bath", "Bath"),
+            ("diaperChanges", "Diaper Changes"),
+            ("sleep", "Sleep"),
+        ):
+            if str(old_cp.get(k) or "").strip() != str(new_cp.get(k) or "").strip():
+                changed_labels.append(lbl)
+                cp_details.append(f"{lbl}: {_trunc(new_cp.get(k) or '(cleared)', 120)}")
+        out.append({
+            "timestamp": ts,
+            "scope": "shared",
+            "area": "child",
+            "category": "Care Plans",
+            "subjectId": "child-care-plans",
+            "subjectTitle": f"{dep_name} — Current Care Plans",
+            "actor": actor,
+            "source": "web",
+            "summary": f"Updated {dep_name} care plans ({', '.join(changed_labels)})" if changed_labels else f"Updated {dep_name} care plans",
+            "details": cp_details,
+        })
 
     if _strip_meta(old_data.get("dailyRhythm")) != _strip_meta(new_data.get("dailyRhythm")):
         out.append({
@@ -4121,6 +4169,15 @@ def run_global_search(hh: dict, user: str, member: dict | None, query: str, limi
         if isinstance(u, dict):
             steps_txt = " · ".join(str(s) for s in (u.get("encourageSteps") or []) if s)
             maybe_add(f"{dep_name} Upcoming: {u.get('title', '')}", f"[{u.get('domain', '')} · {u.get('targetAge', '')} · {u.get('status', '')}] {u.get('whyItMatters', '')} {steps_txt}", "child.html?tab=upcoming", dep_name)
+    c_plans = child.get("carePlans") if isinstance(child.get("carePlans"), dict) else {}
+    for ck, clbl in (
+        ("food", "Food Plan"),
+        ("bath", "Bath Plan"),
+        ("diaperChanges", "Diaper Changes Plan"),
+        ("sleep", "Sleep Plan"),
+    ):
+        if c_plans.get(ck):
+            maybe_add(f"{dep_name} — {clbl}", str(c_plans[ck]), "child.html?tab=schedule", dep_name)
     for e in (child.get("monthlyExpectations") or []):
         if isinstance(e, dict):
             maybe_add(f"{dep_name} — {e.get('area', '')}", e.get("expectation", ""), "child.html?tab=schedule", dep_name)
@@ -8465,6 +8522,7 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                                 "childName": dep_name,
                                 "currentAgeMonths": child_data.get("currentAgeMonths"),
                                 "windowLabel": win,
+                                "carePlans": child_data.get("carePlans") or {},
                                 "dailyRhythm": rhythm,
                                 "monthlyExpectations": exps,
                                 "games": games,

@@ -1746,6 +1746,21 @@ def _render_module_md(mod: str, data: dict, show_all: bool = False) -> str:
                 if g.get("notes"):
                     parts.append(str(g["notes"]))
                 lines.append(f"- {g.get('date', '')}: " + " · ".join(parts))
+        cplans = data.get("carePlans") if isinstance(data.get("carePlans"), dict) else {}
+        cp_rows = [
+            (lbl, str(cplans.get(k) or "").strip())
+            for k, lbl in (
+                ("food", "Food"),
+                ("bath", "Bath"),
+                ("diaperChanges", "Diaper Changes"),
+                ("sleep", "Sleep"),
+            )
+            if str(cplans.get(k) or "").strip()
+        ]
+        if cp_rows:
+            lines.append("\n## Current Care Plans")
+            for lbl, val in cp_rows:
+                lines.append(f"- **{lbl}:** {val}")
         for sec_key, sec_title in (
             ("dailyRhythm", "Daily Rhythm"),
             ("monthlyExpectations", "30-Day Expectations"),
@@ -3060,6 +3075,44 @@ def cmd_child_upcoming_add(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_child_plan_set(args: argparse.Namespace) -> int:
+    hh = _require_enrolled()
+    pid, _ = _resolve_profile(hh, args.profile)
+    cfile = srv.get_child_file(hh)
+    old_data = srv.load_json(cfile, srv.default_child_data())
+    new_data = json.loads(json.dumps(old_data))
+    plans = new_data.get("carePlans") if isinstance(new_data.get("carePlans"), dict) else {}
+    updates = {
+        "food": args.food,
+        "bath": args.bath,
+        "diaperChanges": args.diaper_changes,
+        "sleep": args.sleep,
+    }
+    changed = []
+    for k, val in updates.items():
+        if val is not None:
+            plans[k] = val.strip()
+            changed.append(k)
+    if not changed:
+        print("No care plan fields provided (use --food, --bath, --diaper-changes, or --sleep).", file=sys.stderr)
+        return 1
+    for k in ("food", "bath", "diaperChanges", "sleep"):
+        plans.setdefault(k, "")
+    new_data["carePlans"] = plans
+    new_data["updatedAt"] = srv.now_iso()
+    srv.atomic_write_json(cfile, new_data)
+    summary, details = srv.summarize_shared_change(hh, "child", old_data, new_data)
+    if summary:
+        srv.append_activity(hh, pid, args.source, "child", "/child.html?tab=schedule", summary, details)
+    audit = srv.build_child_audit_entries(hh, pid, old_data, new_data)
+    if audit:
+        for e in audit:
+            e["source"] = args.source
+        srv.append_history_entries(srv.SHARED_HISTORY_FILE, audit)
+    print(f"Updated child care plans: {', '.join(changed)}")
+    return 0
+
+
 def cmd_priority_move(args: argparse.Namespace) -> int:
     hh = _require_enrolled()
     pid, _ = _resolve_profile(hh, args.profile)
@@ -3714,6 +3767,15 @@ def build_parser() -> argparse.ArgumentParser:
     scu.add_argument("--step", action="append", default=[], help="Encouragement step (repeatable).")
     scu.add_argument("--source", default="chat")
     scu.set_defaults(func=cmd_child_upcoming_add)
+
+    scp = sub.add_parser("child-plan-set", help="Update free-form current care plans (food, bath, diaper changes, sleep).")
+    scp.add_argument("--profile", required=True)
+    scp.add_argument("--food", default=None, help="Current food plan text.")
+    scp.add_argument("--bath", default=None, help="Current bath plan text.")
+    scp.add_argument("--diaper-changes", dest="diaper_changes", default=None, help="Current diaper changes plan text.")
+    scp.add_argument("--sleep", default=None, help="Current sleep plan text.")
+    scp.add_argument("--source", default="chat")
+    scp.set_defaults(func=cmd_child_plan_set)
 
     spm = sub.add_parser("priority-move", help="Move/update a shared priority bucket + log activity & history.")
     spm.add_argument("--profile", required=True)

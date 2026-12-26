@@ -437,6 +437,40 @@
         <button class="primary small" id="btnSaveWindow">Save Window</button>
       </section>
 
+      <!-- Current Care Plans (Food, Bath, Diaper Changes, Sleep) -->
+      <section class="panel accent-top">
+        <h2>
+          <span>Current Care Plans</span>
+          <button class="primary small" id="btnSaveCarePlans">Save Plans</button>
+        </h2>
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-top">
+              <label for="planFood" class="card-title">Food</label>
+            </div>
+            <textarea id="planFood" data-plan-field="food" rows="4" style="width:100%; font-size:13px; resize:vertical;" placeholder="Current meal &amp; feeding plan (breakfast, lunch, dinner, snacks, ownership)..."></textarea>
+          </div>
+          <div class="card">
+            <div class="card-top">
+              <label for="planBath" class="card-title">Bath</label>
+            </div>
+            <textarea id="planBath" data-plan-field="bath" rows="4" style="width:100%; font-size:13px; resize:vertical;" placeholder="Current bath routine, schedule, and ownership..."></textarea>
+          </div>
+          <div class="card">
+            <div class="card-top">
+              <label for="planDiaperChanges" class="card-title">Diaper Changes</label>
+            </div>
+            <textarea id="planDiaperChanges" data-plan-field="diaperChanges" rows="4" style="width:100%; font-size:13px; resize:vertical;" placeholder="Current diaper change coverage and notes..."></textarea>
+          </div>
+          <div class="card">
+            <div class="card-top">
+              <label for="planSleep" class="card-title">Sleep</label>
+            </div>
+            <textarea id="planSleep" data-plan-field="sleep" rows="4" style="width:100%; font-size:13px; resize:vertical;" placeholder="Current nap schedule, wake windows, bedtime, and ownership..."></textarea>
+          </div>
+        </div>
+      </section>
+
       <!-- Daily Rhythm -->
       <section class="panel accent-top">
         <h2>
@@ -642,6 +676,12 @@
       facts: [],
       growthLog: [],
       upcomingMilestones: [],
+      carePlans: {
+        food: "",
+        bath: "",
+        diaperChanges: "",
+        sleep: ""
+      },
       dailyRhythm: [],
       monthlyExpectations: [],
       games: [],
@@ -765,6 +805,13 @@
         if (!Array.isArray(data.facts)) data.facts = [];
         if (!Array.isArray(data.growthLog)) data.growthLog = [];
         if (!Array.isArray(data.upcomingMilestones)) data.upcomingMilestones = [];
+        if (!data.carePlans || typeof data.carePlans !== "object") data.carePlans = {};
+        data.carePlans = {
+          food: String(data.carePlans.food || ""),
+          bath: String(data.carePlans.bath || ""),
+          diaperChanges: String(data.carePlans.diaperChanges || ""),
+          sleep: String(data.carePlans.sleep || "")
+        };
         pill.className = "sync-pill synced";
         pill.textContent = "● Synced to Disk";
         render();
@@ -1100,6 +1147,13 @@
 
     function renderSchedule() {
       document.getElementById("metaWindow").value = data.windowLabel || "";
+
+      // Current Care Plans
+      const plans = (data.carePlans && typeof data.carePlans === "object") ? data.carePlans : {};
+      document.getElementById("planFood").value = plans.food || "";
+      document.getElementById("planBath").value = plans.bath || "";
+      document.getElementById("planDiaperChanges").value = plans.diaperChanges || "";
+      document.getElementById("planSleep").value = plans.sleep || "";
 
       // Daily Rhythm
       const rhythm = data.dailyRhythm || [];
@@ -1517,6 +1571,28 @@
       data.windowLabel = document.getElementById("metaWindow").value.trim();
       render();
       saveData("Window updated");
+    });
+
+    // Current Care Plans Save
+    function readCarePlansFromDom() {
+      return {
+        food: document.getElementById("planFood").value.trim(),
+        bath: document.getElementById("planBath").value.trim(),
+        diaperChanges: document.getElementById("planDiaperChanges").value.trim(),
+        sleep: document.getElementById("planSleep").value.trim()
+      };
+    }
+
+    document.getElementById("btnSaveCarePlans").addEventListener("click", () => {
+      data.carePlans = readCarePlansFromDom();
+      saveData("Care plans saved");
+    });
+
+    document.querySelectorAll("[data-plan-field]").forEach(el => {
+      el.addEventListener("change", () => {
+        data.carePlans = readCarePlansFromDom();
+        saveData("Care plan saved");
+      });
     });
 
     document.getElementById("btnAddRhythm").addEventListener("click", () => {
