@@ -62,6 +62,16 @@
     "/care-log.html": "/index.html"
   };
 
+  const NAV_SUBTAB_GROUPS = {
+    "/index.html": ["/index.html", "/stats.html", "/care-log.html"],
+    "/family.html": ["/family.html", "/priorities.html"],
+    "/meals.html": ["/meals.html", "/shopping.html"],
+    "/house.html": ["/house.html", "/maintenance.html", "/storage.html", "/pets.html", "/vehicles.html", "/tech-notes.html", "/housing.html"],
+    "/sync.html": ["/sync.html", "/conflicts.html"],
+    "/health.html": ["/health.html", "/intimacy.html"],
+    "/contacts.html": ["/contacts.html", "/family-tree.html"]
+  };
+
   function esc(s) {
     return String(s ?? "").replace(/[&<>"']/g, c => ({
       "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
@@ -1907,6 +1917,144 @@
 
   let _catMenuCleanup = null;
 
+  function lastSubtabStorageKey(me) {
+    return "lifeos_last_subtab_" + String(me?.id || "default");
+  }
+
+  function loadLastSubtabs(me) {
+    try {
+      const raw = localStorage.getItem(lastSubtabStorageKey(me));
+      if (!raw) return {};
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+      const out = {};
+      Object.entries(parsed).forEach(([k, v]) => {
+        const pk = normPath(k);
+        const pv = normPath(v);
+        if (pk && pv) out[pk] = pv;
+      });
+      return out;
+    } catch {
+      return {};
+    }
+  }
+
+  function saveLastSubtabs(me, map) {
+    try {
+      const cleaned = {};
+      if (map && typeof map === "object") {
+        Object.entries(map).forEach(([k, v]) => {
+          const pk = normPath(k);
+          const pv = normPath(v);
+          if (pk && pv) cleaned[pk] = pv;
+        });
+      }
+      if (Object.keys(cleaned).length) {
+        localStorage.setItem(lastSubtabStorageKey(me), JSON.stringify(cleaned));
+      } else {
+        localStorage.removeItem(lastSubtabStorageKey(me));
+      }
+    } catch {}
+  }
+
+  function computeAllowedPathSets(me, household) {
+    const isChild = Boolean(me && me.role === "child");
+    const modules = (household?.shared?.modules || []).filter(m => m.enabled !== false && m.status !== "archived");
+    let enabledSharedPaths;
+    if (isChild) {
+      enabledSharedPaths = new Set((me.pages || []).map(normPath).filter(Boolean));
+    } else {
+      enabledSharedPaths = new Set(modules.map(m => normPath(m.href)).filter(Boolean));
+      if (enabledSharedPaths.has("/family.html")) {
+        enabledSharedPaths.add("/priorities.html");
+      }
+      if (enabledSharedPaths.has("/meals.html")) {
+        enabledSharedPaths.add("/shopping.html");
+      }
+      if (enabledSharedPaths.has("/house.html")) {
+        enabledSharedPaths.add("/maintenance.html");
+        enabledSharedPaths.add("/storage.html");
+        enabledSharedPaths.add("/pets.html");
+        enabledSharedPaths.add("/vehicles.html");
+        enabledSharedPaths.add("/tech-notes.html");
+      }
+      if (enabledSharedPaths.has("/sync.html")) {
+        enabledSharedPaths.add("/conflicts.html");
+      }
+      if (enabledSharedPaths.has("/health.html")) {
+        enabledSharedPaths.add("/intimacy.html");
+      }
+      if (enabledSharedPaths.has("/contacts.html")) {
+        enabledSharedPaths.add("/family-tree.html");
+      }
+      enabledSharedPaths.add("/history.html");
+      enabledSharedPaths.add("/goal-page.html");
+      enabledSharedPaths.add("/admin.html");
+      enabledSharedPaths.add("/dashboard-settings.html");
+    }
+    const allowedPrivate = new Set((me?.pages || []).map(normPath).filter(Boolean));
+    const allPrivate = new Set();
+    (household?.members || []).forEach(m => {
+      (m.pages || []).forEach(p => {
+        const np = normPath(p);
+        if (np && !SHARED_PATHS.has(np)) allPrivate.add(np);
+      });
+    });
+    return { isChild, enabledSharedPaths, allowedPrivate, allPrivate };
+  }
+
+  function getValidSubtabsForParent(parentPath, me, household, accessSets) {
+    const normParent = normPath(parentPath);
+    if (!normParent) return [];
+    let candidates = NAV_SUBTAB_GROUPS[normParent];
+    if (!candidates && me?.home && normPath(me.home) === normParent) {
+      candidates = [normParent, "/stats.html", "/care-log.html"];
+    }
+    if (!Array.isArray(candidates) || !candidates.length) return [];
+    const { enabledSharedPaths, allowedPrivate, allPrivate } = accessSets || computeAllowedPathSets(me, household);
+    return candidates.filter(p => {
+      const np = normPath(p);
+      if (!np) return false;
+      if (allPrivate.has(np) && !allowedPrivate.has(np)) return false;
+      if (SHARED_PATHS.has(np) && enabledSharedPaths.size && !enabledSharedPaths.has(np)) return false;
+      return true;
+    });
+  }
+
+  function recordCurrentSubtab(me, household, accessSets) {
+    let curPath = pagePath();
+    if (curPath === "/") curPath = "/index.html";
+    let parentPath = curPath;
+    if ((curPath === "/stats.html" || curPath === "/care-log.html") && me?.home) {
+      parentPath = normPath(me.home) || "/index.html";
+    } else if (NAV_PARENT_MAP[curPath]) {
+      parentPath = NAV_PARENT_MAP[curPath];
+    }
+    const valid = getValidSubtabsForParent(parentPath, me, household, accessSets);
+    if (valid.length <= 1 || !valid.includes(curPath)) return;
+    const saved = loadLastSubtabs(me);
+    if (saved[parentPath] !== curPath) {
+      saved[parentPath] = curPath;
+      saveLastSubtabs(me, saved);
+    }
+  }
+
+  function resolveNavItemHref(item, me, household, accessSets) {
+    if (!item || item.key.includes("?")) return item?.href || "";
+    const valid = getValidSubtabsForParent(item.path, me, household, accessSets);
+    if (valid.length <= 1) return item.href;
+    const saved = loadLastSubtabs(me);
+    const remembered = saved[item.path];
+    if (remembered && valid.includes(remembered)) {
+      return relHref(remembered);
+    }
+    if (remembered && !valid.includes(remembered)) {
+      delete saved[item.path];
+      saveLastSubtabs(me, saved);
+    }
+    return relHref(valid[0]) || item.href;
+  }
+
   function renderStandardNav(me, household) {
     const navEl = document.querySelector('nav.tabs[data-lifeos-nav]');
     if (!navEl) return;
@@ -1915,6 +2063,7 @@
       _catMenuCleanup = null;
     }
 
+    const accessSets = computeAllowedPathSets(me, household);
     const items = buildStandardNavItems(me, household);
     const maxCats = getMaxNavCategories(household);
     const hasOverflow = maxCats > 0 && items.length > maxCats;
@@ -1924,7 +2073,7 @@
     navEl.innerHTML = "";
     visible.forEach(item => {
       const a = document.createElement("a");
-      a.href = item.href;
+      a.href = resolveNavItemHref(item, me, household, accessSets);
       a.className = "tab-btn" + (isNavItemActive(item) ? " active" : "");
       a.textContent = item.label;
       navEl.appendChild(a);
@@ -1964,7 +2113,7 @@
         }
         list.forEach(item => {
           const a = document.createElement("a");
-          a.href = item.href;
+          a.href = resolveNavItemHref(item, me, household, accessSets);
           a.className = "lifeos-cat-more-item" + (isNavItemActive(item) ? " active" : "");
           a.setAttribute("role", "menuitem");
           a.innerHTML = `<span>${esc(item.label)}</span>${item.scope === "personal" ? `<span class="lifeos-cat-more-tag">Private</span>` : ""}`;
@@ -2032,52 +2181,17 @@
 
   function syncNavAndLabels(me, household) {
     _navState = { me, household };
-    const isChild = Boolean(me && me.role === "child");
-    const modules = (household?.shared?.modules || []).filter(m => m.enabled !== false && m.status !== "archived");
-    let enabledSharedPaths;
+    const accessSets = computeAllowedPathSets(me, household);
+    const { isChild, enabledSharedPaths, allowedPrivate, allPrivate } = accessSets;
     if (isChild) {
-      enabledSharedPaths = new Set((me.pages || []).map(normPath).filter(Boolean));
       ["lifeosDashboardSettingsMenuBtn", "lifeosAdminMenuBtn", "lifeosInterstitialMenuBtn"].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.style.display = "none";
       });
-    } else {
-      enabledSharedPaths = new Set(modules.map(m => normPath(m.href)).filter(Boolean));
-      if (enabledSharedPaths.has("/family.html")) {
-        enabledSharedPaths.add("/priorities.html");
-      }
-      if (enabledSharedPaths.has("/meals.html")) {
-        enabledSharedPaths.add("/shopping.html");
-      }
-      if (enabledSharedPaths.has("/house.html")) {
-        enabledSharedPaths.add("/maintenance.html");
-        enabledSharedPaths.add("/storage.html");
-        enabledSharedPaths.add("/pets.html");
-        enabledSharedPaths.add("/vehicles.html");
-        enabledSharedPaths.add("/tech-notes.html");
-      }
-      if (enabledSharedPaths.has("/sync.html")) {
-        enabledSharedPaths.add("/conflicts.html");
-      }
-      if (enabledSharedPaths.has("/health.html")) {
-        enabledSharedPaths.add("/intimacy.html");
-      }
-      if (enabledSharedPaths.has("/contacts.html")) {
-        enabledSharedPaths.add("/family-tree.html");
-      }
-      enabledSharedPaths.add("/history.html");
-      enabledSharedPaths.add("/goal-page.html");
-      enabledSharedPaths.add("/admin.html");
-      enabledSharedPaths.add("/dashboard-settings.html");
     }
-    const allowedPrivate = new Set((me.pages || []).map(normPath).filter(Boolean));
-    const allPrivate = new Set();
-    (household?.members || []).forEach(m => {
-      (m.pages || []).forEach(p => {
-        const np = normPath(p);
-        if (np && !SHARED_PATHS.has(np)) allPrivate.add(np);
-      });
-    });
+
+    // Record the currently viewed sub-tab for this top-level nav category
+    recordCurrentSubtab(me, household, accessSets);
 
     // Rebuild standardized <nav class="tabs" data-lifeos-nav="..."> cleanly from household.json + user nav
     renderStandardNav(me, household);

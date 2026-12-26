@@ -705,9 +705,11 @@
     });
 
     const VALID_SUBPAGES = ["facts", "schedule", "milestones", "upcoming"];
+    const CHILD_SUBPAGE_STORAGE_KEY = "lifeos_child_subpage";
 
     function setSubpage(tab, updateUrl = true) {
-      activeSubpage = VALID_SUBPAGES.includes(tab) ? tab : "facts";
+      activeSubpage = VALID_SUBPAGES.includes(tab) ? tab : VALID_SUBPAGES[0];
+      try { localStorage.setItem(CHILD_SUBPAGE_STORAGE_KEY, activeSubpage); } catch {}
       document.querySelectorAll(".subnav-btn[data-subpage]").forEach(btn => {
         const isActive = btn.dataset.subpage === activeSubpage;
         btn.classList.toggle("active", isActive);
@@ -719,7 +721,7 @@
       });
       if (updateUrl) {
         const url = new URL(window.location.href);
-        if (activeSubpage !== "facts") url.searchParams.set("tab", activeSubpage);
+        if (activeSubpage !== VALID_SUBPAGES[0]) url.searchParams.set("tab", activeSubpage);
         else url.searchParams.delete("tab");
         history.replaceState(null, "", url.pathname + url.search);
       }
@@ -728,8 +730,12 @@
 
     function readInitialSubpage() {
       const params = new URLSearchParams(window.location.search);
-      const t = (params.get("tab") || window.location.hash.replace(/^#/, "") || "facts").toLowerCase();
-      return VALID_SUBPAGES.includes(t) ? t : "facts";
+      const fromUrl = (params.get("tab") || window.location.hash.replace(/^#/, "") || "").toLowerCase();
+      if (fromUrl && VALID_SUBPAGES.includes(fromUrl)) return fromUrl;
+      let saved = "";
+      try { saved = (localStorage.getItem(CHILD_SUBPAGE_STORAGE_KEY) || "").toLowerCase(); } catch {}
+      if (saved && VALID_SUBPAGES.includes(saved)) return saved;
+      return VALID_SUBPAGES[0];
     }
 
     function updateTitle() {

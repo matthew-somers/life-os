@@ -1058,17 +1058,16 @@
           categories: Array.isArray(data.categories) ? data.categories : [],
           items: Array.isArray(data.items) ? data.items : []
         };
+        const isValidCat = (id) => Boolean(id && (id === "__all__" || state.categories.some(c => c.id === id)));
         const urlCat = new URLSearchParams(window.location.search).get("cat") || "";
-        const savedCat = localStorage.getItem("lifeos_references_cat") || "";
-        if (urlCat && (urlCat === "__all__" || state.categories.some(c => c.id === urlCat))) {
+        let savedCat = "";
+        try { savedCat = localStorage.getItem("lifeos_references_cat") || ""; } catch {}
+        if (isValidCat(urlCat)) {
           activeCatId = urlCat;
-        } else if (!activeCatId) {
-          if (savedCat && (savedCat === "__all__" || state.categories.some(c => c.id === savedCat))) {
-            activeCatId = savedCat;
-          } else {
-            activeCatId = state.categories[0]?.id || "__all__";
-          }
+        } else if (!isValidCat(activeCatId)) {
+          activeCatId = isValidCat(savedCat) ? savedCat : (state.categories[0]?.id || "__all__");
         }
+        try { localStorage.setItem("lifeos_references_cat", activeCatId); } catch {}
         setSyncPill(true, "Synced");
         renderAll();
       } catch {
