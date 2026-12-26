@@ -300,6 +300,23 @@ def _build_brief_data(hh: dict, pid: str, member: dict | None, days: int, mark_s
             ],
         }
 
+    if not _is_mod_restricted("food-reviews"):
+        fr = srv.load_json(srv.FOOD_REVIEWS_FILE, {})
+        revs = [r for r in (fr.get("reviews") or []) if isinstance(r, dict)]
+        revs.sort(key=lambda r: (str(r.get("date") or ""), str(r.get("createdAt") or "")), reverse=True)
+        brief["foodReviews"] = {
+            "count": len(revs),
+            "recent": [
+                {
+                    "meal": srv._trunc(r.get("meal") or "", 32),
+                    "sourceName": srv._trunc(r.get("sourceName") or "", 24),
+                    "rating": r.get("rating"),
+                    "date": r.get("date") or "",
+                }
+                for r in revs[:3]
+            ],
+        }
+
     if not _is_mod_restricted("maintenance"):
         maint = srv.load_json(srv.MAINTENANCE_FILE, {})
         soon_s = (datetime.now().astimezone().date() + timedelta(days=7)).isoformat()
@@ -588,6 +605,14 @@ def _render_brief_md(b: dict) -> str:
     sh = b.get("shopping") or {}
     if sh.get("openCount"):
         lines.append(f"- **Shopping List ({sh['openCount']} open):** {', '.join(sh.get('openSample') or [])}")
+
+    fr = b.get("foodReviews") or {}
+    if fr.get("count"):
+        sample = "; ".join(
+            f"{r['meal']}" + (f" @ {r['sourceName']}" if r.get("sourceName") else "") + (f" ({r['rating']}/5)" if r.get("rating") not in (None, "") else "")
+            for r in (fr.get("recent") or [])
+        )
+        lines.append(f"- **Food Reviews ({fr['count']} logged):** {sample}")
 
     hm = b.get("maintenance") or {}
     if hm.get("dueSoon"):
@@ -946,6 +971,20 @@ def cmd_read(args: argparse.Namespace) -> int:
             "count": len(items),
             "items": items,
             "defaults": sh.get("defaults") or [],
+        }
+
+    elif mod == "food-reviews":
+        fr = srv.load_json(srv.FOOD_REVIEWS_FILE, srv.default_food_reviews_data())
+        revs = [r for r in (fr.get("reviews") or []) if isinstance(r, dict)]
+        revs.sort(key=lambda r: (str(r.get("date") or ""), str(r.get("createdAt") or "")), reverse=True)
+        total = len(revs)
+        if not show_all:
+            revs = revs[:limit]
+        result = {
+            "updatedAt": fr.get("updatedAt"),
+            "total": total,
+            "count": len(revs),
+            "reviews": revs,
         }
 
     elif mod in ("diary", "private-diary"):
@@ -1499,6 +1538,29 @@ def _render_module_md(mod: str, data: dict, show_all: bool = False) -> str:
                     by_dstore.setdefault(st, []).append(str(d.get("name") or ""))
             for st, names in by_dstore.items():
                 lines.append(f"- **{st}:** {', '.join(names)}")
+        return "\n".join(lines) + "\n"
+
+    if mod == "food-reviews":
+        revs = data.get("reviews") or []
+        total = data.get("total", len(revs))
+        lines.append(f"# Food Reviews ({len(revs)} of {total})")
+        if not revs:
+            lines.append("\nNo food reviews logged.")
+        for r in revs:
+            if not isinstance(r, dict):
+                continue
+            meal = r.get("meal") or "Untitled Meal"
+            src = r.get("sourceName") or ""
+            stype = r.get("sourceType") or ""
+            rating = r.get("rating")
+            rating_s = f"{rating}/5" if rating not in (None, "") else "unrated"
+            src_s = f" @ {src}" if src else ""
+            type_s = f" [{stype}]" if stype else ""
+            date_s = f" ({r.get('date')})" if r.get("date") else ""
+            lines.append(f"- `{r.get('id', '')}` **{meal}**{src_s}{type_s} — **{rating_s}**{date_s}")
+            desc = str(r.get("description") or "").strip()
+            if desc:
+                lines.append(f"  {desc}")
         return "\n".join(lines) + "\n"
 
     if mod in ("diary", "private-diary"):
@@ -2246,6 +2308,49 @@ def cmd_shopping_default_add(args: argparse.Namespace) -> int:
     if summary:
         srv.append_activity(hh, pid, args.source, "shopping", "/shopping.html", summary, details)
     print(f"Added quick-add staple `{did}`: {name} ({store})")
+    return 0
+
+
+def cmd_food_review_add(args: argparse.Namespace) -> int:
+    hh = _require_enrolled()
+    pid, member = _resolve_profile(hh, args.profile)
+    old_data = srv.load_json(srv.FOOD_REVIEWS_FILE, srv.default_food_reviews_data())
+    new_data = json.loads(json.dumps(old_data))
+    revs = new_data.setdefault("reviews", [])
+    meal = args.meal.strip()
+    if not meal:
+        _die("Meal name cannot be empty.", code=2)
+    try:
+        rating = round(min(5.0, max(0.0, float(args.rating))) * 2) / 2
+    except ValueError:
+        _die("Rating must be a number between 0 and 5.", code=2)
+    if rating.is_integer():
+        rating = int(rating)
+    rid = f"rev-{secrets.token_hex(3)}"
+    now = srv.now_iso()
+    logged_by = (member.get("displayName") if isinstance(member, dict) else None) or pid
+    revs.insert(
+        0,
+        {
+            "id": rid,
+            "meal": meal,
+            "sourceType": args.source_type,
+            "sourceName": args.source_name.strip(),
+            "rating": rating,
+            "date": (args.date or srv.today_local()).strip(),
+            "description": args.description.strip(),
+            "loggedBy": logged_by,
+            "createdAt": now,
+            "updatedAt": now,
+        },
+    )
+    new_data["updatedAt"] = now
+    srv.atomic_write_json(srv.FOOD_REVIEWS_FILE, new_data)
+    summary, details = srv.summarize_shared_change(hh, "food-reviews", old_data, new_data)
+    if summary:
+        srv.append_activity(hh, pid, args.source, "food-reviews", "/food-reviews.html", summary, details)
+    src_s = f" @ {args.source_name.strip()}" if args.source_name.strip() else ""
+    print(f"Logged food review `{rid}`: {meal}{src_s} ({rating}/5)")
     return 0
 
 
@@ -3265,6 +3370,7 @@ def build_parser() -> argparse.ArgumentParser:
             "priorities",
             "meals",
             "shopping",
+            "food-reviews",
             "house",
             "maintenance",
             "storage",
@@ -3379,6 +3485,17 @@ def build_parser() -> argparse.ArgumentParser:
     sshd.add_argument("--notes", default="")
     sshd.add_argument("--source", default="chat")
     sshd.set_defaults(func=cmd_shopping_default_add)
+
+    sfra = sub.add_parser("food-review-add", help="Log a meal review to shared/food_reviews.json + log activity.")
+    sfra.add_argument("--profile", required=True)
+    sfra.add_argument("--meal", required=True, help="Meal or dish name.")
+    sfra.add_argument("--rating", required=True, type=float, help="Rating out of 5 (e.g. 4 or 4.5).")
+    sfra.add_argument("--source-type", choices=("restaurant", "chef", "homemade", "other"), default="restaurant")
+    sfra.add_argument("--source-name", default="", help="Restaurant or chef name.")
+    sfra.add_argument("--description", default="", help="Free-form tasting notes / description.")
+    sfra.add_argument("--date", default="", help="YYYY-MM-DD date (default: today).")
+    sfra.add_argument("--source", default="chat")
+    sfra.set_defaults(func=cmd_food_review_add)
 
     shma = sub.add_parser("maintenance-add", help="Add a Home Maintenance task to shared/maintenance.json + log activity.")
     shma.add_argument("--profile", required=True)

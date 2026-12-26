@@ -28,6 +28,7 @@
     "/child.html",
     "/meals.html",
     "/shopping.html",
+    "/food-reviews.html",
     "/house.html",
     "/maintenance.html",
     "/storage.html",
@@ -302,6 +303,7 @@
       { id: "child", label: "Child", href: "/child.html", enabled: Boolean(includeChild), status: includeChild ? "active" : "archived" },
       { id: "meals", label: "Meals", href: "/meals.html", enabled: true, status: "active" },
       { id: "shopping", label: "Shopping List", href: "/shopping.html", enabled: true, status: "active" },
+      { id: "food-reviews", label: "Food Reviews", href: "/food-reviews.html", enabled: true, status: "active" },
       { id: "house", label: "Home", href: "/house.html", enabled: true, status: "active" },
       { id: "sync", label: "Partner Sync", href: "/sync.html", enabled: true, status: "active" },
       { id: "conflicts", label: "Conflicts", href: "/conflicts.html", enabled: true, status: "active" },
@@ -1138,6 +1140,18 @@
     (shopping.defaults || []).forEach(sd => {
       if (sd) {
         maybeAdd(`Staple: ${sd.name || ""}`, `${sd.store || "Other"} · Quick-add default · ${sd.notes || ""}`, "shopping.html", "Shopping List");
+      }
+    });
+
+    const foodReviews = await dbGet("shared/food_reviews.json", {});
+    (foodReviews.reviews || []).forEach(rev => {
+      if (rev) {
+        const meal = String(rev.meal || "").trim();
+        const src = String(rev.sourceName || "").trim();
+        const ratingS = rev.rating !== undefined && rev.rating !== null && rev.rating !== "" ? `${rev.rating}/5` : "";
+        const title = src ? `${meal} (${src})` : (meal || "Food Review");
+        const snippet = [ratingS, rev.sourceType || "", rev.date || "", rev.description || ""].filter(Boolean).join(" · ");
+        maybeAdd(title, snippet, "food-reviews.html", "Food Reviews");
       }
     });
 
@@ -2043,6 +2057,12 @@
           items: []
         })
       },
+      "/api/shared/food-reviews": {
+        key: "shared/food_reviews.json",
+        area: "food-reviews",
+        page: "/food-reviews.html",
+        def: () => ({ version: 1, updatedAt: null, reviews: [] })
+      },
       "/api/shared/contacts": {
         key: "shared/contacts.json",
         area: "contacts",
@@ -2839,6 +2859,7 @@
     "/api/member/diary",
     "/api/shared/meals",
     "/api/shared/shopping",
+    "/api/shared/food-reviews",
     "/api/shared/house",
     "/api/shared/maintenance",
     "/api/shared/storage",
@@ -3146,6 +3167,7 @@
       "/api/activity",
       "/api/shared/meals",
       "/api/shared/shopping",
+      "/api/shared/food-reviews",
       "/api/shared/house",
       "/api/shared/maintenance",
       "/api/shared/storage",

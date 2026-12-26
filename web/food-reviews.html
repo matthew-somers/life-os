@@ -1,0 +1,934 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Family Life OS — Food Reviews</title>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#0d1117" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Life OS" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <link rel="icon" type="image/png" href="reminder.png" />
+  <style>
+    :root {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface-2: #1f2630;
+      --border: #2d3540;
+      --border-hover: #445060;
+      --text: #e6edf3;
+      --text-muted: #8b949e;
+      --accent: #58a6ff;
+      --accent-soft: rgba(88, 166, 255, 0.14);
+      --green: #3fb950;
+      --green-soft: rgba(63, 185, 80, 0.14);
+      --yellow: #d29922;
+      --yellow-soft: rgba(210, 153, 34, 0.15);
+      --red: #f85149;
+      --red-soft: rgba(248, 81, 73, 0.14);
+      --purple: #a371f7;
+      --purple-soft: rgba(163, 113, 247, 0.15);
+      --gray-soft: rgba(139, 148, 158, 0.16);
+      --radius: 10px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body.light {
+      --bg: #f6f8fa;
+      --surface: #ffffff;
+      --surface-2: #f0f3f6;
+      --border: #d0d7de;
+      --border-hover: #afb8c1;
+      --text: #1f2328;
+      --text-muted: #57606a;
+      --accent: #0969da;
+      --accent-soft: rgba(9, 105, 218, 0.1);
+      --green: #1a7f37;
+      --green-soft: rgba(26, 127, 55, 0.1);
+      --yellow: #9a6700;
+      --yellow-soft: rgba(154, 103, 0, 0.12);
+      --red: #cf222e;
+      --red-soft: rgba(207, 34, 46, 0.1);
+      --purple: #8250df;
+      --purple-soft: rgba(130, 80, 223, 0.12);
+      --gray-soft: rgba(87, 96, 106, 0.12);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg); color: var(--text); font-family: var(--sans);
+      font-size: 14px; line-height: 1.45; min-height: 100vh; padding: 20px;
+    }
+    .container { max-width: 1360px; margin: 0 auto; }
+
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--border); margin-bottom: 16px;
+    }
+    .title-group h1 { font-size: 20px; font-weight: 650; letter-spacing: -0.02em; }
+    .subtitle-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 3px; font-size: 12px; color: var(--text-muted); }
+    .sync-pill {
+      display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px;
+      border-radius: 99px; font-size: 11px; font-weight: 600; font-family: var(--mono);
+    }
+    .sync-pill.synced { background: var(--green-soft); color: var(--green); }
+    .sync-pill.local { background: var(--yellow-soft); color: var(--yellow); }
+
+    .header-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .reminder-thumb {
+      width: 52px; height: 52px; border-radius: 10px; object-fit: cover; object-position: center 35%;
+      border: 2px solid var(--accent); flex-shrink: 0;
+    }
+
+    button, select, input, textarea {
+      font-family: inherit; font-size: 13px; color: var(--text);
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 6px; padding: 6px 10px; outline: none;
+    }
+    textarea { resize: vertical; min-height: 76px; line-height: 1.45; }
+    button { cursor: pointer; font-weight: 500; }
+    button:hover, select:hover, input:focus, textarea:focus { border-color: var(--border-hover); }
+    button.primary { background: var(--accent); color: #fff; border-color: transparent; font-weight: 600; }
+    button.primary:hover { filter: brightness(1.08); }
+    button.small { padding: 4px 9px; font-size: 12px; }
+    button.danger { color: var(--red); }
+    button.ghost { background: transparent; border-color: transparent; color: var(--text-muted); padding: 3px 6px; }
+    button.ghost:hover { color: var(--text); background: var(--surface-2); border-color: var(--border); }
+
+    .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+    .tab-btn {
+      background: transparent; border: 1px solid transparent; color: var(--text-muted);
+      padding: 7px 14px; border-radius: 7px; font-weight: 600; text-decoration: none;
+      display: inline-flex; align-items: center; gap: 5px; font-size: 13px;
+    }
+    .tab-btn:hover { color: var(--text); border-color: var(--border); }
+    .tab-btn.active { background: var(--surface); border-color: var(--border); color: var(--text); }
+
+    .kpi-grid {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 16px;
+    }
+    @media (max-width: 680px) { .kpi-grid { grid-template-columns: 1fr; } }
+    .kpi-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 12px 14px; display: flex; flex-direction: column; gap: 3px;
+    }
+    .kpi-card.accent-top { border-top: 3px solid var(--accent); }
+    .kpi-card.green-top { border-top: 3px solid var(--green); }
+    .kpi-card.yellow-top { border-top: 3px solid var(--yellow); }
+    .kpi-label { font-size: 11.5px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; font-weight: 600; }
+    .kpi-val { font-size: 22px; font-weight: 700; font-family: var(--mono); }
+    .kpi-sub { font-size: 11.5px; color: var(--text-muted); }
+
+    .panel {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 16px; margin-bottom: 16px;
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .panel.accent-top { border-top: 3px solid var(--accent); }
+    .panel.green-top { border-top: 3px solid var(--green); }
+    .panel.yellow-top { border-top: 3px solid var(--yellow); }
+    .panel h2 {
+      font-size: 15px; font-weight: 650; display: flex; justify-content: space-between;
+      align-items: center; flex-wrap: wrap; gap: 8px;
+    }
+
+    .badge {
+      font-size: 11px; padding: 2px 8px; border-radius: 99px; font-weight: 600;
+      background: var(--gray-soft); color: var(--text-muted); white-space: nowrap;
+      display: inline-flex; align-items: center; gap: 4px;
+    }
+    .badge.green { background: var(--green-soft); color: var(--green); }
+    .badge.accent { background: var(--accent-soft); color: var(--accent); }
+    .badge.yellow { background: var(--yellow-soft); color: var(--yellow); }
+    .badge.red { background: var(--red-soft); color: var(--red); }
+    .badge.purple { background: var(--purple-soft); color: var(--purple); }
+    .badge.mono { font-family: var(--mono); }
+
+    .main-grid {
+      display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.55fr); gap: 16px;
+      align-items: start;
+    }
+    @media (max-width: 960px) { .main-grid { grid-template-columns: 1fr; } }
+
+    .form-grid {
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    .field label { font-size: 12px; color: var(--text-muted); font-weight: 600; }
+    .field-row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    @media (max-width: 520px) { .field-row { grid-template-columns: 1fr; } }
+
+    .star-picker {
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    }
+    .star-buttons {
+      display: inline-flex; align-items: center; gap: 2px;
+    }
+    .star-btn {
+      background: transparent; border: none; padding: 2px 3px; font-size: 22px; line-height: 1;
+      color: var(--border-hover); cursor: pointer; transition: transform 0.1s, color 0.1s;
+    }
+    .star-btn:hover { transform: scale(1.12); color: var(--yellow); }
+    .star-btn.filled { color: var(--yellow); }
+    .rating-num-in {
+      width: 66px; text-align: center; font-family: var(--mono); font-weight: 600;
+    }
+    .rating-suffix {
+      font-size: 12px; color: var(--text-muted); font-family: var(--mono);
+    }
+
+    .toolbar {
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between;
+    }
+    .filter-pills {
+      display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+    }
+    .pill-btn {
+      background: var(--bg); border: 1px solid var(--border); color: var(--text-muted);
+      border-radius: 99px; padding: 4px 11px; font-size: 12px; font-weight: 600;
+      display: inline-flex; align-items: center; gap: 5px;
+    }
+    .pill-btn:hover { color: var(--text); border-color: var(--border-hover); }
+    .pill-btn.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+    .pill-count {
+      font-family: var(--mono); font-size: 10.5px; padding: 0 5px; border-radius: 99px;
+      background: var(--surface-2); color: var(--text-muted);
+    }
+    .pill-btn.active .pill-count { background: var(--accent); color: #fff; }
+
+    .controls-row {
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+    }
+    .controls-row input[type="search"] { flex: 1; min-width: 170px; }
+
+    .reviews-list {
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .review-card {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+      padding: 13px 14px; display: flex; flex-direction: column; gap: 8px;
+      transition: border-color 0.12s;
+    }
+    .review-card:hover { border-color: var(--border-hover); }
+    .review-head {
+      display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;
+    }
+    .review-title-wrap {
+      display: flex; flex-direction: column; gap: 4px; min-width: 0;
+    }
+    .review-meal { font-size: 15px; font-weight: 650; word-break: break-word; }
+    .review-source-row {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12.5px;
+    }
+    .source-link {
+      background: none; border: none; padding: 0; color: var(--accent); font-weight: 600;
+      font-size: 12.5px; cursor: pointer; text-align: left;
+    }
+    .source-link:hover { text-decoration: underline; }
+    .review-rating-box {
+      display: flex; flex-direction: column; align-items: flex-end; gap: 3px; flex-shrink: 0;
+    }
+    .stars-display {
+      color: var(--yellow); font-size: 14px; letter-spacing: 1px; line-height: 1;
+    }
+    .stars-empty { color: var(--border-hover); }
+    .review-desc {
+      font-size: 13.5px; color: var(--text); white-space: pre-wrap; word-break: break-word;
+    }
+    .review-footer {
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;
+      gap: 8px; padding-top: 6px; border-top: 1px solid var(--border);
+      font-size: 11.5px; color: var(--text-muted);
+    }
+    .review-actions { display: flex; gap: 6px; align-items: center; }
+
+    .empty-state {
+      color: var(--text-muted); font-size: 13px; padding: 24px 16px; text-align: center;
+      border: 1px dashed var(--border); border-radius: 8px;
+    }
+
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.65);
+      display: none; align-items: center; justify-content: center; padding: 16px; z-index: 100;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 18px; width: 100%; max-width: 500px; display: flex; flex-direction: column; gap: 12px;
+      max-height: 92vh; overflow-y: auto;
+    }
+    .modal h3 { font-size: 16px; font-weight: 650; }
+    .modal-actions {
+      display: flex; justify-content: flex-end; gap: 8px;
+      padding-top: 6px; border-top: 1px solid var(--border);
+    }
+
+    .toast {
+      position: fixed; bottom: 18px; right: 18px; background: var(--surface-2); border: 1px solid var(--accent);
+      color: var(--text); padding: 8px 14px; border-radius: 8px; font-size: 12px; font-weight: 600;
+      opacity: 0; pointer-events: none; transition: opacity 0.2s; z-index: 200;
+    }
+    .toast.show { opacity: 1; }
+
+    @media (max-width: 720px) {
+      body { padding: 14px; }
+      input:not([type="checkbox"]):not([type="radio"]), select, textarea { font-size: 16px; }
+    }
+  </style>
+  <script src="lifeos-local.js"></script>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="title-group">
+        <h1>Food Reviews</h1>
+        <div class="subtitle-row">
+          <span class="sync-pill local" id="syncPill">○ Connecting...</span>
+          <span id="updatedAtText">Shared file: food_reviews.json</span>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="btnReload">Reload Disk</button>
+        <button id="btnTheme">Light / Dark</button>
+        <a href="reminder.png" target="_blank"><img src="reminder.png" alt="Reminder" class="reminder-thumb" onerror="this.onerror=null;this.src='icon.svg';" /></a>
+      </div>
+    </header>
+
+    <nav class="tabs" data-lifeos-nav="shared">
+      <a href="family.html" class="tab-btn">Family</a>
+      <a href="meals.html" class="tab-btn active">Meals</a>
+      <a href="sync.html" class="tab-btn">Partner Sync</a>
+    </nav>
+
+    <nav class="sub-tabs" aria-label="Meals sub-pages">
+      <span class="sub-tabs-label">Meals</span>
+      <a href="meals.html" class="sub-tab">Weekly Meals</a>
+      <a href="shopping.html" class="sub-tab">Shopping List</a>
+      <a href="food-reviews.html" class="sub-tab active">Food Reviews</a>
+    </nav>
+
+    <!-- Summary KPIs -->
+    <div class="kpi-grid">
+      <div class="kpi-card accent-top">
+        <div class="kpi-label">Meals Reviewed</div>
+        <div class="kpi-val" id="kpiTotal">0</div>
+        <div class="kpi-sub" id="kpiBreakdown">0 restaurant · 0 chef/home</div>
+      </div>
+      <div class="kpi-card yellow-top">
+        <div class="kpi-label">Average Rating</div>
+        <div class="kpi-val" id="kpiAvg">—</div>
+        <div class="kpi-sub" id="kpiFavorites">0 rated 4.5+ / 5</div>
+      </div>
+      <div class="kpi-card green-top">
+        <div class="kpi-label">Chefs &amp; Restaurants</div>
+        <div class="kpi-val" id="kpiSources">0</div>
+        <div class="kpi-sub" id="kpiTopSource">Log meals to track favorites</div>
+      </div>
+    </div>
+
+    <div class="main-grid">
+      <!-- Log New Review -->
+      <section class="panel accent-top">
+        <h2>Log a Food Review</h2>
+        <form class="form-grid" id="addReviewForm">
+          <div class="field">
+            <label for="newMeal">Meal / Dish</label>
+            <input type="text" id="newMeal" placeholder="e.g. Spicy Tonkotsu Ramen, Lemon Herb Chicken..." required />
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <label for="newSourceType">Type</label>
+              <select id="newSourceType">
+                <option value="restaurant">Restaurant</option>
+                <option value="chef">Chef / Cook</option>
+                <option value="homemade">Homemade</option>
+                <option value="other">Other</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="newSourceName">Chef or Restaurant</label>
+              <input type="text" id="newSourceName" list="sourceSuggestions" placeholder="Restaurant or chef name..." />
+            </div>
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <label>Rating (out of 5)</label>
+              <div class="star-picker">
+                <div class="star-buttons" id="newStarButtons" role="group" aria-label="Star rating">
+                  <button type="button" class="star-btn" data-val="1" aria-label="1 star">★</button>
+                  <button type="button" class="star-btn" data-val="2" aria-label="2 stars">★</button>
+                  <button type="button" class="star-btn" data-val="3" aria-label="3 stars">★</button>
+                  <button type="button" class="star-btn" data-val="4" aria-label="4 stars">★</button>
+                  <button type="button" class="star-btn" data-val="5" aria-label="5 stars">★</button>
+                </div>
+                <input type="number" id="newRating" class="rating-num-in" min="0" max="5" step="0.5" value="4" required />
+                <span class="rating-suffix">/ 5</span>
+              </div>
+            </div>
+            <div class="field">
+              <label for="newDate">Date</label>
+              <input type="date" id="newDate" />
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="newDescription">Description &amp; Tasting Notes</label>
+            <textarea id="newDescription" placeholder="What stood out, flavor/texture notes, portion size, would we order or make it again..."></textarea>
+          </div>
+
+          <div style="display:flex; justify-content:flex-end;">
+            <button type="submit" class="primary">+ Log Review</button>
+          </div>
+        </form>
+        <datalist id="sourceSuggestions"></datalist>
+      </section>
+
+      <!-- Reviews Feed -->
+      <section class="panel green-top">
+        <h2>
+          Logged Reviews <span class="badge green" id="shownCountBadge">0</span>
+        </h2>
+
+        <div class="toolbar">
+          <div class="filter-pills" id="typeFilters"></div>
+          <select id="minRatingFilter" aria-label="Minimum rating">
+            <option value="0">Any rating</option>
+            <option value="5">5 / 5 only</option>
+            <option value="4">4+ / 5</option>
+            <option value="3">3+ / 5</option>
+          </select>
+        </div>
+
+        <div class="controls-row">
+          <input type="search" id="searchInput" placeholder="Search meals, chefs, restaurants, notes..." />
+          <select id="sortSelect" aria-label="Sort reviews">
+            <option value="newest">Newest First</option>
+            <option value="highest">Highest Rated</option>
+            <option value="lowest">Lowest Rated</option>
+            <option value="meal">Meal (A–Z)</option>
+            <option value="source">Chef / Restaurant (A–Z)</option>
+          </select>
+          <button type="button" class="small" id="btnClearFilters" style="display:none;">Clear</button>
+        </div>
+
+        <div class="reviews-list" id="reviewsWrap"></div>
+      </section>
+    </div>
+  </div>
+
+  <!-- Edit Review Modal -->
+  <div class="modal-backdrop" id="editModal">
+    <div class="modal">
+      <h3>Edit Food Review</h3>
+      <div class="field">
+        <label for="editMeal">Meal / Dish</label>
+        <input type="text" id="editMeal" required />
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="editSourceType">Type</label>
+          <select id="editSourceType">
+            <option value="restaurant">Restaurant</option>
+            <option value="chef">Chef / Cook</option>
+            <option value="homemade">Homemade</option>
+            <option value="other">Other</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="editSourceName">Chef or Restaurant</label>
+          <input type="text" id="editSourceName" list="sourceSuggestions" />
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label>Rating (out of 5)</label>
+          <div class="star-picker">
+            <div class="star-buttons" id="editStarButtons" role="group" aria-label="Edit star rating">
+              <button type="button" class="star-btn" data-val="1" aria-label="1 star">★</button>
+              <button type="button" class="star-btn" data-val="2" aria-label="2 stars">★</button>
+              <button type="button" class="star-btn" data-val="3" aria-label="3 stars">★</button>
+              <button type="button" class="star-btn" data-val="4" aria-label="4 stars">★</button>
+              <button type="button" class="star-btn" data-val="5" aria-label="5 stars">★</button>
+            </div>
+            <input type="number" id="editRating" class="rating-num-in" min="0" max="5" step="0.5" value="4" required />
+            <span class="rating-suffix">/ 5</span>
+          </div>
+        </div>
+        <div class="field">
+          <label for="editDate">Date</label>
+          <input type="date" id="editDate" />
+        </div>
+      </div>
+      <div class="field">
+        <label for="editDescription">Description &amp; Tasting Notes</label>
+        <textarea id="editDescription"></textarea>
+      </div>
+      <div class="modal-actions">
+        <button type="button" id="btnCancelModal">Cancel</button>
+        <button type="button" class="primary" id="btnSaveModal">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const SOURCE_LABELS = {
+      restaurant: "Restaurant",
+      chef: "Chef / Cook",
+      homemade: "Homemade",
+      other: "Other"
+    };
+
+    let data = { version: 1, updatedAt: null, reviews: [] };
+    let me = { user: "", displayName: "", role: "" };
+    let household = null;
+    let activeTypeFilter = "ALL";
+    let editingId = null;
+
+    function esc(s) {
+      return String(s ?? "").replace(/[&<>"']/g, c => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[c]));
+    }
+
+    function uid(prefix) {
+      return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    }
+
+    function nowIso() {
+      return new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
+    }
+
+    function todayLocal() {
+      const d = new Date();
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, "0");
+      const day = String(d.getDate()).padStart(2, "0");
+      return `${y}-${m}-${day}`;
+    }
+
+    function actorLabel() {
+      return me.displayName || me.user || "Household";
+    }
+
+    function clampRating(val) {
+      const n = Number(val);
+      if (!Number.isFinite(n)) return 0;
+      return Math.round(Math.min(5, Math.max(0, n)) * 2) / 2;
+    }
+
+    function formatRating(val) {
+      const n = clampRating(val);
+      return Number.isInteger(n) ? String(n) : n.toFixed(1);
+    }
+
+    function ratingBadgeClass(val) {
+      const n = clampRating(val);
+      if (n >= 4) return "green";
+      if (n >= 2.5) return "yellow";
+      return "red";
+    }
+
+    function sourceBadgeClass(type) {
+      if (type === "restaurant") return "accent";
+      if (type === "chef") return "purple";
+      if (type === "homemade") return "green";
+      return "";
+    }
+
+    function renderStarsHtml(val) {
+      const full = Math.round(clampRating(val));
+      const filled = "★".repeat(full);
+      const empty = "★".repeat(Math.max(0, 5 - full));
+      return `<span class="stars-display" aria-label="${formatRating(val)} out of 5">${filled}<span class="stars-empty">${empty}</span></span>`;
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.remove("show"), 2000);
+    }
+
+    function applyTheme() {
+      const saved = localStorage.getItem("lifeos_theme") || "dark";
+      document.body.classList.toggle("light", saved === "light");
+    }
+    applyTheme();
+    document.getElementById("btnTheme").addEventListener("click", () => {
+      const next = document.body.classList.contains("light") ? "dark" : "light";
+      localStorage.setItem("lifeos_theme", next);
+      applyTheme();
+    });
+
+    function bindStarPicker(buttonsId, inputId) {
+      const wrap = document.getElementById(buttonsId);
+      const input = document.getElementById(inputId);
+      const sync = () => {
+        const val = clampRating(input.value);
+        wrap.querySelectorAll(".star-btn").forEach(btn => {
+          btn.classList.toggle("filled", Number(btn.dataset.val) <= Math.round(val));
+        });
+      };
+      wrap.querySelectorAll(".star-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          input.value = btn.dataset.val;
+          sync();
+        });
+      });
+      input.addEventListener("input", sync);
+      sync();
+      return sync;
+    }
+
+    const syncNewStars = bindStarPicker("newStarButtons", "newRating");
+    const syncEditStars = bindStarPicker("editStarButtons", "editRating");
+
+    function normalizeData(raw) {
+      const d = raw && typeof raw === "object" ? raw : {};
+      const reviews = Array.isArray(d.reviews)
+        ? d.reviews.filter(r => r && typeof r === "object").map(r => ({
+            id: String(r.id || uid("rev")),
+            meal: String(r.meal || "").trim(),
+            sourceType: SOURCE_LABELS[r.sourceType] ? r.sourceType : "restaurant",
+            sourceName: String(r.sourceName || "").trim(),
+            rating: clampRating(r.rating),
+            date: String(r.date || "").trim(),
+            description: String(r.description || "").trim(),
+            loggedBy: String(r.loggedBy || "").trim(),
+            createdAt: r.createdAt || "",
+            updatedAt: r.updatedAt || ""
+          }))
+        : [];
+      return {
+        version: d.version || 1,
+        updatedAt: d.updatedAt || null,
+        reviews
+      };
+    }
+
+    function updateTimestamp() {
+      const el = document.getElementById("updatedAtText");
+      if (!data.updatedAt) {
+        el.textContent = "Shared file: food_reviews.json";
+        return;
+      }
+      try {
+        const dt = new Date(data.updatedAt);
+        el.textContent = `Updated ${dt.toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`;
+      } catch {
+        el.textContent = `Updated ${data.updatedAt}`;
+      }
+    }
+
+    async function loadData(notify = false) {
+      const pill = document.getElementById("syncPill");
+      try {
+        const [rRes, meRes, hhRes] = await Promise.all([
+          fetch("/api/shared/food-reviews", { cache: "no-store" }),
+          fetch("/api/auth/me", { cache: "no-store" }).catch(() => null),
+          fetch("/api/household", { cache: "no-store" }).catch(() => null)
+        ]);
+        if (!rRes.ok) throw new Error("API error");
+        data = normalizeData(await rRes.json());
+        if (meRes && meRes.ok) me = await meRes.json();
+        if (hhRes && hhRes.ok) household = await hhRes.json();
+        pill.className = "sync-pill synced";
+        pill.textContent = "● Synced to Disk";
+        updateTimestamp();
+        render();
+        if (notify) showToast("Reloaded from disk");
+      } catch {
+        pill.className = "sync-pill local";
+        pill.textContent = "○ Server Offline";
+        showToast("Could not reach local server");
+      }
+    }
+
+    async function saveData(toastMsg = "Saved") {
+      const pill = document.getElementById("syncPill");
+      data.updatedAt = nowIso();
+      try {
+        const res = await fetch("/api/shared/food-reviews", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(data)
+        });
+        if (!res.ok) throw new Error("Save failed");
+        const out = await res.json();
+        if (out && out.updatedAt) data.updatedAt = out.updatedAt;
+        pill.className = "sync-pill synced";
+        pill.textContent = "● Synced to Disk";
+        updateTimestamp();
+        if (toastMsg) showToast(toastMsg);
+      } catch {
+        pill.className = "sync-pill local";
+        pill.textContent = "○ Save Failed";
+        showToast("Save failed");
+      }
+    }
+
+    function updateSourceSuggestions() {
+      const names = new Set();
+      (data.reviews || []).forEach(r => {
+        if (r.sourceName) names.add(r.sourceName);
+      });
+      (household?.members || []).forEach(m => {
+        if (m && m.displayName) names.add(m.displayName);
+      });
+      const dl = document.getElementById("sourceSuggestions");
+      dl.innerHTML = Array.from(names).sort((a, b) => a.localeCompare(b))
+        .map(n => `<option value="${esc(n)}"></option>`)
+        .join("");
+    }
+
+    function render() {
+      updateSourceSuggestions();
+      const reviews = data.reviews || [];
+
+      // KPIs
+      const restCount = reviews.filter(r => r.sourceType === "restaurant").length;
+      const otherCount = reviews.length - restCount;
+      document.getElementById("kpiTotal").textContent = String(reviews.length);
+      document.getElementById("kpiBreakdown").textContent = `${restCount} restaurant · ${otherCount} chef / homemade`;
+
+      if (reviews.length) {
+        const avg = reviews.reduce((acc, r) => acc + clampRating(r.rating), 0) / reviews.length;
+        const favs = reviews.filter(r => clampRating(r.rating) >= 4.5).length;
+        document.getElementById("kpiAvg").textContent = `${avg.toFixed(1)} / 5`;
+        document.getElementById("kpiFavorites").textContent = `${favs} rated 4.5+ / 5`;
+      } else {
+        document.getElementById("kpiAvg").textContent = "—";
+        document.getElementById("kpiFavorites").textContent = "0 rated 4.5+ / 5";
+      }
+
+      const sourceCounts = {};
+      reviews.forEach(r => {
+        const sn = (r.sourceName || "").trim();
+        if (!sn) return;
+        sourceCounts[sn] = (sourceCounts[sn] || 0) + 1;
+      });
+      const uniqueSources = Object.keys(sourceCounts);
+      document.getElementById("kpiSources").textContent = String(uniqueSources.length);
+      if (uniqueSources.length) {
+        const top = uniqueSources.sort((a, b) => sourceCounts[b] - sourceCounts[a] || a.localeCompare(b))[0];
+        document.getElementById("kpiTopSource").textContent = `Most reviewed: ${top} (${sourceCounts[top]})`;
+      } else {
+        document.getElementById("kpiTopSource").textContent = "Log meals to track favorites";
+      }
+
+      // Type filter pills
+      const counts = { ALL: reviews.length, restaurant: 0, chef: 0, homemade: 0, other: 0 };
+      reviews.forEach(r => { counts[r.sourceType] = (counts[r.sourceType] || 0) + 1; });
+      const pillDefs = [
+        ["ALL", "All"],
+        ["restaurant", "Restaurants"],
+        ["chef", "Chefs"],
+        ["homemade", "Homemade"],
+        ["other", "Other"]
+      ].filter(([k]) => k === "ALL" || counts[k] > 0 || activeTypeFilter === k);
+
+      const filterWrap = document.getElementById("typeFilters");
+      filterWrap.innerHTML = pillDefs.map(([key, label]) => `
+        <button type="button" class="pill-btn ${activeTypeFilter === key ? "active" : ""}" data-type="${key}">
+          ${esc(label)} <span class="pill-count">${counts[key] || 0}</span>
+        </button>
+      `).join("");
+      filterWrap.querySelectorAll(".pill-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          activeTypeFilter = btn.dataset.type;
+          render();
+        });
+      });
+
+      // Filter & sort
+      const q = document.getElementById("searchInput").value.trim().toLowerCase();
+      const minRating = Number(document.getElementById("minRatingFilter").value) || 0;
+      const sortBy = document.getElementById("sortSelect").value;
+
+      document.getElementById("btnClearFilters").style.display =
+        (activeTypeFilter !== "ALL" || q || minRating > 0) ? "inline-flex" : "none";
+
+      let filtered = reviews.filter(r => {
+        if (activeTypeFilter !== "ALL" && r.sourceType !== activeTypeFilter) return false;
+        if (clampRating(r.rating) < minRating) return false;
+        if (q) {
+          const hay = `${r.meal} ${r.sourceName} ${SOURCE_LABELS[r.sourceType] || ""} ${r.description} ${r.loggedBy} ${r.date}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      filtered.sort((a, b) => {
+        if (sortBy === "highest") {
+          return clampRating(b.rating) - clampRating(a.rating) || (b.date || "").localeCompare(a.date || "");
+        }
+        if (sortBy === "lowest") {
+          return clampRating(a.rating) - clampRating(b.rating) || (b.date || "").localeCompare(a.date || "");
+        }
+        if (sortBy === "meal") {
+          return (a.meal || "").localeCompare(b.meal || "");
+        }
+        if (sortBy === "source") {
+          return (a.sourceName || "").localeCompare(b.sourceName || "") || (a.meal || "").localeCompare(b.meal || "");
+        }
+        return (b.date || "").localeCompare(a.date || "") || (b.createdAt || "").localeCompare(a.createdAt || "");
+      });
+
+      document.getElementById("shownCountBadge").textContent =
+        filtered.length === reviews.length ? `${reviews.length}` : `${filtered.length} / ${reviews.length}`;
+
+      const wrap = document.getElementById("reviewsWrap");
+      if (!filtered.length) {
+        wrap.innerHTML = `<div class="empty-state">${reviews.length ? "No reviews match your current filters." : "No food reviews logged yet. Add your first meal review on the left."}</div>`;
+        return;
+      }
+
+      wrap.innerHTML = filtered.map(r => {
+        const typeLabel = SOURCE_LABELS[r.sourceType] || "Other";
+        const typeCls = sourceBadgeClass(r.sourceType);
+        const rCls = ratingBadgeClass(r.rating);
+        return `
+          <article class="review-card">
+            <div class="review-head">
+              <div class="review-title-wrap">
+                <div class="review-meal">${esc(r.meal || "Untitled Meal")}</div>
+                <div class="review-source-row">
+                  <span class="badge ${typeCls}">${esc(typeLabel)}</span>
+                  ${r.sourceName ? `<button type="button" class="source-link" data-filter-source="${esc(r.sourceName)}" title="Filter by ${esc(r.sourceName)}">${esc(r.sourceName)}</button>` : `<span style="color:var(--text-muted); font-size:12px;">No chef / restaurant specified</span>`}
+                </div>
+              </div>
+              <div class="review-rating-box">
+                ${renderStarsHtml(r.rating)}
+                <span class="badge ${rCls} mono">${formatRating(r.rating)} / 5</span>
+              </div>
+            </div>
+            ${r.description ? `<div class="review-desc">${esc(r.description)}</div>` : ""}
+            <div class="review-footer">
+              <span>${[r.date || "", r.loggedBy ? `Logged by ${r.loggedBy}` : ""].filter(Boolean).map(esc).join(" · ")}</span>
+              <div class="review-actions">
+                <button type="button" class="small" data-edit="${esc(r.id)}">Edit</button>
+                <button type="button" class="small danger" data-del="${esc(r.id)}">✕</button>
+              </div>
+            </div>
+          </article>
+        `;
+      }).join("");
+
+      wrap.querySelectorAll("[data-filter-source]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          document.getElementById("searchInput").value = btn.dataset.filterSource;
+          render();
+        });
+      });
+
+      wrap.querySelectorAll("[data-edit]").forEach(btn => {
+        btn.addEventListener("click", () => openEditModal(btn.dataset.edit));
+      });
+
+      wrap.querySelectorAll("[data-del]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const id = btn.dataset.del;
+          const idx = data.reviews.findIndex(r => r.id === id);
+          if (idx === -1) return;
+          const meal = data.reviews[idx].meal || "review";
+          if (!confirm(`Delete food review for "${meal}"?`)) return;
+          data.reviews.splice(idx, 1);
+          render();
+          saveData("Review removed");
+        });
+      });
+    }
+
+    function openEditModal(id) {
+      const rev = data.reviews.find(r => r.id === id);
+      if (!rev) return;
+      editingId = id;
+      document.getElementById("editMeal").value = rev.meal || "";
+      document.getElementById("editSourceType").value = rev.sourceType || "restaurant";
+      document.getElementById("editSourceName").value = rev.sourceName || "";
+      document.getElementById("editRating").value = formatRating(rev.rating);
+      syncEditStars();
+      document.getElementById("editDate").value = rev.date || todayLocal();
+      document.getElementById("editDescription").value = rev.description || "";
+      document.getElementById("editModal").classList.add("open");
+    }
+
+    document.getElementById("addReviewForm").addEventListener("submit", e => {
+      e.preventDefault();
+      const meal = document.getElementById("newMeal").value.trim();
+      if (!meal) return;
+      const now = nowIso();
+      data.reviews = data.reviews || [];
+      data.reviews.unshift({
+        id: uid("rev"),
+        meal,
+        sourceType: document.getElementById("newSourceType").value,
+        sourceName: document.getElementById("newSourceName").value.trim(),
+        rating: clampRating(document.getElementById("newRating").value),
+        date: document.getElementById("newDate").value || todayLocal(),
+        description: document.getElementById("newDescription").value.trim(),
+        loggedBy: actorLabel(),
+        createdAt: now,
+        updatedAt: now
+      });
+      document.getElementById("newMeal").value = "";
+      document.getElementById("newSourceName").value = "";
+      document.getElementById("newDescription").value = "";
+      document.getElementById("newRating").value = "4";
+      document.getElementById("newDate").value = todayLocal();
+      syncNewStars();
+      render();
+      saveData(`Logged review: ${meal}`);
+    });
+
+    document.getElementById("btnCancelModal").addEventListener("click", () => {
+      document.getElementById("editModal").classList.remove("open");
+      editingId = null;
+    });
+
+    document.getElementById("btnSaveModal").addEventListener("click", () => {
+      if (!editingId) return;
+      const rev = data.reviews.find(r => r.id === editingId);
+      if (!rev) return;
+      const meal = document.getElementById("editMeal").value.trim();
+      if (!meal) return;
+      rev.meal = meal;
+      rev.sourceType = document.getElementById("editSourceType").value;
+      rev.sourceName = document.getElementById("editSourceName").value.trim();
+      rev.rating = clampRating(document.getElementById("editRating").value);
+      rev.date = document.getElementById("editDate").value || todayLocal();
+      rev.description = document.getElementById("editDescription").value.trim();
+      rev.updatedAt = nowIso();
+      document.getElementById("editModal").classList.remove("open");
+      editingId = null;
+      render();
+      saveData("Review updated");
+    });
+
+    document.getElementById("searchInput").addEventListener("input", render);
+    document.getElementById("minRatingFilter").addEventListener("change", render);
+    document.getElementById("sortSelect").addEventListener("change", render);
+    document.getElementById("btnClearFilters").addEventListener("click", () => {
+      activeTypeFilter = "ALL";
+      document.getElementById("searchInput").value = "";
+      document.getElementById("minRatingFilter").value = "0";
+      render();
+    });
+
+    document.getElementById("btnReload").addEventListener("click", () => loadData(true));
+    document.getElementById("newDate").value = todayLocal();
+
+    loadData();
+  </script>
+  <script src="lifeos-session.js"></script>
+</body>
+</html>

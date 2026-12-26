@@ -54,6 +54,7 @@ DATA_DIR = Path(
 
 MEALS_FILE = DATA_DIR / "shared" / "meals.json"
 SHOPPING_FILE = DATA_DIR / "shared" / "shopping.json"
+FOOD_REVIEWS_FILE = DATA_DIR / "shared" / "food_reviews.json"
 SYNC_FILE = DATA_DIR / "shared" / "sync.json"
 CONFLICTS_FILE = DATA_DIR / "shared" / "conflicts.json"
 PRIORITIES_FILE = DATA_DIR / "shared" / "priorities.json"
@@ -107,6 +108,7 @@ SHARED_PAGES = {
     "/child.html",
     "/meals.html",
     "/shopping.html",
+    "/food-reviews.html",
     "/house.html",
     "/maintenance.html",
     "/storage.html",
@@ -135,6 +137,7 @@ CHILD_SELECTABLE_PAGES = (
     {"path": "/family.html", "label": "Family Today"},
     {"path": "/meals.html", "label": "Weekly Meals"},
     {"path": "/shopping.html", "label": "Shopping List"},
+    {"path": "/food-reviews.html", "label": "Food Reviews"},
     {"path": "/media.html", "label": "Media & Books"},
     {"path": "/references.html", "label": "References"},
     {"path": "/priorities.html", "label": "Priority Goals"},
@@ -147,6 +150,7 @@ SHARED_API_PAGE_MAP = {
     "/api/shared/child": "/child.html",
     "/api/shared/meals": "/meals.html",
     "/api/shared/shopping": "/shopping.html",
+    "/api/shared/food-reviews": "/food-reviews.html",
     "/api/shared/sync": "/sync.html",
     "/api/shared/conflicts": "/conflicts.html",
     "/api/shared/priorities": "/priorities.html",
@@ -703,6 +707,7 @@ def _default_household() -> dict:
                 {"id": "child", "label": "Child", "href": "/child.html", "enabled": True, "status": "active"},
                 {"id": "meals", "label": "Meals", "href": "/meals.html", "enabled": True, "status": "active"},
                 {"id": "shopping", "label": "Shopping List", "href": "/shopping.html", "enabled": True, "status": "active"},
+                {"id": "food-reviews", "label": "Food Reviews", "href": "/food-reviews.html", "enabled": True, "status": "active"},
                 {"id": "house", "label": "Home", "href": "/house.html", "enabled": True, "status": "active"},
                 {"id": "sync", "label": "Partner Sync", "href": "/sync.html", "enabled": True, "status": "active"},
                 {"id": "conflicts", "label": "Conflicts", "href": "/conflicts.html", "enabled": True, "status": "active"},
@@ -928,6 +933,7 @@ MODULE_AI_CONSENT_PAGES: dict[str, tuple[str, ...]] = {
     "priorities": ("/priorities.html",),
     "meals": ("/meals.html",),
     "shopping": ("/shopping.html",),
+    "food-reviews": ("/food-reviews.html",),
     "sync": ("/sync.html",),
     "conflicts": ("/conflicts.html",),
     "child": ("/child.html",),
@@ -2005,6 +2011,25 @@ def summarize_shared_change(hh: dict, area: str, old_data: dict, new_data: dict)
             if did not in new_defs:
                 details.append(f"Removed quick-add staple: {_trunc(d.get('name'), 45)}")
         summary = details[0] if len(details) == 1 else f"Updated Shopping List ({len(details) or 1} changes)"
+        return summary, details
+
+    if area == "food-reviews":
+        old_revs = {str(r.get("id")): r for r in (old_data.get("reviews") or []) if isinstance(r, dict) and r.get("id")}
+        new_revs = {str(r.get("id")): r for r in (new_data.get("reviews") or []) if isinstance(r, dict) and r.get("id")}
+        for rid, rev in new_revs.items():
+            meal = _trunc(rev.get("meal"), 45)
+            src = _trunc(rev.get("sourceName"), 35)
+            rating = rev.get("rating")
+            rating_s = f" ({rating}/5)" if rating not in (None, "") else ""
+            src_s = f" @ {src}" if src else ""
+            if rid not in old_revs:
+                details.append(f"Logged food review: {meal}{src_s}{rating_s}")
+            elif _strip_meta(old_revs[rid]) != _strip_meta(rev):
+                details.append(f"Updated food review: {meal}{src_s}{rating_s}")
+        for rid, rev in old_revs.items():
+            if rid not in new_revs:
+                details.append(f"Removed food review: {_trunc(rev.get('meal'), 45)}")
+        summary = details[0] if len(details) == 1 else f"Updated Food Reviews ({len(details) or 1} changes)"
         return summary, details
 
     if area == "diary":
@@ -3701,6 +3726,14 @@ def default_shopping_data() -> dict:
     }
 
 
+def default_food_reviews_data() -> dict:
+    return {
+        "version": 1,
+        "updatedAt": None,
+        "reviews": [],
+    }
+
+
 def default_diary_data() -> dict:
     return {
         "version": 1,
@@ -4457,6 +4490,26 @@ def run_global_search(hh: dict, user: str, member: dict | None, query: str, limi
                 "Shopping List",
             )
 
+    # Shared: Food Reviews
+    food_reviews = load_json(FOOD_REVIEWS_FILE, {})
+    for rev in (food_reviews.get("reviews") or []):
+        if isinstance(rev, dict):
+            meal = str(rev.get("meal") or "").strip()
+            src = str(rev.get("sourceName") or "").strip()
+            rating = rev.get("rating")
+            rating_s = f"{rating}/5" if rating not in (None, "") else ""
+            title = f"{meal} ({src})" if src else (meal or "Food Review")
+            snippet = " · ".join(
+                p for p in [
+                    rating_s,
+                    str(rev.get("sourceType") or "").strip().capitalize(),
+                    str(rev.get("date") or "").strip(),
+                    str(rev.get("description") or "").strip(),
+                ]
+                if p
+            )
+            maybe_add(title, snippet, "food-reviews.html", "Food Reviews")
+
     # Shared: Custom Goal Pages
     if CUSTOM_PAGES_DIR.exists():
         for pf in sorted(CUSTOM_PAGES_DIR.glob("*.json")):
@@ -5179,6 +5232,9 @@ def _merge_sync_json(rel_key: str, existing: dict, incoming: dict) -> dict:
         "shopping.json": [
             ("items", ("id", "name")),
             ("defaults", ("id", "name")),
+        ],
+        "food_reviews.json": [
+            ("reviews", ("id", "meal")),
         ],
         "diary.json": [
             ("entries", ("id", "date+createdAt")),
@@ -7198,6 +7254,15 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 self._send_json(500, {"error": str(exc)})
             return
 
+        if path == "/api/shared/food-reviews":
+            if not self._require_access(hh, get_allowed_profiles_for_shared_page(hh, "/food-reviews.html"), is_api=True):
+                return
+            try:
+                self._send_json(200, load_json(FOOD_REVIEWS_FILE, default_food_reviews_data()))
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
         if path == "/api/shared/contacts":
             if not self._require_access(hh, get_allowed_profiles_for_shared_page(hh, "/contacts.html"), is_api=True):
                 return
@@ -8981,6 +9046,7 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             "/api/shared/child",
             "/api/shared/meals",
             "/api/shared/shopping",
+            "/api/shared/food-reviews",
             "/api/shared/sync",
             "/api/shared/conflicts",
             "/api/shared/priorities",
@@ -9009,6 +9075,7 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 "/api/shared/child": (get_child_file(hh, eff_child_id), "child", "/child.html"),
                 "/api/shared/meals": (MEALS_FILE, "meals", "/meals.html"),
                 "/api/shared/shopping": (SHOPPING_FILE, "shopping", "/shopping.html"),
+                "/api/shared/food-reviews": (FOOD_REVIEWS_FILE, "food-reviews", "/food-reviews.html"),
                 "/api/shared/sync": (SYNC_FILE, "sync", "/sync.html"),
                 "/api/shared/conflicts": (CONFLICTS_FILE, "conflicts", "/conflicts.html"),
                 "/api/shared/priorities": (PRIORITIES_FILE, "priorities", "/priorities.html"),

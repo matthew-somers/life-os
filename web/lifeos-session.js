@@ -5,6 +5,7 @@
     "/child.html",
     "/meals.html",
     "/shopping.html",
+    "/food-reviews.html",
     "/house.html",
     "/maintenance.html",
     "/storage.html",
@@ -31,6 +32,7 @@
   const TOP_NAV_EXCLUDED_PATHS = new Set([
     "/priorities.html",
     "/shopping.html",
+    "/food-reviews.html",
     "/maintenance.html",
     "/storage.html",
     "/pets.html",
@@ -51,6 +53,7 @@
   const NAV_PARENT_MAP = {
     "/priorities.html": "/family.html",
     "/shopping.html": "/meals.html",
+    "/food-reviews.html": "/meals.html",
     "/maintenance.html": "/house.html",
     "/storage.html": "/house.html",
     "/pets.html": "/house.html",
@@ -68,7 +71,7 @@
   const NAV_SUBTAB_GROUPS = {
     "/index.html": ["/index.html", "/stats.html", "/care-log.html"],
     "/family.html": ["/family.html", "/priorities.html"],
-    "/meals.html": ["/meals.html", "/shopping.html"],
+    "/meals.html": ["/meals.html", "/shopping.html", "/food-reviews.html"],
     "/house.html": ["/house.html", "/maintenance.html", "/storage.html", "/pets.html", "/vehicles.html", "/tech-notes.html", "/housing.html"],
     "/sync.html": ["/sync.html", "/conflicts.html"],
     "/health.html": ["/health.html", "/exercises.html", "/intimacy.html"],
@@ -1591,6 +1594,7 @@
         "/family.html": "Family",
         "/meals.html": "Meals",
         "/shopping.html": "Shopping List",
+        "/food-reviews.html": "Food Reviews",
         "/media.html": "Media",
         "/references.html": "References",
         "/priorities.html": "Priorities",
@@ -1973,6 +1977,7 @@
       }
       if (enabledSharedPaths.has("/meals.html")) {
         enabledSharedPaths.add("/shopping.html");
+        enabledSharedPaths.add("/food-reviews.html");
       }
       if (enabledSharedPaths.has("/house.html")) {
         enabledSharedPaths.add("/maintenance.html");
@@ -2367,6 +2372,7 @@
         "/family.html": "Today",
         "/meals.html": "Meals",
         "/shopping.html": "Shop",
+        "/food-reviews.html": "Reviews",
         "/media.html": "Media",
         "/references.html": "Refs",
         "/priorities.html": "Focus",
@@ -2432,6 +2438,7 @@
     if (!isChild) {
       pushJump("/priorities.html", "Priorities", "Family Sub-page");
       pushJump("/shopping.html", "Shopping List", "Meals Sub-page");
+      pushJump("/food-reviews.html", "Food Reviews", "Meals Sub-page");
       pushJump("/maintenance.html", "Home Maintenance", "Home Sub-page");
       pushJump("/storage.html", "Home Storage Inventory", "Home Sub-page");
       pushJump("/pets.html", "Pets & Food Schedule", "Home Sub-page");
@@ -2695,6 +2702,7 @@
         exercises: "Exercises",
         intimacy: "Intimacy",
         meals: "Meals",
+        "food-reviews": "Food Reviews",
         sync: "Weekly Sync",
         conflicts: "Conflicts",
         family: "Family"
