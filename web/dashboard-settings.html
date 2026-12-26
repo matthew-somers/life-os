@@ -356,28 +356,22 @@
     <nav class="tabs" data-lifeos-nav="shared"></nav>
 
     <main class="settings-grid">
-      <!-- Per-User Reminder & App Icon -->
+      <!-- Per-User Profile Picture (Reminder & App Icon) -->
       <section class="panel span-2" id="reminderPicturePanel">
         <div class="panel-head">
-          <h2>Reminder &amp; App Icon</h2>
+          <h2>Profile Picture</h2>
           <span class="badge accent" id="reminderPicBadge">Profile</span>
         </div>
         <p class="panel-desc">
-          Choose a personal picture for <strong id="reminderPicProfileName">your profile</strong>. It appears as the top-bar reminder thumbnail, browser tab icon, and your home-screen app icon (falling back to the shared household picture if unset).
+          Choose one profile picture for <strong id="reminderPicProfileName">your profile</strong>. It is used as your top-bar reminder, browser tab icon, and home-screen app icon (falling back to the shared household picture if unset).
         </p>
         <div class="reminder-editor">
           <div class="reminder-previews">
             <div class="reminder-preview-card">
-              <div class="reminder-preview-box header-sample" id="reminderHeaderPreview">
-                <span>No image</span>
-              </div>
-              <span class="reminder-preview-label">Reminder</span>
-            </div>
-            <div class="reminder-preview-card">
-              <div class="reminder-preview-box app-icon" id="reminderIconPreview">
+              <div class="reminder-preview-box app-icon" id="reminderIconPreview" style="width:92px; height:92px;">
                 <span>Default</span>
               </div>
-              <span class="reminder-preview-label">App Icon</span>
+              <span class="reminder-preview-label">Profile Picture</span>
             </div>
           </div>
           <div class="reminder-controls">
@@ -389,7 +383,7 @@
             </div>
             <div class="msg-line" id="reminderPicMsg"></div>
             <div class="reminder-hint" id="reminderPicHint">
-              Supports PNG, JPEG, or WebP. Automatically cropped to square for the app icon while keeping the full image for the reminder. On iOS/Android, re-add the home-screen shortcut if your phone caches the previous launcher icon.
+              Supports PNG, JPEG, or WebP (saved as a single 512×512 profile picture for both your reminder and app icon). On iOS/Android, refresh once and re-add the home-screen shortcut if your phone caches the old icon.
             </div>
           </div>
         </div>
@@ -1288,10 +1282,8 @@
         if (info.version) qs.push(`v=${encodeURIComponent(info.version)}`);
         const q = qs.length ? `?${qs.join("&")}` : "";
         if (info.source !== "none") {
-          setPreviewBoxImage(document.getElementById("reminderHeaderPreview"), `reminder.png${q}`, "No image");
-          setPreviewBoxImage(document.getElementById("reminderIconPreview"), `icon-192.png${q}`, "Default");
+          setPreviewBoxImage(document.getElementById("reminderIconPreview"), `reminder.png${q}`, "Default");
         } else {
-          setPreviewBoxImage(document.getElementById("reminderHeaderPreview"), null, "None");
           setPreviewBoxImage(document.getElementById("reminderIconPreview"), "icon-192.png", "Default");
         }
       }
@@ -1380,16 +1372,9 @@
       try {
         setReminderMsg("Preparing preview…", "");
         const img = await loadImageFromFile(file);
-        const imageDataUrl = renderCanvasMainPng(img, 1024);
-        const icons = {
-          "192": renderCanvasSquarePng(img, 192, false),
-          "512": renderCanvasSquarePng(img, 512, false),
-          "maskable512": renderCanvasSquarePng(img, 512, true),
-          "apple180": renderCanvasSquarePng(img, 180, false)
-        };
-        pendingReminderPayload = { imageDataUrl, icons };
-        setPreviewBoxImage(document.getElementById("reminderHeaderPreview"), imageDataUrl, "Preview");
-        setPreviewBoxImage(document.getElementById("reminderIconPreview"), icons["192"], "App Icon");
+        const imageDataUrl = renderCanvasSquarePng(img, 512, false);
+        pendingReminderPayload = { imageDataUrl };
+        setPreviewBoxImage(document.getElementById("reminderIconPreview"), imageDataUrl, "Profile Picture");
         document.getElementById("btnSaveReminderPic").disabled = false;
         setReminderMsg(`Ready to save "${file.name}". Click Save Picture to apply.`, "");
       } catch (err) {

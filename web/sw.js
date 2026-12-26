@@ -1,7 +1,7 @@
 /* Life OS Service Worker — offline app shell caching.
  * Never caches /api/* responses (handled by server.py or lifeos-local.js IndexedDB).
  */
-const CACHE_NAME = "lifeos-shell-v73";
+const CACHE_NAME = "lifeos-shell-v75";
 const DYNAMIC_ICON_PATHS = new Set([
   "/manifest.json",
   "/reminder.png",
@@ -48,12 +48,7 @@ const APP_SHELL = [
   "./care-log.html",
   "./lifeos-local.js",
   "./lifeos-session.js",
-  "./manifest.json",
-  "./icon.svg",
-  "./apple-touch-icon.png",
-  "./icon-192.png",
-  "./icon-512.png",
-  "./icon-maskable-512.png"
+  "./icon.svg"
 ];
 
 self.addEventListener("install", (event) => {
@@ -114,7 +109,38 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Stale-while-revalidate for cached app shell assets (HTML/JS/manifest/icons/reminder.png):
+  // Per-user HTML pages: network-first (with fast timeout fallback to cache) so the
+  // browser always gets fresh server-injected manifest/apple-touch-icon tags for Add to Home Screen.
+  if (req.mode === "navigate" || url.pathname.endsWith(".html")) {
+    event.respondWith((async () => {
+      const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch {} }, 2000) : null;
+      try {
+        const fetchReq = ctrl
+          ? new Request(req.url, { method: "GET", credentials: "same-origin", cache: "no-cache", signal: ctrl.signal })
+          : req;
+        const netRes = await fetch(fetchReq);
+        if (timer) clearTimeout(timer);
+        if (netRes && netRes.ok && !netRes.redirected && netRes.type === "basic") {
+          const copy = netRes.clone();
+          caches.open(CACHE_NAME).then((c) => c.put(req, copy)).catch(() => {});
+        }
+        return netRes;
+      } catch {
+        if (timer) clearTimeout(timer);
+        const cached = await caches.match(req, { ignoreSearch: true })
+          || await caches.match("./index.html")
+          || await caches.match("./personal.html")
+          || await caches.match("./family.html")
+          || await caches.match("./login.html");
+        if (cached) return cached;
+        return new Response("Offline", { status: 503, statusText: "Offline" });
+      }
+    })());
+    return;
+  }
+
+  // Stale-while-revalidate for remaining cached app shell assets (JS/SVG):
   // returns cached shell in 0ms (instant offline launch) while silently refreshing
   // in the background with a short abort timeout so mobile browsers never spin when offline.
   event.respondWith((async () => {

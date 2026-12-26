@@ -390,14 +390,14 @@
     </section>
 
     <main class="admin-grid" id="adminMain" style="display:none;">
-      <!-- Reminder & App Icon -->
+      <!-- Profile Picture (Reminder & App Icon) -->
       <section class="card span-2" id="adminReminderCard">
         <div class="card-head">
-          <h2>Reminder &amp; App Icon</h2>
+          <h2>Profile Picture</h2>
           <span class="badge accent" id="adminReminderBadge">Loading...</span>
         </div>
         <p class="card-desc">
-          Upload a custom picture for your profile, the shared household default, or a child login view. It appears as the top-bar reminder thumbnail, browser tab icon, and home-screen app icon.
+          Upload one profile picture for your profile, the shared household default, or a child login view. It is used as the top-bar reminder, browser tab icon, and home-screen app icon.
         </p>
         <div class="field" style="max-width:360px;">
           <label for="adminReminderTarget">Profile</label>
@@ -406,16 +406,10 @@
         <div class="reminder-editor">
           <div class="reminder-previews">
             <div class="reminder-preview-card">
-              <div class="reminder-preview-box header-sample" id="adminReminderHeaderPreview">
-                <span>None</span>
-              </div>
-              <span class="reminder-preview-label">Reminder</span>
-            </div>
-            <div class="reminder-preview-card">
-              <div class="reminder-preview-box app-icon" id="adminReminderIconPreview">
+              <div class="reminder-preview-box app-icon" id="adminReminderIconPreview" style="width:92px; height:92px;">
                 <span>Default</span>
               </div>
-              <span class="reminder-preview-label">App Icon</span>
+              <span class="reminder-preview-label">Profile Picture</span>
             </div>
           </div>
           <div class="reminder-controls">
@@ -427,7 +421,7 @@
             </div>
             <div class="msg-line" id="adminReminderMsg"></div>
             <div class="reminder-hint">
-              Supports PNG, JPEG, or WebP. Automatically cropped to square for the app icon while keeping the full image for the reminder. On iOS/Android, re-add the home-screen shortcut if your phone caches the previous launcher icon.
+              Supports PNG, JPEG, or WebP (saved as a single 512×512 profile picture for both the reminder and app icon). On iOS/Android, refresh once and re-add the home-screen shortcut if your phone caches the old icon.
             </div>
           </div>
         </div>
@@ -1722,10 +1716,8 @@
         if (info.version) qs.push(`v=${encodeURIComponent(info.version)}`);
         const q = `?${qs.join("&")}`;
         if (info.source !== "none") {
-          setAdminPreviewImg($("adminReminderHeaderPreview"), `reminder.png${q}`, "None");
-          setAdminPreviewImg($("adminReminderIconPreview"), `icon-192.png${q}`, "Default");
+          setAdminPreviewImg($("adminReminderIconPreview"), `reminder.png${q}`, "Default");
         } else {
-          setAdminPreviewImg($("adminReminderHeaderPreview"), null, "None");
           setAdminPreviewImg($("adminReminderIconPreview"), "icon-192.png", "Default");
         }
       }
@@ -1829,16 +1821,9 @@
       try {
         setAdminReminderMsg("Preparing preview…", "");
         const img = await loadAdminImageFile(file);
-        const imageDataUrl = renderAdminCanvasMainPng(img, 1024);
-        const icons = {
-          "192": renderAdminCanvasSquarePng(img, 192, false),
-          "512": renderAdminCanvasSquarePng(img, 512, false),
-          "maskable512": renderAdminCanvasSquarePng(img, 512, true),
-          "apple180": renderAdminCanvasSquarePng(img, 180, false)
-        };
-        pendingAdminReminderPayload = { imageDataUrl, icons };
-        setAdminPreviewImg($("adminReminderHeaderPreview"), imageDataUrl, "Preview");
-        setAdminPreviewImg($("adminReminderIconPreview"), icons["192"], "App Icon");
+        const imageDataUrl = renderAdminCanvasSquarePng(img, 512, false);
+        pendingAdminReminderPayload = { imageDataUrl };
+        setAdminPreviewImg($("adminReminderIconPreview"), imageDataUrl, "Profile Picture");
         $("btnAdminSaveReminderPic").disabled = false;
         setAdminReminderMsg(`Ready to save "${file.name}". Click Save Picture to apply.`, "");
       } catch (err) {

@@ -598,7 +598,7 @@
         gap: 8px;
         align-items: center;
       }
-      header .header-actions > a[href="reminder.png"] {
+      header .header-actions > a[href^="reminder.png"] {
         display: inline-flex;
         align-items: center;
         flex-shrink: 0;
@@ -2793,22 +2793,28 @@
     const actions = document.querySelector(".header-actions");
     if (!actions || document.getElementById("lifeosMoreWrap")) return;
 
-    // Normalize reminder thumbnail: remove any stray thumb outside .header-actions
+    // Normalize reminder thumbnail: remove any stray/duplicate thumbs
     // and ensure a single linked thumbnail sits at the far right of .header-actions.
     if (header) {
       header.querySelectorAll("img.reminder-thumb").forEach(img => {
-        if (!actions.contains(img)) img.remove();
+        if (!actions.contains(img)) {
+          const parentA = img.closest("a");
+          if (parentA && parentA.children.length === 1) parentA.remove();
+          else img.remove();
+        }
       });
     }
-    let reminderLink = actions.querySelector('a[href="reminder.png"]');
+    const existingLinks = Array.from(actions.querySelectorAll('a[href^="reminder.png"]'));
+    let reminderLink = existingLinks[0] || (actions.querySelector("img.reminder-thumb")?.closest("a")) || null;
+    existingLinks.slice(1).forEach(dup => dup.remove());
     if (!reminderLink) {
       reminderLink = document.createElement("a");
       reminderLink.href = "reminder.png";
       reminderLink.target = "_blank";
-      reminderLink.title = "Reminder";
+      reminderLink.title = "Profile Picture";
       const img = document.createElement("img");
       img.src = "reminder.png";
-      img.alt = "Reminder";
+      img.alt = "Profile Picture";
       img.className = "reminder-thumb";
       img.onerror = () => { img.style.display = "none"; };
       reminderLink.appendChild(img);

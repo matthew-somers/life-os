@@ -24,6 +24,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
+import zlib
 from datetime import date, datetime, timedelta
 from http.cookies import SimpleCookie
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -4725,28 +4726,14 @@ def save_profile_reminder_image(hh: dict, user_id: str, image_data_url: str, ico
     main_bytes = _decode_png_data_url(image_data_url, _MAX_REMINDER_PNG_BYTES)
     _atomic_write_bytes(assets_dir / "reminder.png", main_bytes)
 
-    icon_key_map = {
-        "192": "icon-192.png",
-        "512": "icon-512.png",
-        "maskable512": "icon-maskable-512.png",
-        "apple180": "apple-touch-icon.png",
-    }
-    written_icons: set[str] = set()
-    if isinstance(icons, dict):
-        for key, fname in icon_key_map.items():
-            val = icons.get(key)
-            if isinstance(val, str) and val.strip():
-                icon_bytes = _decode_png_data_url(val, _MAX_ICON_PNG_BYTES)
-                _atomic_write_bytes(assets_dir / fname, icon_bytes)
-                written_icons.add(fname)
-    for fname in icon_key_map.values():
-        if fname not in written_icons:
-            stale_file = assets_dir / fname
-            if stale_file.exists():
-                try:
-                    stale_file.unlink()
-                except OSError:
-                    pass
+    # Keep one singular profile picture file (reminder.png); clean up any legacy companion icon files
+    for fname in ("icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png"):
+        stale_file = assets_dir / fname
+        if stale_file.exists():
+            try:
+                stale_file.unlink()
+            except OSError:
+                pass
     _clear_reminder_cache_for_dir(assets_dir)
     return get_reminder_image_info(hh, user_id)
 
@@ -4778,13 +4765,103 @@ def _detect_image_size(data: bytes, fallback: int) -> tuple[int, int]:
     return fallback, fallback
 
 
+def _crop_png_square_stdlib(raw: bytes) -> tuple[bytes, int, int] | None:
+    """Pure-stdlib center-crop to square for 8-bit non-interlaced RGB/RGBA PNGs when PIL is unavailable."""
+    if len(raw) < 33 or raw[:8] != _PNG_SIGNATURE:
+        return None
+    pos = 8
+    ihdr = None
+    idat_parts: list[bytes] = []
+    while pos + 12 <= len(raw):
+        clen = struct.unpack(">I", raw[pos:pos + 4])[0]
+        ctype = raw[pos + 4:pos + 8]
+        cdata_end = pos + 8 + clen
+        if cdata_end + 4 > len(raw):
+            return None
+        cdata = raw[pos + 8:cdata_end]
+        pos = cdata_end + 4
+        if ctype == b"IHDR":
+            ihdr = cdata
+        elif ctype == b"IDAT":
+            idat_parts.append(cdata)
+        elif ctype == b"IEND":
+            break
+    if not ihdr or len(ihdr) != 13 or not idat_parts:
+        return None
+    w, h, bit_depth, color_type, comp, filt, interlace = struct.unpack(">IIBBBBB", ihdr)
+    if w <= 0 or h <= 0 or w == h:
+        return None
+    if bit_depth != 8 or color_type not in (2, 6) or comp != 0 or filt != 0 or interlace != 0:
+        return None
+    bpp = 3 if color_type == 2 else 4
+    stride = w * bpp
+    try:
+        decomp = zlib.decompress(b"".join(idat_parts))
+    except Exception:
+        return None
+    if len(decomp) < h * (stride + 1):
+        return None
+
+    rows: list[bytearray] = []
+    prev = bytearray(stride)
+    idx = 0
+    for _ in range(h):
+        ftype = decomp[idx]
+        idx += 1
+        scan = decomp[idx:idx + stride]
+        idx += stride
+        cur = bytearray(stride)
+        if ftype == 0:
+            cur[:] = scan
+        elif ftype == 1:
+            for i in range(stride):
+                a = cur[i - bpp] if i >= bpp else 0
+                cur[i] = (scan[i] + a) & 0xFF
+        elif ftype == 2:
+            for i in range(stride):
+                cur[i] = (scan[i] + prev[i]) & 0xFF
+        elif ftype == 3:
+            for i in range(stride):
+                a = cur[i - bpp] if i >= bpp else 0
+                cur[i] = (scan[i] + ((a + prev[i]) >> 1)) & 0xFF
+        elif ftype == 4:
+            for i in range(stride):
+                a = cur[i - bpp] if i >= bpp else 0
+                b = prev[i]
+                c = prev[i - bpp] if i >= bpp else 0
+                p = a + b - c
+                pa = abs(p - a)
+                pb = abs(p - b)
+                pc = abs(p - c)
+                pr = a if (pa <= pb and pa <= pc) else (b if pb <= pc else c)
+                cur[i] = (scan[i] + pr) & 0xFF
+        else:
+            return None
+        rows.append(cur)
+        prev = cur
+
+    side = min(w, h)
+    left_b = ((w - side) // 2) * bpp
+    top = (h - side) // 2
+    row_len = side * bpp
+    cropped_raw = b"".join(b"\x00" + bytes(rows[top + y][left_b:left_b + row_len]) for y in range(side))
+
+    def _chunk(ct: bytes, payload: bytes) -> bytes:
+        body = ct + payload
+        return struct.pack(">I", len(payload)) + body + struct.pack(">I", zlib.crc32(body) & 0xFFFFFFFF)
+
+    new_ihdr = struct.pack(">IIBBBBB", side, side, 8, color_type, 0, 0, 0)
+    out = _PNG_SIGNATURE + _chunk(b"IHDR", new_ihdr) + _chunk(b"IDAT", zlib.compress(cropped_raw, 6)) + _chunk(b"IEND", b"")
+    return out, side, side
+
+
 def _get_reminder_icon(
     target_size: int,
     maskable: bool = False,
     hh: dict | None = None,
     user_id: str | None = None,
 ) -> tuple[bytes, int, int] | None:
-    """Returns (png_bytes, width, height) from the user's or shared reminder image if present, else None."""
+    """Returns (png_bytes, width, height) from the user's or shared singular profile picture if present, else None."""
     img_path, _ = resolve_reminder_image_path(hh, user_id)
     if img_path is None:
         return None
@@ -4792,27 +4869,6 @@ def _get_reminder_icon(
         rem_mtime_ns = img_path.stat().st_mtime_ns
     except Exception:
         return None
-
-    # Prefer pre-rendered companion icon saved alongside reminder.png (keeps icons square/maskable even without PIL)
-    companion_name = _REMINDER_ICON_FILES.get((target_size, maskable))
-    if companion_name:
-        companion_path = img_path.parent / companion_name
-        if companion_path.exists() and companion_path.is_file():
-            try:
-                comp_mtime_ns = companion_path.stat().st_mtime_ns
-                if comp_mtime_ns >= rem_mtime_ns - 2_000_000_000:
-                    comp_key = (str(companion_path.resolve()), comp_mtime_ns, target_size, maskable)
-                    cached = _REMINDER_ICON_CACHE.get(comp_key)
-                    if cached is not None:
-                        return cached
-                    raw = companion_path.read_bytes()
-                    out_w, out_h = _detect_image_size(raw, target_size)
-                    if len(_REMINDER_ICON_CACHE) > 48:
-                        _REMINDER_ICON_CACHE.clear()
-                    _REMINDER_ICON_CACHE[comp_key] = (raw, out_w, out_h)
-                    return raw, out_w, out_h
-            except Exception:
-                pass
 
     cache_key = (str(img_path.resolve()), rem_mtime_ns, target_size, maskable)
     cached = _REMINDER_ICON_CACHE.get(cache_key)
@@ -4847,12 +4903,54 @@ def _get_reminder_icon(
             out_bytes = buf.getvalue()
             out_w, out_h = target_size, target_size
     except Exception:
-        pass
+        if out_w != out_h:
+            sq = _crop_png_square_stdlib(raw)
+            if sq is not None:
+                out_bytes, out_w, out_h = sq
 
     if len(_REMINDER_ICON_CACHE) > 48:
         _REMINDER_ICON_CACHE.clear()
     _REMINDER_ICON_CACHE[cache_key] = (out_bytes, out_w, out_h)
     return out_bytes, out_w, out_h
+
+
+def _inject_user_pwa_head(html_text: str, hh: dict, user_id: str) -> str:
+    """Rewrites PWA manifest/icon links in served HTML for the signed-in user so mobile
+    'Add to Home Screen' (iOS Safari & Android Chrome) sees the user's custom icon on
+    initial HTML parse before any JS runs."""
+    info = get_reminder_image_info(hh, user_id)
+    ver = info.get("version") or 0
+    qs = f"?u={urllib.parse.quote(user_id)}" + (f"&v={ver}" if ver else "")
+    has_img = info.get("source") != "none"
+
+    html_text = re.sub(
+        r'<link\s+rel="manifest"\s+href="manifest\.json(?:\?[^"]*)?"\s*/?>',
+        f'<link rel="manifest" href="manifest.json{qs}" crossorigin="use-credentials" />',
+        html_text,
+        count=1,
+    )
+    html_text = re.sub(
+        r'<link\s+rel="apple-touch-icon"(?:\s+sizes="[^"]*")?\s+href="apple-touch-icon\.png(?:\?[^"]*)?"\s*/?>',
+        f'<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png{qs}" />',
+        html_text,
+        count=1,
+    )
+    if has_img:
+        html_text = re.sub(
+            r'\s*<link\s+rel="icon"\s+type="image/svg\+xml"\s+href="icon\.svg"\s*/?>',
+            "",
+            html_text,
+            count=1,
+        )
+        html_text = re.sub(
+            r'<link\s+rel="icon"\s+type="image/png"\s+href="reminder\.png(?:\?[^"]*)?"\s*/?>',
+            f'<link rel="icon" type="image/png" href="reminder.png{qs}" />',
+            html_text,
+            count=1,
+        )
+        html_text = html_text.replace('href="reminder.png"', f'href="reminder.png{qs}"')
+        html_text = html_text.replace('src="reminder.png"', f'src="reminder.png{qs}"')
+    return html_text
 
 
 def _build_dynamic_manifest(hh: dict | None = None, user_id: str | None = None) -> bytes | None:
@@ -6714,6 +6812,54 @@ class DashboardHandler(SimpleHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Private-Network", "true")
         self.end_headers()
 
+    def do_HEAD(self):
+        parsed = urlparse(self.path)
+        path = parsed.path
+        if path in ("/manifest.json", "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png", "/apple-touch-icon.png", "/reminder.png"):
+            hh = load_household()
+            icon_user = self._resolve_icon_user(hh, parsed.query)
+            if path == "/manifest.json":
+                data = _build_dynamic_manifest(hh=hh, user_id=icon_user)
+                if data is None:
+                    self.send_error(404, "manifest.json not found")
+                    return
+                self.send_response(200)
+                self.send_header("Content-Type", "application/manifest+json; charset=utf-8")
+                self.send_header("Content-Length", str(len(data)))
+                self.send_header("Cache-Control", "no-cache")
+                self.send_header("Vary", "Cookie")
+                self.end_headers()
+                return
+            if path == "/reminder.png":
+                img_path, _ = resolve_reminder_image_path(hh, icon_user)
+                if img_path is None:
+                    self.send_error(404, "reminder.png not found")
+                    return
+                self.send_response(200)
+                self.send_header("Content-Type", "image/png")
+                self.send_header("Content-Length", str(img_path.stat().st_size))
+                self.send_header("Cache-Control", "no-cache")
+                self.send_header("Vary", "Cookie")
+                self.end_headers()
+                return
+            size_map = {
+                "/icon-192.png": (192, False),
+                "/icon-512.png": (512, False),
+                "/icon-maskable-512.png": (512, True),
+                "/apple-touch-icon.png": (180, False),
+            }
+            req_size, is_maskable = size_map[path]
+            rem_icon = _get_reminder_icon(req_size, is_maskable, hh=hh, user_id=icon_user)
+            if rem_icon is not None:
+                self.send_response(200)
+                self.send_header("Content-Type", "image/png")
+                self.send_header("Content-Length", str(len(rem_icon[0])))
+                self.send_header("Cache-Control", "no-cache")
+                self.send_header("Vary", "Cookie")
+                self.end_headers()
+                return
+        super().do_HEAD()
+
     def do_GET(self):
         parsed = urlparse(self.path)
         path = parsed.path
@@ -7624,6 +7770,25 @@ class DashboardHandler(SimpleHTTPRequestHandler):
         elif path not in PUBLIC_STATIC and path.endswith(".html"):
             if not self._require_access(hh, adult_wallboard_profiles, is_api=False):
                 return
+
+        if path.endswith(".html") and path != "/login.html":
+            session_user = self._get_session_user(hh)
+            if session_user:
+                html_file = (WEB_DIR / path.lstrip("/")).resolve()
+                if html_file.exists() and html_file.is_file() and WEB_DIR in html_file.parents:
+                    try:
+                        html_text = _inject_user_pwa_head(html_file.read_text(encoding="utf-8"), hh, session_user)
+                        data = html_text.encode("utf-8")
+                        self.send_response(200)
+                        self.send_header("Content-Type", "text/html; charset=utf-8")
+                        self.send_header("Content-Length", str(len(data)))
+                        self.send_header("Cache-Control", "no-cache")
+                        self.send_header("Vary", "Cookie")
+                        self.end_headers()
+                        self.wfile.write(data)
+                        return
+                    except Exception:
+                        pass
 
         super().do_GET()
 
