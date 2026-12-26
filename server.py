@@ -4488,7 +4488,172 @@ def run_global_search(hh: dict, user: str, member: dict | None, query: str, limi
     return hits[:limit]
 
 
-_REMINDER_ICON_CACHE: dict[tuple[int, int, bool], tuple[bytes, int, int]] = {}
+_REMINDER_ICON_CACHE: dict[tuple[str, int, int, bool], tuple[bytes, int, int]] = {}
+_REMINDER_ICON_FILES = {
+    (192, False): "icon-192.png",
+    (512, False): "icon-512.png",
+    (512, True): "icon-maskable-512.png",
+    (180, False): "apple-touch-icon.png",
+}
+_PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+_MAX_REMINDER_PNG_BYTES = 5 * 1024 * 1024
+_MAX_ICON_PNG_BYTES = 2 * 1024 * 1024
+
+
+def get_profile_assets_dir(hh: dict, user_id: str | None) -> Path | None:
+    if not user_id:
+        return None
+    uid = str(user_id).strip()
+    if not uid:
+        return None
+    member = get_member(hh, uid)
+    if member:
+        sub = str(member.get("dataDir") or member["id"]).strip("/")
+        target = (DATA_DIR / sub / "assets").resolve()
+        if DATA_DIR in target.parents:
+            return target
+        return None
+    wb_id = get_wallboard_id(hh)
+    if uid == "shared" or (wb_id and uid == wb_id):
+        return (DATA_DIR / "shared" / "assets").resolve()
+    if is_child_profile(hh, uid):
+        safe_id = re.sub(r"[^a-zA-Z0-9_-]+", "_", uid).strip("_")
+        if safe_id:
+            target = (DATA_DIR / "shared" / "assets" / "profiles" / safe_id).resolve()
+            if DATA_DIR in target.parents:
+                return target
+    return None
+
+
+def resolve_reminder_image_path(hh: dict | None, user_id: str | None = None) -> tuple[Path | None, str]:
+    """Returns (path, source) where source is 'custom', 'shared', or 'none'."""
+    shared_resolved = REMINDER_IMG.resolve()
+    if hh is not None and user_id:
+        assets_dir = get_profile_assets_dir(hh, user_id)
+        if assets_dir:
+            candidate = assets_dir / "reminder.png"
+            if candidate.exists() and candidate.is_file():
+                src = "shared" if candidate.resolve() == shared_resolved else "custom"
+                return candidate, src
+    if REMINDER_IMG.exists() and REMINDER_IMG.is_file():
+        return REMINDER_IMG, "shared"
+    return None, "none"
+
+
+def get_reminder_image_info(hh: dict, user_id: str | None = None) -> dict:
+    img_path, src = resolve_reminder_image_path(hh, user_id)
+    mtime = 0
+    if img_path is not None:
+        try:
+            mtime = int(img_path.stat().st_mtime)
+        except Exception:
+            mtime = 0
+    assets_dir = get_profile_assets_dir(hh, user_id) if user_id else None
+    has_custom = False
+    if assets_dir:
+        cand = assets_dir / "reminder.png"
+        if cand.exists() and cand.is_file() and cand.resolve() != REMINDER_IMG.resolve():
+            has_custom = True
+    is_shared_target = bool(user_id == "shared" or (user_id and user_id == get_wallboard_id(hh)))
+    return {
+        "source": src,
+        "hasCustom": has_custom,
+        "hasShared": REMINDER_IMG.exists() and REMINDER_IMG.is_file(),
+        "version": mtime,
+        "isWallboard": is_shared_target,
+    }
+
+
+def _decode_png_data_url(data_url: str, max_bytes: int) -> bytes:
+    if not isinstance(data_url, str) or not data_url.startswith("data:image/png;base64,"):
+        raise ValueError("Image must be a base64-encoded PNG data URL")
+    b64_part = data_url.split(",", 1)[1].strip()
+    if not b64_part:
+        raise ValueError("Empty image payload")
+    # Quick upper-bound check before decoding
+    if len(b64_part) > int(max_bytes * 1.4) + 64:
+        raise ValueError(f"Image exceeds maximum size ({max_bytes // (1024 * 1024)} MB)")
+    try:
+        raw = base64.b64decode(b64_part, validate=True)
+    except Exception as exc:
+        raise ValueError("Invalid base64 image data") from exc
+    if len(raw) > max_bytes:
+        raise ValueError(f"Image exceeds maximum size ({max_bytes // (1024 * 1024)} MB)")
+    if len(raw) < 24 or raw[:8] != _PNG_SIGNATURE or raw[12:16] != b"IHDR":
+        raise ValueError("Uploaded file is not a valid PNG image")
+    return raw
+
+
+def _atomic_write_bytes(path: Path, data: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp_name, path)
+    except Exception:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
+
+
+def _clear_reminder_cache_for_dir(assets_dir: Path) -> None:
+    prefix = str(assets_dir.resolve())
+    stale = [k for k in _REMINDER_ICON_CACHE if k[0].startswith(prefix)]
+    for k in stale:
+        _REMINDER_ICON_CACHE.pop(k, None)
+
+
+def save_profile_reminder_image(hh: dict, user_id: str, image_data_url: str, icons: dict | None = None) -> dict:
+    assets_dir = get_profile_assets_dir(hh, user_id)
+    if not assets_dir:
+        raise ValueError("Cannot resolve profile asset directory")
+    main_bytes = _decode_png_data_url(image_data_url, _MAX_REMINDER_PNG_BYTES)
+    _atomic_write_bytes(assets_dir / "reminder.png", main_bytes)
+
+    icon_key_map = {
+        "192": "icon-192.png",
+        "512": "icon-512.png",
+        "maskable512": "icon-maskable-512.png",
+        "apple180": "apple-touch-icon.png",
+    }
+    written_icons: set[str] = set()
+    if isinstance(icons, dict):
+        for key, fname in icon_key_map.items():
+            val = icons.get(key)
+            if isinstance(val, str) and val.strip():
+                icon_bytes = _decode_png_data_url(val, _MAX_ICON_PNG_BYTES)
+                _atomic_write_bytes(assets_dir / fname, icon_bytes)
+                written_icons.add(fname)
+    for fname in icon_key_map.values():
+        if fname not in written_icons:
+            stale_file = assets_dir / fname
+            if stale_file.exists():
+                try:
+                    stale_file.unlink()
+                except OSError:
+                    pass
+    _clear_reminder_cache_for_dir(assets_dir)
+    return get_reminder_image_info(hh, user_id)
+
+
+def reset_profile_reminder_image(hh: dict, user_id: str) -> dict:
+    assets_dir = get_profile_assets_dir(hh, user_id)
+    if not assets_dir:
+        raise ValueError("Cannot resolve profile asset directory")
+    for fname in ("reminder.png", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png"):
+        fp = assets_dir / fname
+        if fp.exists():
+            try:
+                fp.unlink()
+            except OSError:
+                pass
+    _clear_reminder_cache_for_dir(assets_dir)
+    return get_reminder_image_info(hh, user_id)
 
 
 def _detect_image_size(data: bytes, fallback: int) -> tuple[int, int]:
@@ -4503,21 +4668,48 @@ def _detect_image_size(data: bytes, fallback: int) -> tuple[int, int]:
     return fallback, fallback
 
 
-def _get_reminder_icon(target_size: int, maskable: bool = False) -> tuple[bytes, int, int] | None:
-    """Returns (png_bytes, width, height) from shared/assets/reminder.png if present, else None."""
-    if not REMINDER_IMG.exists():
+def _get_reminder_icon(
+    target_size: int,
+    maskable: bool = False,
+    hh: dict | None = None,
+    user_id: str | None = None,
+) -> tuple[bytes, int, int] | None:
+    """Returns (png_bytes, width, height) from the user's or shared reminder image if present, else None."""
+    img_path, _ = resolve_reminder_image_path(hh, user_id)
+    if img_path is None:
         return None
     try:
-        mtime_ns = REMINDER_IMG.stat().st_mtime_ns
+        rem_mtime_ns = img_path.stat().st_mtime_ns
     except Exception:
         return None
 
-    cache_key = (mtime_ns, target_size, maskable)
+    # Prefer pre-rendered companion icon saved alongside reminder.png (keeps icons square/maskable even without PIL)
+    companion_name = _REMINDER_ICON_FILES.get((target_size, maskable))
+    if companion_name:
+        companion_path = img_path.parent / companion_name
+        if companion_path.exists() and companion_path.is_file():
+            try:
+                comp_mtime_ns = companion_path.stat().st_mtime_ns
+                if comp_mtime_ns >= rem_mtime_ns - 2_000_000_000:
+                    comp_key = (str(companion_path.resolve()), comp_mtime_ns, target_size, maskable)
+                    cached = _REMINDER_ICON_CACHE.get(comp_key)
+                    if cached is not None:
+                        return cached
+                    raw = companion_path.read_bytes()
+                    out_w, out_h = _detect_image_size(raw, target_size)
+                    if len(_REMINDER_ICON_CACHE) > 48:
+                        _REMINDER_ICON_CACHE.clear()
+                    _REMINDER_ICON_CACHE[comp_key] = (raw, out_w, out_h)
+                    return raw, out_w, out_h
+            except Exception:
+                pass
+
+    cache_key = (str(img_path.resolve()), rem_mtime_ns, target_size, maskable)
     cached = _REMINDER_ICON_CACHE.get(cache_key)
     if cached is not None:
         return cached
 
-    raw = REMINDER_IMG.read_bytes()
+    raw = img_path.read_bytes()
     out_bytes = raw
     out_w, out_h = _detect_image_size(raw, target_size)
 
@@ -4547,36 +4739,38 @@ def _get_reminder_icon(target_size: int, maskable: bool = False) -> tuple[bytes,
     except Exception:
         pass
 
-    if len(_REMINDER_ICON_CACHE) > 16:
+    if len(_REMINDER_ICON_CACHE) > 48:
         _REMINDER_ICON_CACHE.clear()
     _REMINDER_ICON_CACHE[cache_key] = (out_bytes, out_w, out_h)
     return out_bytes, out_w, out_h
 
 
-def _build_dynamic_manifest() -> bytes | None:
+def _build_dynamic_manifest(hh: dict | None = None, user_id: str | None = None) -> bytes | None:
     manifest_file = WEB_DIR / "manifest.json"
     if not manifest_file.exists():
         return None
-    if not REMINDER_IMG.exists():
+    img_path, _ = resolve_reminder_image_path(hh, user_id)
+    if img_path is None:
         return manifest_file.read_bytes()
     try:
         manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
-        mtime_tag = int(REMINDER_IMG.stat().st_mtime)
-        icon_192 = _get_reminder_icon(192, False)
-        icon_512 = _get_reminder_icon(512, False)
-        icon_mask = _get_reminder_icon(512, True)
+        mtime_tag = int(img_path.stat().st_mtime)
+        icon_192 = _get_reminder_icon(192, False, hh=hh, user_id=user_id)
+        icon_512 = _get_reminder_icon(512, False, hh=hh, user_id=user_id)
+        icon_mask = _get_reminder_icon(512, True, hh=hh, user_id=user_id)
         sz_192 = f"{icon_192[1]}x{icon_192[2]}" if icon_192 else "192x192"
         sz_512 = f"{icon_512[1]}x{icon_512[2]}" if icon_512 else "512x512"
         sz_mask = f"{icon_mask[1]}x{icon_mask[2]}" if icon_mask else "512x512"
+        u_prefix = f"u={urllib.parse.quote(user_id)}&" if user_id else ""
         # Omit icon.svg when reminder.png is active so Android/Firefox pick the reminder image instead of the default compass SVG
         manifest["icons"] = [
-            {"src": f"./icon-192.png?v={mtime_tag}", "sizes": sz_192, "type": "image/png", "purpose": "any"},
-            {"src": f"./icon-512.png?v={mtime_tag}", "sizes": sz_512, "type": "image/png", "purpose": "any"},
-            {"src": f"./icon-maskable-512.png?v={mtime_tag}", "sizes": sz_mask, "type": "image/png", "purpose": "maskable"},
+            {"src": f"./icon-192.png?{u_prefix}v={mtime_tag}", "sizes": sz_192, "type": "image/png", "purpose": "any"},
+            {"src": f"./icon-512.png?{u_prefix}v={mtime_tag}", "sizes": sz_512, "type": "image/png", "purpose": "any"},
+            {"src": f"./icon-maskable-512.png?{u_prefix}v={mtime_tag}", "sizes": sz_mask, "type": "image/png", "purpose": "maskable"},
         ]
         for sc in manifest.get("shortcuts") or []:
             if isinstance(sc, dict):
-                sc["icons"] = [{"src": f"./icon-192.png?v={mtime_tag}", "sizes": sz_192, "type": "image/png"}]
+                sc["icons"] = [{"src": f"./icon-192.png?{u_prefix}v={mtime_tag}", "sizes": sz_192, "type": "image/png"}]
         return json.dumps(manifest, indent=2, ensure_ascii=False).encode("utf-8")
     except Exception:
         return manifest_file.read_bytes()
@@ -6294,6 +6488,23 @@ class DashboardHandler(SimpleHTTPRequestHandler):
         uid = verify_session(morsel.value, load_auth_config(hh))
         return uid if (uid and uid in active_profiles) else None
 
+    def _resolve_icon_user(self, hh: dict, query_str: str) -> str | None:
+        session_user = self._get_session_user(hh)
+        qs = parse_qs(query_str)
+        req_u = (qs.get("u") or [""])[0].strip()
+        wb_id = get_wallboard_id(hh)
+        if session_user:
+            if not req_u or req_u == session_user:
+                return session_user
+            if req_u == "shared" or (wb_id and req_u == wb_id):
+                return "shared"
+            if session_user in get_adult_and_wallboard_profile_ids(hh) and is_child_profile(hh, req_u):
+                return req_u
+            return session_user
+        if req_u == "shared" or (req_u and req_u in get_all_profile_ids(hh)):
+            return req_u
+        return None
+
     def _client_ip(self) -> str:
         try:
             return str(self.client_address[0] or "unknown")
@@ -6413,7 +6624,8 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             return
 
         if path == "/manifest.json":
-            data = _build_dynamic_manifest()
+            icon_user = self._resolve_icon_user(hh, parsed.query)
+            data = _build_dynamic_manifest(hh=hh, user_id=icon_user)
             if data is None:
                 self.send_error(404, "manifest.json not found")
                 return
@@ -6421,6 +6633,7 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             self.send_header("Content-Type", "application/manifest+json; charset=utf-8")
             self.send_header("Content-Length", str(len(data)))
             self.send_header("Cache-Control", "no-cache")
+            self.send_header("Vary", "Cookie")
             self.end_headers()
             self.wfile.write(data)
             return
@@ -6433,26 +6646,31 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 "/apple-touch-icon.png": (180, False),
             }
             req_size, is_maskable = size_map[path]
-            rem_icon = _get_reminder_icon(req_size, is_maskable)
+            icon_user = self._resolve_icon_user(hh, parsed.query)
+            rem_icon = _get_reminder_icon(req_size, is_maskable, hh=hh, user_id=icon_user)
             if rem_icon is not None:
                 data = rem_icon[0]
                 self.send_response(200)
                 self.send_header("Content-Type", "image/png")
                 self.send_header("Content-Length", str(len(data)))
                 self.send_header("Cache-Control", "no-cache")
+                self.send_header("Vary", "Cookie")
                 self.end_headers()
                 self.wfile.write(data)
                 return
 
         if path == "/reminder.png":
-            if not REMINDER_IMG.exists():
-                self.send_error(404, "reminder.png not found in shared assets")
+            icon_user = self._resolve_icon_user(hh, parsed.query)
+            img_path, _ = resolve_reminder_image_path(hh, icon_user)
+            if img_path is None:
+                self.send_error(404, "reminder.png not found")
                 return
-            data = REMINDER_IMG.read_bytes()
+            data = img_path.read_bytes()
             self.send_response(200)
             self.send_header("Content-Type", "image/png")
             self.send_header("Content-Length", str(len(data)))
             self.send_header("Cache-Control", "no-cache")
+            self.send_header("Vary", "Cookie")
             self.end_headers()
             self.wfile.write(data)
             return
@@ -6535,8 +6753,16 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                     "nav": [] if is_child else ((member.get("nav") or []) if member else []),
                     "childId": user if is_child else None,
                     "hasPin": bool(str(info.get("pin") or "").strip()),
+                    "reminderImage": get_reminder_image_info(hh, user),
                 },
             )
+            return
+
+        if path == "/api/profile/reminder-image":
+            user = self._require_access(hh, all_profiles, is_api=True)
+            if not user:
+                return
+            self._send_json(200, {"ok": True, "user": user, "reminderImage": get_reminder_image_info(hh, user)})
             return
 
         if path == "/api/admin/status":
@@ -6566,6 +6792,43 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 self._send_json(200, build_admin_prompt_context(hh, user))
             except Exception as exc:
                 self._send_json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/admin/reminder-images":
+            user = self._require_access(hh, adult_wallboard_profiles, is_api=True)
+            if not user:
+                return
+            if not self._require_admin(hh, user):
+                return
+            targets = []
+            member = get_member(hh, user)
+            if member:
+                targets.append(
+                    {
+                        "id": user,
+                        "label": f"{member.get('displayName') or user.title()} (My Profile)",
+                        "role": "self",
+                        "info": get_reminder_image_info(hh, user),
+                    }
+                )
+            targets.append(
+                {
+                    "id": "shared",
+                    "label": "Shared Household Default (Fallback & Wallboard)",
+                    "role": "shared",
+                    "info": get_reminder_image_info(hh, "shared"),
+                }
+            )
+            for cid, dep in get_child_login_profiles(hh).items():
+                targets.append(
+                    {
+                        "id": cid,
+                        "label": f"{dep.get('displayName') or cid.title()} (Child Profile)",
+                        "role": "child",
+                        "info": get_reminder_image_info(hh, cid),
+                    }
+                )
+            self._send_json(200, {"ok": True, "currentUser": user, "targets": targets})
             return
 
         if path == "/api/activity":
@@ -6698,6 +6961,46 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                         },
                     },
                 )
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/profile/reminder-image":
+            user = self._require_access(hh, all_profiles, is_api=True)
+            if not user:
+                return
+            try:
+                body = json.loads(self._read_body().decode("utf-8") or "{}")
+                if not isinstance(body, dict):
+                    self._send_json(400, {"error": "Invalid JSON payload"})
+                    return
+                target = str(body.get("target") or "").strip()
+                wb_id = get_wallboard_id(hh)
+                if not target or target == user:
+                    effective_target = user
+                elif target == "shared" or (wb_id and target == wb_id) or is_child_profile(hh, target):
+                    if user not in adult_wallboard_profiles:
+                        self._send_json(403, {"error": "Forbidden for current profile"})
+                        return
+                    if not self._require_admin(hh, user):
+                        return
+                    effective_target = "shared" if (target == "shared" or (wb_id and target == wb_id)) else target
+                else:
+                    self._send_json(403, {"error": "Cannot modify another adult member's private picture"})
+                    return
+                if body.get("reset"):
+                    info = reset_profile_reminder_image(hh, effective_target)
+                    self._send_json(200, {"ok": True, "user": effective_target, "reminderImage": info})
+                    return
+                img_url = body.get("imageDataUrl")
+                if not isinstance(img_url, str) or not img_url.strip():
+                    self._send_json(400, {"error": "Missing imageDataUrl"})
+                    return
+                icons = body.get("icons") if isinstance(body.get("icons"), dict) else None
+                info = save_profile_reminder_image(hh, effective_target, img_url, icons=icons)
+                self._send_json(200, {"ok": True, "user": effective_target, "reminderImage": info})
+            except ValueError as exc:
+                self._send_json(400, {"error": str(exc)})
             except Exception as exc:
                 self._send_json(500, {"error": str(exc)})
             return
@@ -8206,6 +8509,46 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 )[0]
                 append_activity(hh, user, "web", area, "/history.html", summary, details)
                 self._send_json(200, {"ok": True, "entry": entry})
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/profile/reminder-image":
+            user = self._require_access(hh, all_profiles, is_api=True)
+            if not user:
+                return
+            try:
+                body = json.loads(self._read_body().decode("utf-8") or "{}")
+                if not isinstance(body, dict):
+                    self._send_json(400, {"error": "Invalid JSON payload"})
+                    return
+                target = str(body.get("target") or "").strip()
+                wb_id = get_wallboard_id(hh)
+                if not target or target == user:
+                    effective_target = user
+                elif target == "shared" or (wb_id and target == wb_id) or is_child_profile(hh, target):
+                    if user not in adult_wallboard_profiles:
+                        self._send_json(403, {"error": "Forbidden for current profile"})
+                        return
+                    if not self._require_admin(hh, user):
+                        return
+                    effective_target = "shared" if (target == "shared" or (wb_id and target == wb_id)) else target
+                else:
+                    self._send_json(403, {"error": "Cannot modify another adult member's private picture"})
+                    return
+                if body.get("reset"):
+                    info = reset_profile_reminder_image(hh, effective_target)
+                    self._send_json(200, {"ok": True, "user": effective_target, "reminderImage": info})
+                    return
+                img_url = body.get("imageDataUrl")
+                if not isinstance(img_url, str) or not img_url.strip():
+                    self._send_json(400, {"error": "Missing imageDataUrl"})
+                    return
+                icons = body.get("icons") if isinstance(body.get("icons"), dict) else None
+                info = save_profile_reminder_image(hh, effective_target, img_url, icons=icons)
+                self._send_json(200, {"ok": True, "user": effective_target, "reminderImage": info})
+            except ValueError as exc:
+                self._send_json(400, {"error": str(exc)})
             except Exception as exc:
                 self._send_json(500, {"error": str(exc)})
             return

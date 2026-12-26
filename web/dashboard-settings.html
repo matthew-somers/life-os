@@ -255,6 +255,76 @@
     .msg-line.ok { color: var(--green); }
     .msg-line.err { color: var(--red); }
 
+    .reminder-editor {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      align-items: center;
+      padding: 14px;
+      border-radius: 10px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+    }
+    .reminder-previews {
+      display: flex;
+      gap: 14px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .reminder-preview-card {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+    .reminder-preview-label {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+    .reminder-preview-box {
+      width: 84px;
+      height: 84px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      color: var(--text-muted);
+      font-size: 11px;
+      text-align: center;
+      padding: 4px;
+    }
+    .reminder-preview-box.app-icon {
+      border-radius: 20px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+    }
+    .reminder-preview-box img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .reminder-preview-box.header-sample img {
+      object-fit: contain;
+    }
+    .reminder-controls {
+      flex: 1;
+      min-width: 220px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .reminder-hint {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      line-height: 1.45;
+    }
+
     .toast {
       position: fixed; bottom: 18px; right: 18px; background: var(--surface-2); border: 1px solid var(--accent);
       color: var(--text); padding: 8px 14px; border-radius: 8px; font-size: 12px; font-weight: 600;
@@ -286,6 +356,45 @@
     <nav class="tabs" data-lifeos-nav="shared"></nav>
 
     <main class="settings-grid">
+      <!-- Per-User Reminder & App Icon -->
+      <section class="panel span-2" id="reminderPicturePanel">
+        <div class="panel-head">
+          <h2>Reminder &amp; App Icon</h2>
+          <span class="badge accent" id="reminderPicBadge">Profile</span>
+        </div>
+        <p class="panel-desc">
+          Choose a personal picture for <strong id="reminderPicProfileName">your profile</strong>. It appears as the top-bar reminder thumbnail, browser tab icon, and your home-screen app icon (falling back to the shared household picture if unset).
+        </p>
+        <div class="reminder-editor">
+          <div class="reminder-previews">
+            <div class="reminder-preview-card">
+              <div class="reminder-preview-box header-sample" id="reminderHeaderPreview">
+                <span>No image</span>
+              </div>
+              <span class="reminder-preview-label">Reminder</span>
+            </div>
+            <div class="reminder-preview-card">
+              <div class="reminder-preview-box app-icon" id="reminderIconPreview">
+                <span>Default</span>
+              </div>
+              <span class="reminder-preview-label">App Icon</span>
+            </div>
+          </div>
+          <div class="reminder-controls">
+            <input type="file" id="reminderFileInput" accept="image/*" style="display:none;" />
+            <div class="actions-row" style="justify-content:flex-start;">
+              <button type="button" id="btnChooseReminderPic">Choose Picture…</button>
+              <button type="button" class="primary" id="btnSaveReminderPic" disabled>Save Picture</button>
+              <button type="button" id="btnResetReminderPic" disabled>Use Shared Default</button>
+            </div>
+            <div class="msg-line" id="reminderPicMsg"></div>
+            <div class="reminder-hint" id="reminderPicHint">
+              Supports PNG, JPEG, or WebP. Automatically cropped to square for the app icon while keeping the full image for the reminder. On iOS/Android, re-add the home-screen shortcut if your phone caches the previous launcher icon.
+            </div>
+          </div>
+        </div>
+      </section>
+
       <!-- Theme Colors (Dark / Light / Colorful) -->
       <section class="panel span-2" id="colorfulThemePanel">
         <div class="panel-head">
@@ -974,6 +1083,7 @@
         const profileName = me?.displayName || ctx?.me?.displayName || "your profile";
         document.getElementById("renameProfileName").textContent = profileName;
         document.getElementById("renameProfileBadge").textContent = profileName;
+        renderReminderPicturePanel(me);
 
         pill.className = "sync-pill synced";
         pill.textContent = "● Synced to Disk";
@@ -1116,6 +1226,234 @@
       document.getElementById("customPageModal").classList.remove("open");
       showToast("Custom goal page created & pinned!");
       setTimeout(() => { window.location.href = `goal-page.html?slug=${encodeURIComponent(out.slug)}`; }, 400);
+    };
+
+    // Per-User Reminder & App Icon handlers
+    let pendingReminderPayload = null;
+
+    function setReminderMsg(text, kind) {
+      const el = document.getElementById("reminderPicMsg");
+      if (!el) return;
+      el.textContent = text || "";
+      el.className = "msg-line" + (kind ? ` ${kind}` : "");
+    }
+
+    function setPreviewBoxImage(boxEl, src, fallbackText) {
+      if (!boxEl) return;
+      boxEl.innerHTML = "";
+      if (!src) {
+        const sp = document.createElement("span");
+        sp.textContent = fallbackText;
+        boxEl.appendChild(sp);
+        return;
+      }
+      const img = document.createElement("img");
+      img.src = src;
+      img.alt = fallbackText;
+      img.onerror = () => {
+        boxEl.innerHTML = `<span>${esc(fallbackText)}</span>`;
+      };
+      boxEl.appendChild(img);
+    }
+
+    function renderReminderPicturePanel(curMe) {
+      const info = (curMe && curMe.reminderImage) || { source: "none", hasCustom: false, hasShared: false, version: 0 };
+      const profileName = (curMe && curMe.displayName) || "your profile";
+      const nameEl = document.getElementById("reminderPicProfileName");
+      const badgeEl = document.getElementById("reminderPicBadge");
+      const resetBtn = document.getElementById("btnResetReminderPic");
+      const saveBtn = document.getElementById("btnSaveReminderPic");
+      if (nameEl) nameEl.textContent = profileName;
+      if (badgeEl) {
+        const statusLabel = info.source === "custom"
+          ? "Custom"
+          : (info.source === "shared" ? "Shared Default" : "Default Compass");
+        badgeEl.textContent = `${profileName} · ${statusLabel}`;
+      }
+      if (resetBtn) {
+        if (info.isWallboard) {
+          resetBtn.textContent = "Remove Shared Picture";
+          resetBtn.disabled = !info.hasShared;
+        } else {
+          resetBtn.textContent = info.hasShared ? "Use Shared Default" : "Reset to Default Icon";
+          resetBtn.disabled = !info.hasCustom;
+        }
+      }
+      if (saveBtn && !pendingReminderPayload) {
+        saveBtn.disabled = true;
+      }
+      if (!pendingReminderPayload) {
+        const qs = [];
+        if (curMe && curMe.user) qs.push(`u=${encodeURIComponent(curMe.user)}`);
+        if (info.version) qs.push(`v=${encodeURIComponent(info.version)}`);
+        const q = qs.length ? `?${qs.join("&")}` : "";
+        if (info.source !== "none") {
+          setPreviewBoxImage(document.getElementById("reminderHeaderPreview"), `reminder.png${q}`, "No image");
+          setPreviewBoxImage(document.getElementById("reminderIconPreview"), `icon-192.png${q}`, "Default");
+        } else {
+          setPreviewBoxImage(document.getElementById("reminderHeaderPreview"), null, "None");
+          setPreviewBoxImage(document.getElementById("reminderIconPreview"), "icon-192.png", "Default");
+        }
+      }
+    }
+
+    function loadImageFromFile(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error("Could not read file"));
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = () => resolve(img);
+          img.onerror = () => reject(new Error("Unsupported or corrupt image file"));
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function renderCanvasMainPng(img, maxDim) {
+      const w = img.naturalWidth || img.width || 512;
+      const h = img.naturalHeight || img.height || 512;
+      const scale = Math.min(1, maxDim / Math.max(w, h));
+      const tw = Math.max(1, Math.round(w * scale));
+      const th = Math.max(1, Math.round(h * scale));
+      const c = document.createElement("canvas");
+      c.width = tw;
+      c.height = th;
+      const ctx = c.getContext("2d");
+      ctx.drawImage(img, 0, 0, tw, th);
+      return c.toDataURL("image/png");
+    }
+
+    function renderCanvasSquarePng(img, size, maskable) {
+      const w = img.naturalWidth || img.width || size;
+      const h = img.naturalHeight || img.height || size;
+      const side = Math.min(w, h);
+      const sx = Math.floor((w - side) / 2);
+      const sy = Math.floor((h - side) / 2);
+      const c = document.createElement("canvas");
+      c.width = size;
+      c.height = size;
+      const ctx = c.getContext("2d");
+      if (maskable) {
+        ctx.fillStyle = "#0d1117";
+        ctx.fillRect(0, 0, size, size);
+        const inner = Math.round(size * 0.8);
+        const off = Math.floor((size - inner) / 2);
+        ctx.drawImage(img, sx, sy, side, side, off, off, inner, inner);
+      } else {
+        ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
+      }
+      return c.toDataURL("image/png");
+    }
+
+    async function purgeCachedIconAssets() {
+      try {
+        if (!("caches" in window)) return;
+        const keys = await caches.keys();
+        const targets = ["/manifest.json", "/reminder.png", "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png", "/apple-touch-icon.png"];
+        await Promise.all(keys.map(async (k) => {
+          const cache = await caches.open(k);
+          const reqs = await cache.keys();
+          await Promise.all(reqs.map((r) => {
+            try {
+              const p = new URL(r.url).pathname;
+              if (targets.some((t) => p.endsWith(t))) return cache.delete(r);
+            } catch {}
+            return null;
+          }));
+        }));
+      } catch {}
+    }
+
+    document.getElementById("btnChooseReminderPic").onclick = () => {
+      document.getElementById("reminderFileInput").click();
+    };
+
+    document.getElementById("reminderFileInput").addEventListener("change", async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      if (!file.type || !file.type.startsWith("image/")) {
+        setReminderMsg("Please choose an image file (PNG, JPEG, or WebP).", "err");
+        return;
+      }
+      try {
+        setReminderMsg("Preparing preview…", "");
+        const img = await loadImageFromFile(file);
+        const imageDataUrl = renderCanvasMainPng(img, 1024);
+        const icons = {
+          "192": renderCanvasSquarePng(img, 192, false),
+          "512": renderCanvasSquarePng(img, 512, false),
+          "maskable512": renderCanvasSquarePng(img, 512, true),
+          "apple180": renderCanvasSquarePng(img, 180, false)
+        };
+        pendingReminderPayload = { imageDataUrl, icons };
+        setPreviewBoxImage(document.getElementById("reminderHeaderPreview"), imageDataUrl, "Preview");
+        setPreviewBoxImage(document.getElementById("reminderIconPreview"), icons["192"], "App Icon");
+        document.getElementById("btnSaveReminderPic").disabled = false;
+        setReminderMsg(`Ready to save "${file.name}". Click Save Picture to apply.`, "");
+      } catch (err) {
+        pendingReminderPayload = null;
+        document.getElementById("btnSaveReminderPic").disabled = true;
+        setReminderMsg(err?.message || "Could not process image", "err");
+      } finally {
+        e.target.value = "";
+      }
+    });
+
+    document.getElementById("btnSaveReminderPic").onclick = async () => {
+      if (!pendingReminderPayload) return;
+      const saveBtn = document.getElementById("btnSaveReminderPic");
+      saveBtn.disabled = true;
+      setReminderMsg("Saving picture…", "");
+      try {
+        const res = await fetch("/api/profile/reminder-image", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(pendingReminderPayload)
+        });
+        const out = await res.json();
+        if (!res.ok) throw new Error(out.error || "Could not save picture");
+        pendingReminderPayload = null;
+        if (me) me.reminderImage = out.reminderImage;
+        await purgeCachedIconAssets();
+        if (window.LIFEOS_REMINDER) {
+          window.LIFEOS_REMINDER.refresh(out.reminderImage, me && me.user);
+        }
+        renderReminderPicturePanel(me);
+        setReminderMsg("Saved! Your reminder picture and app icon are updated.", "ok");
+        showToast("Reminder picture & app icon saved");
+      } catch (err) {
+        saveBtn.disabled = false;
+        setReminderMsg(err?.message || "Failed to save picture", "err");
+      }
+    };
+
+    document.getElementById("btnResetReminderPic").onclick = async () => {
+      const resetBtn = document.getElementById("btnResetReminderPic");
+      resetBtn.disabled = true;
+      setReminderMsg("Resetting picture…", "");
+      try {
+        const res = await fetch("/api/profile/reminder-image", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ reset: true })
+        });
+        const out = await res.json();
+        if (!res.ok) throw new Error(out.error || "Could not reset picture");
+        pendingReminderPayload = null;
+        if (me) me.reminderImage = out.reminderImage;
+        await purgeCachedIconAssets();
+        if (window.LIFEOS_REMINDER) {
+          window.LIFEOS_REMINDER.refresh(out.reminderImage, me && me.user);
+        }
+        renderReminderPicturePanel(me);
+        setReminderMsg("Restored default reminder picture and app icon.", "ok");
+        showToast("Restored default picture");
+      } catch (err) {
+        resetBtn.disabled = false;
+        setReminderMsg(err?.message || "Failed to reset picture", "err");
+      }
     };
 
     document.getElementById("btnReload").onclick = () => loadAll(true);

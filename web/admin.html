@@ -320,6 +320,29 @@
     .prompt-privacy-box p { font-size: 12.5px; color: var(--text-muted); }
     .prompt-status-pills { display: flex; flex-wrap: wrap; gap: 6px; }
 
+    .reminder-editor {
+      display: flex; flex-wrap: wrap; gap: 16px; align-items: center;
+      padding: 14px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border);
+    }
+    .reminder-previews { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+    .reminder-preview-card { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+    .reminder-preview-label {
+      font-size: 11px; color: var(--text-muted); font-weight: 600;
+      text-transform: uppercase; letter-spacing: 0.4px;
+    }
+    .reminder-preview-box {
+      width: 84px; height: 84px; border-radius: 10px; border: 1px solid var(--border);
+      background: var(--surface); display: flex; align-items: center; justify-content: center;
+      overflow: hidden; color: var(--text-muted); font-size: 11px; text-align: center; padding: 4px;
+    }
+    .reminder-preview-box.app-icon {
+      border-radius: 20px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+    }
+    .reminder-preview-box img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .reminder-preview-box.header-sample img { object-fit: contain; }
+    .reminder-controls { flex: 1; min-width: 220px; display: flex; flex-direction: column; gap: 10px; }
+    .reminder-hint { font-size: 11.5px; color: var(--text-muted); line-height: 1.45; }
+
     .toast {
       position: fixed; bottom: 18px; right: 18px; background: var(--surface-2); border: 1px solid var(--accent);
       color: var(--text); padding: 8px 14px; border-radius: 8px; font-size: 12px; font-weight: 600;
@@ -367,6 +390,49 @@
     </section>
 
     <main class="admin-grid" id="adminMain" style="display:none;">
+      <!-- Reminder & App Icon -->
+      <section class="card span-2" id="adminReminderCard">
+        <div class="card-head">
+          <h2>Reminder &amp; App Icon</h2>
+          <span class="badge accent" id="adminReminderBadge">Loading...</span>
+        </div>
+        <p class="card-desc">
+          Upload a custom picture for your profile, the shared household default, or a child login view. It appears as the top-bar reminder thumbnail, browser tab icon, and home-screen app icon.
+        </p>
+        <div class="field" style="max-width:360px;">
+          <label for="adminReminderTarget">Profile</label>
+          <select id="adminReminderTarget"></select>
+        </div>
+        <div class="reminder-editor">
+          <div class="reminder-previews">
+            <div class="reminder-preview-card">
+              <div class="reminder-preview-box header-sample" id="adminReminderHeaderPreview">
+                <span>None</span>
+              </div>
+              <span class="reminder-preview-label">Reminder</span>
+            </div>
+            <div class="reminder-preview-card">
+              <div class="reminder-preview-box app-icon" id="adminReminderIconPreview">
+                <span>Default</span>
+              </div>
+              <span class="reminder-preview-label">App Icon</span>
+            </div>
+          </div>
+          <div class="reminder-controls">
+            <input type="file" id="adminReminderFileInput" accept="image/*" style="display:none;" />
+            <div class="actions-row left">
+              <button type="button" id="btnAdminChooseReminderPic">Choose Picture…</button>
+              <button type="button" class="primary" id="btnAdminSaveReminderPic" disabled>Save Picture</button>
+              <button type="button" id="btnAdminResetReminderPic" disabled>Use Shared Default</button>
+            </div>
+            <div class="msg-line" id="adminReminderMsg"></div>
+            <div class="reminder-hint">
+              Supports PNG, JPEG, or WebP. Automatically cropped to square for the app icon while keeping the full image for the reminder. On iOS/Android, re-add the home-screen shortcut if your phone caches the previous launcher icon.
+            </div>
+          </div>
+        </div>
+      </section>
+
       <!-- Admin PIN Security -->
       <section class="card">
         <div class="card-head">
@@ -1126,6 +1192,7 @@
 
         loadAuditPreview();
         loadPromptContext();
+        loadAdminReminderImages();
       } catch {
         setSyncPill(false, "○ Offline");
       }
@@ -1204,6 +1271,7 @@
         showToast(out.hasPin ? "Admin PIN updated" : "Admin PIN removed");
         loadAuditPreview();
         loadPromptContext();
+        loadAdminReminderImages();
       } catch {
         msg.className = "msg-line err";
         msg.textContent = "Server error updating PIN";
@@ -1275,6 +1343,7 @@
         showToast("Household metadata saved");
         loadAuditPreview();
         loadPromptContext();
+        loadAdminReminderImages();
       } catch {
         msg.className = "msg-line err";
         msg.textContent = "Server error saving metadata";
@@ -1523,6 +1592,7 @@
         showToast("Child added");
         loadAuditPreview();
         loadPromptContext();
+        loadAdminReminderImages();
       } catch {
         msg.className = "msg-line err";
         msg.textContent = "Server error adding child";
@@ -1574,6 +1644,265 @@
         localStorage.removeItem("lifeos_ios_install_dismissed");
       } catch {}
       window.location.reload();
+    };
+
+    // Admin Reminder & App Icon management
+    let adminReminderTargets = [];
+    let selectedReminderTargetId = "";
+    let pendingAdminReminderPayload = null;
+
+    function setAdminReminderMsg(text, kind) {
+      const el = $("adminReminderMsg");
+      if (!el) return;
+      el.textContent = text || "";
+      el.className = "msg-line" + (kind ? ` ${kind}` : "");
+    }
+
+    function setAdminPreviewImg(boxEl, src, fallbackText) {
+      if (!boxEl) return;
+      boxEl.innerHTML = "";
+      if (!src) {
+        const sp = document.createElement("span");
+        sp.textContent = fallbackText;
+        boxEl.appendChild(sp);
+        return;
+      }
+      const img = document.createElement("img");
+      img.src = src;
+      img.alt = fallbackText;
+      img.onerror = () => { boxEl.innerHTML = `<span>${esc(fallbackText)}</span>`; };
+      boxEl.appendChild(img);
+    }
+
+    function getSelectedReminderTarget() {
+      return adminReminderTargets.find((t) => t.id === selectedReminderTargetId) || adminReminderTargets[0] || null;
+    }
+
+    function renderAdminReminderPanel() {
+      const sel = $("adminReminderTarget");
+      const badge = $("adminReminderBadge");
+      const saveBtn = $("btnAdminSaveReminderPic");
+      const resetBtn = $("btnAdminResetReminderPic");
+      if (!sel) return;
+
+      sel.innerHTML = adminReminderTargets.map((t) =>
+        `<option value="${esc(t.id)}">${esc(t.label)}</option>`
+      ).join("");
+      const active = getSelectedReminderTarget();
+      if (!active) {
+        if (badge) badge.textContent = "Unavailable";
+        if (saveBtn) saveBtn.disabled = true;
+        if (resetBtn) resetBtn.disabled = true;
+        return;
+      }
+      selectedReminderTargetId = active.id;
+      sel.value = active.id;
+
+      const info = active.info || { source: "none", hasCustom: false, hasShared: false, version: 0 };
+      const statusLabel = active.role === "shared"
+        ? (info.hasShared ? "Active" : "None")
+        : (info.source === "custom" ? "Custom" : (info.source === "shared" ? "Shared Default" : "Default Compass"));
+      if (badge) badge.textContent = `${active.label.split(" (")[0]} · ${statusLabel}`;
+
+      if (resetBtn) {
+        if (active.role === "shared") {
+          resetBtn.textContent = "Remove Shared Picture";
+          resetBtn.disabled = !info.hasShared;
+        } else {
+          resetBtn.textContent = info.hasShared ? "Use Shared Default" : "Reset to Default Icon";
+          resetBtn.disabled = !info.hasCustom;
+        }
+      }
+      if (saveBtn && !pendingAdminReminderPayload) {
+        saveBtn.disabled = true;
+      }
+      if (!pendingAdminReminderPayload) {
+        const qs = [`u=${encodeURIComponent(active.id)}`];
+        if (info.version) qs.push(`v=${encodeURIComponent(info.version)}`);
+        const q = `?${qs.join("&")}`;
+        if (info.source !== "none") {
+          setAdminPreviewImg($("adminReminderHeaderPreview"), `reminder.png${q}`, "None");
+          setAdminPreviewImg($("adminReminderIconPreview"), `icon-192.png${q}`, "Default");
+        } else {
+          setAdminPreviewImg($("adminReminderHeaderPreview"), null, "None");
+          setAdminPreviewImg($("adminReminderIconPreview"), "icon-192.png", "Default");
+        }
+      }
+    }
+
+    async function loadAdminReminderImages() {
+      try {
+        const res = await fetch("/api/admin/reminder-images", { cache: "no-store" });
+        if (!res.ok) return;
+        const out = await res.json();
+        adminReminderTargets = Array.isArray(out.targets) ? out.targets : [];
+        if (!selectedReminderTargetId && adminReminderTargets.length) {
+          selectedReminderTargetId = adminReminderTargets[0].id;
+        }
+        renderAdminReminderPanel();
+      } catch {}
+    }
+
+    function loadAdminImageFile(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error("Could not read file"));
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = () => resolve(img);
+          img.onerror = () => reject(new Error("Unsupported or corrupt image file"));
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function renderAdminCanvasMainPng(img, maxDim) {
+      const w = img.naturalWidth || img.width || 512;
+      const h = img.naturalHeight || img.height || 512;
+      const scale = Math.min(1, maxDim / Math.max(w, h));
+      const c = document.createElement("canvas");
+      c.width = Math.max(1, Math.round(w * scale));
+      c.height = Math.max(1, Math.round(h * scale));
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      return c.toDataURL("image/png");
+    }
+
+    function renderAdminCanvasSquarePng(img, size, maskable) {
+      const w = img.naturalWidth || img.width || size;
+      const h = img.naturalHeight || img.height || size;
+      const side = Math.min(w, h);
+      const sx = Math.floor((w - side) / 2);
+      const sy = Math.floor((h - side) / 2);
+      const c = document.createElement("canvas");
+      c.width = size;
+      c.height = size;
+      const ctx = c.getContext("2d");
+      if (maskable) {
+        ctx.fillStyle = "#0d1117";
+        ctx.fillRect(0, 0, size, size);
+        const inner = Math.round(size * 0.8);
+        const off = Math.floor((size - inner) / 2);
+        ctx.drawImage(img, sx, sy, side, side, off, off, inner, inner);
+      } else {
+        ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
+      }
+      return c.toDataURL("image/png");
+    }
+
+    async function purgeAdminCachedIcons() {
+      try {
+        if (!("caches" in window)) return;
+        const keys = await caches.keys();
+        const targets = ["/manifest.json", "/reminder.png", "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png", "/apple-touch-icon.png"];
+        await Promise.all(keys.map(async (k) => {
+          const cache = await caches.open(k);
+          const reqs = await cache.keys();
+          await Promise.all(reqs.map((r) => {
+            try {
+              const p = new URL(r.url).pathname;
+              if (targets.some((t) => p.endsWith(t))) return cache.delete(r);
+            } catch {}
+            return null;
+          }));
+        }));
+      } catch {}
+    }
+
+    $("adminReminderTarget").addEventListener("change", (e) => {
+      selectedReminderTargetId = e.target.value;
+      pendingAdminReminderPayload = null;
+      setAdminReminderMsg("", "");
+      renderAdminReminderPanel();
+    });
+
+    $("btnAdminChooseReminderPic").onclick = () => $("adminReminderFileInput").click();
+
+    $("adminReminderFileInput").addEventListener("change", async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      if (!file.type || !file.type.startsWith("image/")) {
+        setAdminReminderMsg("Please choose an image file (PNG, JPEG, or WebP).", "err");
+        return;
+      }
+      try {
+        setAdminReminderMsg("Preparing preview…", "");
+        const img = await loadAdminImageFile(file);
+        const imageDataUrl = renderAdminCanvasMainPng(img, 1024);
+        const icons = {
+          "192": renderAdminCanvasSquarePng(img, 192, false),
+          "512": renderAdminCanvasSquarePng(img, 512, false),
+          "maskable512": renderAdminCanvasSquarePng(img, 512, true),
+          "apple180": renderAdminCanvasSquarePng(img, 180, false)
+        };
+        pendingAdminReminderPayload = { imageDataUrl, icons };
+        setAdminPreviewImg($("adminReminderHeaderPreview"), imageDataUrl, "Preview");
+        setAdminPreviewImg($("adminReminderIconPreview"), icons["192"], "App Icon");
+        $("btnAdminSaveReminderPic").disabled = false;
+        setAdminReminderMsg(`Ready to save "${file.name}". Click Save Picture to apply.`, "");
+      } catch (err) {
+        pendingAdminReminderPayload = null;
+        $("btnAdminSaveReminderPic").disabled = true;
+        setAdminReminderMsg(err?.message || "Could not process image", "err");
+      } finally {
+        e.target.value = "";
+      }
+    });
+
+    $("btnAdminSaveReminderPic").onclick = async () => {
+      const active = getSelectedReminderTarget();
+      if (!active || !pendingAdminReminderPayload) return;
+      $("btnAdminSaveReminderPic").disabled = true;
+      setAdminReminderMsg("Saving picture…", "");
+      try {
+        const res = await fetch("/api/profile/reminder-image", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ target: active.id, ...pendingAdminReminderPayload })
+        });
+        const out = await res.json();
+        if (!res.ok) throw new Error(out.error || "Could not save picture");
+        pendingAdminReminderPayload = null;
+        await purgeAdminCachedIcons();
+        await loadAdminReminderImages();
+        if (window.LIFEOS_REMINDER && currentMe && (active.id === currentMe.user || active.role === "shared")) {
+          const selfTarget = adminReminderTargets.find((t) => t.id === currentMe.user);
+          window.LIFEOS_REMINDER.refresh(selfTarget ? selfTarget.info : out.reminderImage, currentMe.user);
+        }
+        setAdminReminderMsg("Saved! Reminder picture and app icon updated.", "ok");
+        showToast("Reminder picture & app icon saved");
+      } catch (err) {
+        $("btnAdminSaveReminderPic").disabled = false;
+        setAdminReminderMsg(err?.message || "Failed to save picture", "err");
+      }
+    };
+
+    $("btnAdminResetReminderPic").onclick = async () => {
+      const active = getSelectedReminderTarget();
+      if (!active) return;
+      $("btnAdminResetReminderPic").disabled = true;
+      setAdminReminderMsg("Resetting picture…", "");
+      try {
+        const res = await fetch("/api/profile/reminder-image", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ target: active.id, reset: true })
+        });
+        const out = await res.json();
+        if (!res.ok) throw new Error(out.error || "Could not reset picture");
+        pendingAdminReminderPayload = null;
+        await purgeAdminCachedIcons();
+        await loadAdminReminderImages();
+        if (window.LIFEOS_REMINDER && currentMe && (active.id === currentMe.user || active.role === "shared")) {
+          const selfTarget = adminReminderTargets.find((t) => t.id === currentMe.user);
+          window.LIFEOS_REMINDER.refresh(selfTarget ? selfTarget.info : out.reminderImage, currentMe.user);
+        }
+        setAdminReminderMsg("Restored default reminder picture and app icon.", "ok");
+        showToast("Restored default picture");
+      } catch (err) {
+        $("btnAdminResetReminderPic").disabled = false;
+        setAdminReminderMsg(err?.message || "Failed to reset picture", "err");
+      }
     };
 
     window.addEventListener("DOMContentLoaded", async () => {

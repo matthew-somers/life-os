@@ -1,7 +1,15 @@
 /* Life OS Service Worker — offline app shell caching.
  * Never caches /api/* responses (handled by server.py or lifeos-local.js IndexedDB).
  */
-const CACHE_NAME = "lifeos-shell-v70";
+const CACHE_NAME = "lifeos-shell-v71";
+const DYNAMIC_ICON_PATHS = new Set([
+  "/manifest.json",
+  "/reminder.png",
+  "/icon-192.png",
+  "/icon-512.png",
+  "/icon-maskable-512.png",
+  "/apple-touch-icon.png"
+]);
 const APP_SHELL = [
   "./",
   "./login.html",
@@ -82,6 +90,26 @@ self.addEventListener("fetch", (event) => {
 
   // Never cache /api/* responses in the service worker (handled by lifeos-local.js IndexedDB).
   if (url.pathname.includes("/api/")) {
+    return;
+  }
+
+  // Per-user dynamic manifest, reminder image, and app icons: network-first so switching
+  // profiles or uploading a new picture updates immediately without stale cached icons.
+  if (DYNAMIC_ICON_PATHS.has(url.pathname)) {
+    event.respondWith((async () => {
+      try {
+        const netRes = await fetch(new Request(req.url, { method: "GET", credentials: "same-origin", cache: "no-cache" }));
+        if (netRes && netRes.ok && !netRes.redirected && netRes.type === "basic") {
+          const copy = netRes.clone();
+          caches.open(CACHE_NAME).then((c) => c.put(req, copy)).catch(() => {});
+        }
+        return netRes;
+      } catch {
+        const cached = await caches.match(req);
+        if (cached) return cached;
+        return new Response("Offline", { status: 503, statusText: "Offline" });
+      }
+    })());
     return;
   }
 

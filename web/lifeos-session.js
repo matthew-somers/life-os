@@ -2279,7 +2279,13 @@
       const link = document.createElement("link");
       link.rel = "manifest";
       link.href = "manifest.json";
+      link.crossOrigin = "use-credentials";
       document.head.appendChild(link);
+    } else {
+      const link = document.querySelector('link[rel="manifest"]');
+      if (link && !link.getAttribute("crossorigin")) {
+        link.crossOrigin = "use-credentials";
+      }
     }
     if (!document.querySelector('link[rel="apple-touch-icon"]')) {
       const icon = document.createElement("link");
@@ -2960,6 +2966,56 @@
     });
   }
 
+  function applyReminderImageMeta(info, userId) {
+    const ver = info && info.version ? String(info.version) : "";
+    const hasImg = !info || info.source !== "none";
+    const qsParts = [];
+    if (userId) qsParts.push(`u=${encodeURIComponent(userId)}`);
+    if (ver) qsParts.push(`v=${encodeURIComponent(ver)}`);
+    const qs = qsParts.length ? `?${qsParts.join("&")}` : "";
+
+    const manifestLink = document.querySelector('link[rel="manifest"]');
+    if (manifestLink) {
+      manifestLink.crossOrigin = "use-credentials";
+      manifestLink.href = `manifest.json${qs}`;
+    }
+
+    const appleIcon = document.querySelector('link[rel="apple-touch-icon"]');
+    if (appleIcon) {
+      appleIcon.href = `apple-touch-icon.png${qs}`;
+    }
+
+    const pngFavicon = document.querySelector('link[rel="icon"][type="image/png"]');
+    if (pngFavicon) {
+      if (hasImg) {
+        pngFavicon.href = `reminder.png${qs}`;
+      } else {
+        pngFavicon.href = `icon-192.png${qs}`;
+      }
+    }
+
+    const thumbUrl = `reminder.png${qs}`;
+    document.querySelectorAll("img.reminder-thumb").forEach(img => {
+      const parentA = img.closest("a");
+      if (parentA) parentA.href = thumbUrl;
+      if (hasImg) {
+        img.style.display = "";
+        img.onerror = () => { img.style.display = "none"; };
+        if (img.getAttribute("src") !== thumbUrl) {
+          img.src = thumbUrl;
+        }
+      } else {
+        img.style.display = "none";
+      }
+    });
+  }
+
+  window.LIFEOS_REMINDER = {
+    refresh(info, userId) {
+      applyReminderImageMeta(info, userId);
+    }
+  };
+
   window.LIFEOS_CONTEXT = (async function initSession() {
     injectStyles();
     applyThemeState();
@@ -2992,6 +3048,7 @@
         return null;
       }
       syncNavAndLabels(me, household);
+      applyReminderImageMeta(me.reminderImage, me.user);
       renderProfilePill(me, household);
       renderMobileBar(me, household);
       renderIosInstallHint(me);
