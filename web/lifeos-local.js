@@ -1092,7 +1092,7 @@
       maybeAdd("General Exercise Notes", String(exDoc.notes || "").trim(), "exercises.html", "Exercises");
     }
 
-    const mhDoc = await dbGet("shared/mental_health.json", { version: 1, updatedAt: null, entries: [] });
+    const mhDoc = await dbGet("shared/mental_health.json", { version: 1, updatedAt: null, entries: [], spirals: [] });
     (mhDoc.entries || []).forEach(item => {
       if (!item) return;
       const title = String(item.title || "").trim();
@@ -1103,6 +1103,26 @@
       const heading = title || feelingsS || (dateS ? `Mental Health Note (${dateS})` : "Mental Health Note");
       const snippet = [authorS, dateS, title ? feelingsS : "", tagsS, String(item.body || "").trim()].filter(Boolean).join(" · ");
       maybeAdd(heading, snippet || "Mental health note", "mental-health.html", "Mental Health");
+    });
+    (mhDoc.spirals || []).forEach(item => {
+      if (!item) return;
+      const trigger = String(item.trigger || "").trim();
+      const patternsS = (item.patterns || []).filter(Boolean).join(", ");
+      const helpedS = (item.helped || []).filter(Boolean).join(", ");
+      const tagsS = (item.tags || []).filter(Boolean).join(", ");
+      const authorS = String(item.authorName || item.author || "").trim();
+      const dateS = String(item.date || "").trim();
+      const heading = trigger || patternsS || (dateS ? `Thought Spiral (${dateS})` : "Thought Spiral");
+      const snippet = [
+        authorS,
+        dateS,
+        patternsS,
+        String(item.thought || "").trim(),
+        String(item.reframe || "").trim(),
+        helpedS,
+        tagsS
+      ].filter(Boolean).join(" · ");
+      maybeAdd(heading, snippet || "Thought spiral entry", "mental-health.html#spirals", "Mental Health · Thought Spirals");
     });
 
     const refDoc = await dbGet("shared/references.json", defaultReferences());

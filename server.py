@@ -2137,6 +2137,23 @@ def summarize_shared_change(hh: dict, area: str, old_data: dict, new_data: dict)
                 d = str(item.get("date") or "").strip()
                 d_label = f" ({d})" if d else ""
                 details.append(f"Removed mental health note{d_label}")
+        old_s = {str(s.get("id")): s for s in (old_data.get("spirals") or []) if isinstance(s, dict) and s.get("id")}
+        new_s = {str(s.get("id")): s for s in (new_data.get("spirals") or []) if isinstance(s, dict) and s.get("id")}
+        for sid, item in new_s.items():
+            d = str(item.get("date") or "").strip()
+            author = _trunc(item.get("authorName") or item.get("author") or "", 30)
+            status = str(item.get("status") or "").strip()
+            meta_parts = [p for p in (author, status, d) if p]
+            meta_s = f" ({' · '.join(meta_parts)})" if meta_parts else ""
+            if sid not in old_s:
+                details.append(f"Logged thought spiral{meta_s}")
+            elif _strip_meta(old_s[sid]) != _strip_meta(item):
+                details.append(f"Updated thought spiral{meta_s}")
+        for sid, item in old_s.items():
+            if sid not in new_s:
+                d = str(item.get("date") or "").strip()
+                d_label = f" ({d})" if d else ""
+                details.append(f"Removed thought spiral{d_label}")
         summary = details[0] if len(details) == 1 else f"Updated Mental Health ({len(details) or 1} changes)"
         return summary, details
 
@@ -4021,6 +4038,7 @@ def default_mental_health_data() -> dict:
         "version": 1,
         "updatedAt": None,
         "entries": [],
+        "spirals": [],
     }
 
 
@@ -4513,6 +4531,29 @@ def run_global_search(hh: dict, user: str, member: dict | None, query: str, limi
             if p
         )
         maybe_add(heading, snippet or "Mental health note", "mental-health.html", "Mental Health")
+    for item in (mh_doc.get("spirals") or []):
+        if not isinstance(item, dict):
+            continue
+        trigger = str(item.get("trigger") or "").strip()
+        patterns_s = ", ".join(str(p).strip() for p in (item.get("patterns") or []) if str(p or "").strip())
+        helped_s = ", ".join(str(h).strip() for h in (item.get("helped") or []) if str(h or "").strip())
+        tags_s = ", ".join(str(t).strip() for t in (item.get("tags") or []) if str(t or "").strip())
+        author_s = str(item.get("authorName") or item.get("author") or "").strip()
+        date_s = str(item.get("date") or "").strip()
+        heading = trigger or patterns_s or (f"Thought Spiral ({date_s})" if date_s else "Thought Spiral")
+        snippet = " · ".join(
+            p for p in (
+                author_s,
+                date_s,
+                patterns_s,
+                str(item.get("thought") or "").strip(),
+                str(item.get("reframe") or "").strip(),
+                helped_s,
+                tags_s,
+            )
+            if p
+        )
+        maybe_add(heading, snippet or "Thought spiral entry", "mental-health.html#spirals", "Mental Health · Thought Spirals")
 
     # Shared: References
     ref_doc = load_json(REFERENCES_FILE, default_references_data())
@@ -5457,6 +5498,7 @@ def _merge_sync_json(rel_key: str, existing: dict, incoming: dict) -> dict:
         ],
         "mental_health.json": [
             ("entries", ("id", "date+createdAt")),
+            ("spirals", ("id", "date+createdAt")),
         ],
         "intimacy.json": [
             ("entries", ("id", "date+createdAt")),

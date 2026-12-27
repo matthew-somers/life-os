@@ -128,6 +128,30 @@
     .sub-tab:hover { color: var(--text); background: var(--surface-2); border-color: var(--border); }
     .sub-tab.active { color: var(--accent); background: var(--accent-soft); border-color: var(--accent); }
 
+    .inner-tabs {
+      display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px;
+    }
+    .inner-tab-btn {
+      background: var(--surface); border: 1px solid var(--border); color: var(--text-muted);
+      padding: 8px 14px; border-radius: var(--radius); font-size: 13.5px; font-weight: 600;
+      display: inline-flex; align-items: center; gap: 8px; transition: all 0.14s;
+    }
+    .inner-tab-btn:hover { color: var(--text); border-color: var(--border-hover); }
+    .inner-tab-btn.active {
+      background: var(--teal-soft); color: var(--teal); border-color: var(--teal);
+    }
+    .inner-tab-btn.active.spiral-tab {
+      background: var(--purple-soft); color: var(--purple); border-color: var(--purple);
+    }
+    .inner-tab-count {
+      font-family: var(--mono); font-size: 11px; font-weight: 700;
+      padding: 1px 7px; border-radius: 99px;
+      background: var(--surface-2); color: var(--text-muted);
+    }
+    .inner-tab-btn.active .inner-tab-count {
+      background: rgba(255, 255, 255, 0.12); color: inherit;
+    }
+
     .kpi-grid {
       display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
       gap: 12px; margin-bottom: 16px;
@@ -138,6 +162,9 @@
     }
     .kpi-card.accent-top { border-top-color: var(--accent); }
     .kpi-card.purple-top { border-top-color: var(--purple); }
+    .kpi-card.green-top { border-top-color: var(--green); }
+    .kpi-card.yellow-top { border-top-color: var(--yellow); }
+    .kpi-card.red-top { border-top-color: var(--red); }
     .kpi-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
     .kpi-val { font-size: 20px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
     .kpi-sub { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
@@ -147,6 +174,7 @@
       padding: 16px; margin-bottom: 16px;
     }
     .card.compose-card { border-top: 3px solid var(--teal); }
+    .card.spiral-card { border-top: 3px solid var(--purple); }
 
     .compose-header {
       display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
@@ -155,6 +183,9 @@
     .compose-header h2 { font-size: 15px; font-weight: 650; }
     .compose-meta-row {
       display: grid; grid-template-columns: minmax(150px, 1fr) 155px 125px; gap: 10px; margin-bottom: 12px;
+    }
+    .spiral-meta-row {
+      display: grid; grid-template-columns: minmax(140px, 1fr) 150px 120px 145px; gap: 10px; margin-bottom: 12px;
     }
     .field-group label {
       display: block; font-size: 11.5px; font-weight: 600; color: var(--text-muted);
@@ -178,6 +209,78 @@
     .chip-btn.selected {
       background: var(--teal-soft); color: var(--teal); border-color: var(--teal); font-weight: 600;
     }
+    .chip-btn.selected-purple {
+      background: var(--purple-soft); color: var(--purple); border-color: var(--purple); font-weight: 600;
+    }
+    .chip-btn.selected-green {
+      background: var(--green-soft); color: var(--green); border-color: var(--green); font-weight: 600;
+    }
+    .chip-btn.selected-yellow {
+      background: var(--yellow-soft); color: var(--yellow); border-color: var(--yellow); font-weight: 600;
+    }
+    .chip-btn.selected-red {
+      background: var(--red-soft); color: var(--red); border-color: var(--red); font-weight: 600;
+    }
+
+    .intensity-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px;
+    }
+    .intensity-box {
+      background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px;
+    }
+    .intensity-row {
+      display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px;
+    }
+    .int-btn {
+      width: 30px; height: 28px; padding: 0; border-radius: 6px; font-size: 12px; font-weight: 600;
+      font-family: var(--mono); background: var(--surface); border: 1px solid var(--border); color: var(--text-muted);
+      display: inline-flex; align-items: center; justify-content: center;
+    }
+    .int-btn:hover { color: var(--text); border-color: var(--border-hover); }
+    .int-btn.sel-low { background: var(--green-soft); color: var(--green); border-color: var(--green); }
+    .int-btn.sel-mid { background: var(--yellow-soft); color: var(--yellow); border-color: var(--yellow); }
+    .int-btn.sel-high { background: var(--red-soft); color: var(--red); border-color: var(--red); }
+
+    .spiral-badge {
+      font-size: 11.5px; font-weight: 650; padding: 2px 8px; border-radius: 99px;
+      font-family: var(--mono);
+    }
+    .spiral-badge.status-active { background: var(--yellow-soft); color: var(--yellow); }
+    .spiral-badge.status-resolved { background: var(--green-soft); color: var(--green); }
+    .spiral-badge.int-low { background: var(--green-soft); color: var(--green); }
+    .spiral-badge.int-mid { background: var(--yellow-soft); color: var(--yellow); }
+    .spiral-badge.int-high { background: var(--red-soft); color: var(--red); }
+    .spiral-badge.dur { background: var(--surface-2); color: var(--text-muted); border: 1px solid var(--border); }
+
+    .spiral-trigger-line {
+      font-size: 13.5px; margin-bottom: 8px; color: var(--text);
+    }
+    .spiral-trigger-label {
+      font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;
+      color: var(--yellow); margin-right: 6px;
+    }
+    .spiral-section-label {
+      font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;
+      color: var(--text-muted); margin-bottom: 4px;
+    }
+    .pattern-pill {
+      font-size: 11.5px; font-weight: 600; padding: 2px 9px; border-radius: 99px;
+      background: var(--purple-soft); color: var(--purple); border: 1px solid transparent;
+      cursor: pointer;
+    }
+    .pattern-pill:hover { border-color: var(--purple); }
+    .helped-pill {
+      font-size: 11.5px; font-weight: 600; padding: 2px 9px; border-radius: 99px;
+      background: var(--green-soft); color: var(--green); border: 1px solid transparent;
+    }
+    .spiral-reframe-box {
+      margin-top: 10px; padding: 10px 12px; border-radius: 8px;
+      background: var(--surface-2); border-left: 3px solid var(--green);
+    }
+    .spiral-reframe-box .spiral-section-label { color: var(--green); }
+    .spiral-helped-wrap { margin-top: 10px; }
+    .spiral-helped-notes { font-size: 13px; color: var(--text-muted); margin-top: 5px; white-space: pre-wrap; }
+    .compose-body.compact { min-height: 82px; }
     .mood-btn {
       background: var(--surface-2); border: 1px solid var(--border); color: var(--text-muted);
       padding: 4px 10px; border-radius: 7px; font-size: 12.5px; font-weight: 500;
@@ -290,7 +393,7 @@
 
     @media (max-width: 640px) {
       body { padding: 14px; }
-      .compose-meta-row, .compose-inline-row { grid-template-columns: 1fr; }
+      .compose-meta-row, .spiral-meta-row, .compose-inline-row, .intensity-grid { grid-template-columns: 1fr; }
       input, select, textarea { font-size: 16px; }
     }
   </style>
@@ -324,6 +427,18 @@
       <a href="intimacy.html" class="sub-tab">Intimacy</a>
     </nav>
 
+    <div class="inner-tabs" role="tablist" aria-label="Mental Health views">
+      <button type="button" class="inner-tab-btn active" id="tabNotes" role="tab" aria-selected="true">
+        <span>Notes &amp; Feelings</span>
+        <span class="inner-tab-count" id="notesCount">0</span>
+      </button>
+      <button type="button" class="inner-tab-btn spiral-tab" id="tabSpirals" role="tab" aria-selected="false">
+        <span>Thought Spiral Tracker</span>
+        <span class="inner-tab-count" id="spiralsCount">0</span>
+      </button>
+    </div>
+
+    <div id="notesView">
     <section class="kpi-grid" id="kpiGrid" style="display:none;">
       <div class="kpi-card">
         <div class="kpi-label">Total Check-Ins</div>
@@ -417,6 +532,163 @@
     </div>
 
     <div id="entriesContainer"></div>
+    </div>
+
+    <div id="spiralsView" style="display:none;">
+      <section class="kpi-grid" id="spiralKpiGrid" style="display:none;">
+        <div class="kpi-card purple-top">
+          <div class="kpi-label">Spirals (30d / Total)</div>
+          <div class="kpi-val" id="kpiSpiralCount">0</div>
+          <div class="kpi-sub" id="kpiSpiralCountSub">Tracked episodes</div>
+        </div>
+        <div class="kpi-card green-top">
+          <div class="kpi-label">Avg Intensity Drop</div>
+          <div class="kpi-val" id="kpiSpiralDrop">—</div>
+          <div class="kpi-sub" id="kpiSpiralDropSub">Before → after grounding</div>
+        </div>
+        <div class="kpi-card yellow-top">
+          <div class="kpi-label">Top Triggers (30d)</div>
+          <div class="kpi-val" id="kpiSpiralTriggers" style="font-size:14.5px; line-height:1.35;">—</div>
+          <div class="kpi-sub">Most common sparks</div>
+        </div>
+        <div class="kpi-card accent-top">
+          <div class="kpi-label">What Helps Most</div>
+          <div class="kpi-val" id="kpiSpiralHelped" style="font-size:14.5px; line-height:1.35;">—</div>
+          <div class="kpi-sub">Most logged interrupts</div>
+        </div>
+      </section>
+
+      <section class="card spiral-card">
+        <div class="compose-header">
+          <h2 id="spiralComposeHeading">Log a Thought Spiral</h2>
+          <span class="hint">Externalize the loop · Ctrl+Enter (or ⌘+Enter) to save</span>
+        </div>
+        <form id="spiralForm">
+          <div class="spiral-meta-row">
+            <div class="field-group">
+              <label for="spiralAuthor">Logged By</label>
+              <select id="spiralAuthor"></select>
+            </div>
+            <div class="field-group">
+              <label for="spiralDate">Date</label>
+              <input type="date" id="spiralDate" required />
+            </div>
+            <div class="field-group">
+              <label for="spiralTime">Time</label>
+              <input type="time" id="spiralTime" />
+            </div>
+            <div class="field-group">
+              <label for="spiralDuration">Duration (optional)</label>
+              <select id="spiralDuration">
+                <option value="">Not specified</option>
+                <option value="< 10 min">&lt; 10 min</option>
+                <option value="10–30 min">10–30 min</option>
+                <option value="30–60 min">30–60 min</option>
+                <option value="1–2 hrs">1–2 hrs</option>
+                <option value="2+ hrs">2+ hrs</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="chip-section">
+            <div class="chip-section-label">
+              <span>Status</span>
+              <span class="hint">Log mid-spiral as Active, then update once grounded</span>
+            </div>
+            <div class="chip-row" id="spiralStatusRow"></div>
+          </div>
+
+          <div class="chip-section">
+            <div class="chip-section-label">
+              <span>Quick Trigger Tags (optional)</span>
+            </div>
+            <div class="chip-row" id="spiralTriggerChips"></div>
+          </div>
+
+          <div class="field-group" style="margin-bottom: 12px;">
+            <label for="spiralTrigger">Trigger / Situation</label>
+            <input type="text" id="spiralTrigger" placeholder="What sparked this spiral? (e.g., unanswered message, tight deadline, tough bedtime…)" />
+          </div>
+
+          <div class="field-group" style="margin-bottom: 12px;">
+            <label for="spiralThought">The Spiral Thought / Loop</label>
+            <textarea id="spiralThought" class="compose-body compact" style="margin-bottom:0;" placeholder="Write out the looping thought or 'what if…' chain to get it out of your head…"></textarea>
+          </div>
+
+          <div class="chip-section">
+            <div class="chip-section-label">
+              <span>Thinking Patterns (optional — spot the trap)</span>
+            </div>
+            <div class="chip-row" id="spiralPatternsRow"></div>
+          </div>
+
+          <div class="intensity-grid">
+            <div class="intensity-box">
+              <div class="chip-section-label" style="margin-bottom:0;">
+                <span>Peak Intensity (1–10)</span>
+                <span class="hint" id="peakIntensityLabel">Optional</span>
+              </div>
+              <div class="intensity-row" id="peakIntensityRow"></div>
+            </div>
+            <div class="intensity-box">
+              <div class="chip-section-label" style="margin-bottom:0;">
+                <span>After Grounding (1–10)</span>
+                <span class="hint" id="afterIntensityLabel">Optional</span>
+              </div>
+              <div class="intensity-row" id="afterIntensityRow"></div>
+            </div>
+          </div>
+
+          <div class="field-group" style="margin-bottom: 12px;">
+            <label for="spiralReframe">Reality Check / Grounded Reframe (optional)</label>
+            <textarea id="spiralReframe" class="compose-body compact" style="margin-bottom:0;" placeholder="What's a calmer, more realistic perspective? What evidence counters the worst-case? What would you tell a friend?"></textarea>
+          </div>
+
+          <div class="chip-section">
+            <div class="chip-section-label">
+              <span>What Helped Interrupt It (optional)</span>
+            </div>
+            <div class="chip-row" id="spiralHelpedRow"></div>
+          </div>
+
+          <div class="field-group" style="margin-bottom: 12px;">
+            <label for="spiralHelpedNotes">Notes on What Helped / Next Time (optional)</label>
+            <input type="text" id="spiralHelpedNotes" placeholder="e.g., 10-minute walk outside broke the loop; putting phone in another room helped" />
+          </div>
+
+          <div class="compose-footer">
+            <input type="text" id="spiralTags" class="compose-tags" placeholder="Tags (optional, comma-separated: evening, work, sleep, therapy)" />
+            <div class="compose-btns">
+              <button type="button" id="cancelSpiralEditBtn" style="display:none;">Cancel Edit</button>
+              <button type="submit" id="saveSpiralBtn" class="primary">Save Spiral</button>
+            </div>
+          </div>
+        </form>
+      </section>
+
+      <div class="toolbar">
+        <input type="search" id="spiralSearchInput" placeholder="Search triggers, thoughts, reframes, patterns, what helped…" />
+        <select id="spiralAuthorFilter" title="Filter by person">
+          <option value="">All people</option>
+        </select>
+        <select id="spiralStatusFilter" title="Filter by status">
+          <option value="">All statuses</option>
+          <option value="active">Active / Ongoing</option>
+          <option value="resolved">Resolved</option>
+        </select>
+        <select id="spiralPatternFilter" title="Filter by thinking pattern">
+          <option value="">All patterns</option>
+        </select>
+        <select id="spiralSortOrder" title="Sort order">
+          <option value="desc">Newest first</option>
+          <option value="asc">Oldest first</option>
+          <option value="intensity">Highest peak intensity</option>
+        </select>
+        <button type="button" id="exportSpiralsBtn" title="Download visible thought spirals as Markdown">Export .md</button>
+      </div>
+
+      <div id="spiralsContainer"></div>
+    </div>
   </div>
 
   <div id="toast" class="toast"></div>
@@ -436,12 +708,40 @@
       ];
       const MOOD_LABELS = Object.fromEntries(MOOD_LEVELS.map(m => [m.val, m.label]));
 
+      const SPIRAL_TRIGGER_TAGS = [
+        "Work", "Parenting", "Health", "Finances", "Relationships",
+        "Sleep / Fatigue", "Uncertainty", "Conflict", "Social", "Perfectionism"
+      ];
+      const SPIRAL_PATTERNS = [
+        "Catastrophizing", "All-or-Nothing", "Mind Reading", "Fortune Telling",
+        "Self-Blame", "Should / Must", "Overgeneralizing", "Magnifying Negatives",
+        "Comparison", "Replaying Past"
+      ];
+      const SPIRAL_HELPED = [
+        "Deep Breathing", "Walk / Movement", "Talked It Out", "Wrote It Down",
+        "Cold Water / Sensory", "5-4-3-2-1 Grounding", "Rest / Nap", "Distraction",
+        "Step Away from Phone", "Music / Podcast", "Self-Compassion", "Time Passed"
+      ];
+      const SPIRAL_STATUSES = [
+        { val: "active", label: "Active / Ongoing" },
+        { val: "resolved", label: "Interrupted / Resolved" }
+      ];
+
       let hh = { householdName: "Family Life OS", members: [] };
       let me = { user: "", displayName: "", role: "" };
-      let doc = { version: 1, updatedAt: null, entries: [] };
+      let doc = { version: 1, updatedAt: null, entries: [], spirals: [] };
+      let activeView = "notes";
       let editingId = null;
       let selectedMood = null;
       let selectedFeelings = new Set();
+
+      let editingSpiralId = null;
+      let spiralStatus = "active";
+      let selectedTriggerTags = new Set();
+      let selectedPatterns = new Set();
+      let selectedHelped = new Set();
+      let peakIntensity = null;
+      let afterIntensity = null;
 
       const $ = (id) => document.getElementById(id);
 
@@ -549,6 +849,31 @@
         fSel.innerHTML = `<option value="">All people</option>` +
           Array.from(seen.entries()).map(([id, name]) => `<option value="${esc(id)}">${esc(name)}</option>`).join("");
         if (prevFilter && seen.has(prevFilter)) fSel.value = prevFilter;
+
+        // Spiral author select + filter
+        const sSel = $("spiralAuthor");
+        const prevSpiral = sSel.value;
+        sSel.innerHTML = opts.map(o => `<option value="${esc(o.id)}">${esc(o.name)}</option>`).join("");
+        if (prevSpiral && opts.some(o => o.id === prevSpiral)) {
+          sSel.value = prevSpiral;
+        } else if (me.user && opts.some(o => o.id === me.user)) {
+          sSel.value = me.user;
+        } else if (opts.length) {
+          sSel.value = opts[0].id;
+        }
+
+        const sfSel = $("spiralAuthorFilter");
+        const prevSf = sfSel.value;
+        const sSeen = new Map();
+        members.forEach(m => sSeen.set(m.id, m.displayName || m.id));
+        (doc.spirals || []).forEach(s => {
+          const aid = String(s.author || "").trim();
+          const aname = String(s.authorName || aid).trim();
+          if (aid && !sSeen.has(aid)) sSeen.set(aid, aname || aid);
+        });
+        sfSel.innerHTML = `<option value="">All people</option>` +
+          Array.from(sSeen.entries()).map(([id, name]) => `<option value="${esc(id)}">${esc(name)}</option>`).join("");
+        if (prevSf && sSeen.has(prevSf)) sfSel.value = prevSf;
       }
 
       function renderMoodRow() {
@@ -773,16 +1098,30 @@
         if (prev && counts.has(prev)) fSel.value = prev;
       }
 
+      function updateHeaderSummary() {
+        const nNotes = (doc.entries || []).length;
+        const nSpirals = (doc.spirals || []).length;
+        $("notesCount").textContent = String(nNotes);
+        $("spiralsCount").textContent = String(nSpirals);
+        if (!nNotes && !nSpirals) {
+          $("entrySummary").textContent = "Shared space for notes, feelings, and thought spiral tracking";
+          return;
+        }
+        const parts = [];
+        if (nNotes) parts.push(`${nNotes} ${nNotes === 1 ? "note" : "notes"}`);
+        if (nSpirals) parts.push(`${nSpirals} ${nSpirals === 1 ? "thought spiral" : "thought spirals"}`);
+        $("entrySummary").textContent = `${parts.join(" · ")} logged`;
+      }
+
       function renderKPIs() {
         const entries = Array.isArray(doc.entries) ? doc.entries : [];
         const grid = $("kpiGrid");
+        updateHeaderSummary();
         if (!entries.length) {
           grid.style.display = "none";
-          $("entrySummary").textContent = "Shared space for free-form notes and feelings";
           return;
         }
         grid.style.display = "";
-        $("entrySummary").textContent = `${entries.length} ${entries.length === 1 ? "note" : "notes"} logged`;
 
         const nowMs = Date.now();
         const ms7 = 7 * 86400000;
@@ -945,11 +1284,638 @@
         });
       }
 
+      // ---------- Thought Spiral Tracker ----------
+      function setActiveView(view, updateHash = true) {
+        activeView = view === "spirals" ? "spirals" : "notes";
+        const isSpirals = activeView === "spirals";
+        $("notesView").style.display = isSpirals ? "none" : "";
+        $("spiralsView").style.display = isSpirals ? "" : "none";
+        $("tabNotes").classList.toggle("active", !isSpirals);
+        $("tabNotes").setAttribute("aria-selected", String(!isSpirals));
+        $("tabSpirals").classList.toggle("active", isSpirals);
+        $("tabSpirals").setAttribute("aria-selected", String(isSpirals));
+        if (updateHash && window.history && window.history.replaceState) {
+          const targetHash = isSpirals ? "#spirals" : "";
+          const url = `${window.location.pathname}${window.location.search}${targetHash}`;
+          window.history.replaceState(null, "", url);
+        }
+      }
+
+      function intensityTier(v) {
+        if (v <= 3) return "low";
+        if (v <= 6) return "mid";
+        return "high";
+      }
+
+      function renderSpiralStatusRow() {
+        $("spiralStatusRow").innerHTML = SPIRAL_STATUSES.map(st => {
+          const selCls = spiralStatus === st.val
+            ? (st.val === "resolved" ? "chip-btn selected-green" : "chip-btn selected-yellow")
+            : "chip-btn";
+          return `<button type="button" class="${selCls}" data-s-status="${st.val}">${esc(st.label)}</button>`;
+        }).join("");
+        $("spiralStatusRow").querySelectorAll("[data-s-status]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            spiralStatus = btn.dataset.sStatus;
+            renderSpiralStatusRow();
+          });
+        });
+      }
+
+      function renderSpiralTriggerChips() {
+        $("spiralTriggerChips").innerHTML = SPIRAL_TRIGGER_TAGS.map(t => {
+          const cls = selectedTriggerTags.has(t) ? "chip-btn selected-yellow" : "chip-btn";
+          return `<button type="button" class="${cls}" data-s-trigger="${esc(t)}">${esc(t)}</button>`;
+        }).join("");
+        $("spiralTriggerChips").querySelectorAll("[data-s-trigger]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            const t = btn.dataset.sTrigger;
+            if (selectedTriggerTags.has(t)) selectedTriggerTags.delete(t);
+            else selectedTriggerTags.add(t);
+            renderSpiralTriggerChips();
+          });
+        });
+      }
+
+      function renderSpiralPatternsRow() {
+        $("spiralPatternsRow").innerHTML = SPIRAL_PATTERNS.map(p => {
+          const cls = selectedPatterns.has(p) ? "chip-btn selected-purple" : "chip-btn";
+          return `<button type="button" class="${cls}" data-s-pattern="${esc(p)}">${esc(p)}</button>`;
+        }).join("");
+        $("spiralPatternsRow").querySelectorAll("[data-s-pattern]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            const p = btn.dataset.sPattern;
+            if (selectedPatterns.has(p)) selectedPatterns.delete(p);
+            else selectedPatterns.add(p);
+            renderSpiralPatternsRow();
+          });
+        });
+      }
+
+      function renderSpiralHelpedRow() {
+        $("spiralHelpedRow").innerHTML = SPIRAL_HELPED.map(h => {
+          const cls = selectedHelped.has(h) ? "chip-btn selected-green" : "chip-btn";
+          return `<button type="button" class="${cls}" data-s-helped="${esc(h)}">${esc(h)}</button>`;
+        }).join("");
+        $("spiralHelpedRow").querySelectorAll("[data-s-helped]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            const h = btn.dataset.sHelped;
+            if (selectedHelped.has(h)) selectedHelped.delete(h);
+            else selectedHelped.add(h);
+            renderSpiralHelpedRow();
+          });
+        });
+      }
+
+      function renderIntensityRows() {
+        const nums = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+        $("peakIntensityRow").innerHTML = nums.map(n => {
+          const cls = peakIntensity === n ? `int-btn sel-${intensityTier(n)}` : "int-btn";
+          return `<button type="button" class="${cls}" data-peak="${n}">${n}</button>`;
+        }).join("");
+        $("afterIntensityRow").innerHTML = nums.map(n => {
+          const cls = afterIntensity === n ? `int-btn sel-${intensityTier(n)}` : "int-btn";
+          return `<button type="button" class="${cls}" data-after="${n}">${n}</button>`;
+        }).join("");
+
+        $("peakIntensityLabel").textContent = peakIntensity ? `${peakIntensity} / 10` : "Optional";
+        if (afterIntensity && peakIntensity) {
+          const delta = peakIntensity - afterIntensity;
+          const deltaStr = delta > 0 ? ` (−${delta} relief)` : (delta < 0 ? ` (+${Math.abs(delta)})` : " (no change)");
+          $("afterIntensityLabel").textContent = `${afterIntensity} / 10${deltaStr}`;
+        } else {
+          $("afterIntensityLabel").textContent = afterIntensity ? `${afterIntensity} / 10` : "Optional";
+        }
+
+        $("peakIntensityRow").querySelectorAll("[data-peak]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            const v = Number(btn.dataset.peak);
+            peakIntensity = peakIntensity === v ? null : v;
+            renderIntensityRows();
+          });
+        });
+        $("afterIntensityRow").querySelectorAll("[data-after]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            const v = Number(btn.dataset.after);
+            afterIntensity = afterIntensity === v ? null : v;
+            renderIntensityRows();
+          });
+        });
+      }
+
+      function resetSpiralForm() {
+        editingSpiralId = null;
+        spiralStatus = "active";
+        selectedTriggerTags = new Set();
+        selectedPatterns = new Set();
+        selectedHelped = new Set();
+        peakIntensity = null;
+        afterIntensity = null;
+        $("spiralComposeHeading").textContent = "Log a Thought Spiral";
+        $("saveSpiralBtn").textContent = "Save Spiral";
+        $("cancelSpiralEditBtn").style.display = "none";
+        $("spiralDate").value = todayLocal();
+        $("spiralTime").value = nowTimeLocal();
+        $("spiralDuration").value = "";
+        $("spiralTrigger").value = "";
+        $("spiralThought").value = "";
+        $("spiralReframe").value = "";
+        $("spiralHelpedNotes").value = "";
+        $("spiralTags").value = "";
+        populateAuthorSelects();
+        renderSpiralStatusRow();
+        renderSpiralTriggerChips();
+        renderSpiralPatternsRow();
+        renderSpiralHelpedRow();
+        renderIntensityRows();
+      }
+
+      function startEditSpiral(item, markResolved = false) {
+        editingSpiralId = item.id;
+        spiralStatus = markResolved ? "resolved" : (item.status === "resolved" ? "resolved" : "active");
+        $("spiralComposeHeading").textContent = markResolved ? "Resolve Thought Spiral" : "Edit Thought Spiral";
+        $("saveSpiralBtn").textContent = markResolved ? "Save Resolution" : "Update Spiral";
+        $("cancelSpiralEditBtn").style.display = "";
+        $("spiralDate").value = item.date || todayLocal();
+        $("spiralTime").value = item.time || "";
+        $("spiralDuration").value = item.duration || "";
+        $("spiralTrigger").value = item.trigger || "";
+        $("spiralThought").value = item.thought || "";
+        $("spiralReframe").value = item.reframe || "";
+        $("spiralHelpedNotes").value = item.helpedNotes || "";
+        $("spiralTags").value = Array.isArray(item.tags) ? item.tags.join(", ") : "";
+        peakIntensity = item.peakIntensity ? Number(item.peakIntensity) : null;
+        afterIntensity = item.afterIntensity ? Number(item.afterIntensity) : null;
+
+        const trigMap = new Map(SPIRAL_TRIGGER_TAGS.map(t => [t.toLowerCase(), t]));
+        selectedTriggerTags = new Set();
+        (item.triggerTags || []).forEach(t => {
+          const match = trigMap.get(String(t || "").trim().toLowerCase());
+          if (match) selectedTriggerTags.add(match);
+        });
+
+        const patMap = new Map(SPIRAL_PATTERNS.map(p => [p.toLowerCase(), p]));
+        selectedPatterns = new Set();
+        (item.patterns || []).forEach(p => {
+          const match = patMap.get(String(p || "").trim().toLowerCase());
+          if (match) selectedPatterns.add(match);
+        });
+
+        const helpMap = new Map(SPIRAL_HELPED.map(h => [h.toLowerCase(), h]));
+        selectedHelped = new Set();
+        (item.helped || []).forEach(h => {
+          const match = helpMap.get(String(h || "").trim().toLowerCase());
+          if (match) selectedHelped.add(match);
+        });
+
+        const sel = $("spiralAuthor");
+        if (item.author) {
+          if (!Array.from(sel.options).some(o => o.value === item.author)) {
+            const opt = document.createElement("option");
+            opt.value = item.author;
+            opt.textContent = item.authorName || item.author;
+            sel.appendChild(opt);
+          }
+          sel.value = item.author;
+        }
+
+        renderSpiralStatusRow();
+        renderSpiralTriggerChips();
+        renderSpiralPatternsRow();
+        renderSpiralHelpedRow();
+        renderIntensityRows();
+        setActiveView("spirals");
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        if (markResolved) $("spiralReframe").focus();
+        else $("spiralThought").focus();
+      }
+
+      async function saveSpiral(ev) {
+        if (ev) ev.preventDefault();
+        const date = $("spiralDate").value || todayLocal();
+        const time = $("spiralTime").value || "";
+        const duration = $("spiralDuration").value || "";
+        const trigger = $("spiralTrigger").value.trim();
+        const thought = $("spiralThought").value.trim();
+        const reframe = $("spiralReframe").value.trim();
+        const helpedNotes = $("spiralHelpedNotes").value.trim();
+        const tags = dedupeCaseInsensitive(parseCommaList($("spiralTags").value));
+        const triggerTags = Array.from(selectedTriggerTags);
+        const patterns = Array.from(selectedPatterns);
+        const helped = Array.from(selectedHelped);
+
+        if (!trigger && !thought && !triggerTags.length && !patterns.length) {
+          showToast("Add a trigger, looping thought, or pattern before saving.");
+          $("spiralThought").focus();
+          return;
+        }
+
+        const sel = $("spiralAuthor");
+        const author = sel.value || me.user || "family";
+        const authorName = (sel.options[sel.selectedIndex] && sel.options[sel.selectedIndex].textContent) || me.displayName || author;
+        const now = new Date().toISOString();
+
+        if (!Array.isArray(doc.spirals)) doc.spirals = [];
+
+        if (editingSpiralId) {
+          const idx = doc.spirals.findIndex(s => s.id === editingSpiralId);
+          if (idx >= 0) {
+            doc.spirals[idx] = {
+              ...doc.spirals[idx],
+              date,
+              time,
+              duration,
+              author,
+              authorName,
+              status: spiralStatus,
+              triggerTags,
+              trigger,
+              thought,
+              patterns,
+              peakIntensity,
+              afterIntensity,
+              reframe,
+              helped,
+              helpedNotes,
+              tags,
+              updatedAt: now
+            };
+          }
+        } else {
+          doc.spirals.unshift({
+            id: `sp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            date,
+            time,
+            duration,
+            author,
+            authorName,
+            status: spiralStatus,
+            triggerTags,
+            trigger,
+            thought,
+            patterns,
+            peakIntensity,
+            afterIntensity,
+            reframe,
+            helped,
+            helpedNotes,
+            tags,
+            createdAt: now,
+            updatedAt: now
+          });
+        }
+
+        try {
+          await persist();
+          const wasEdit = Boolean(editingSpiralId);
+          resetSpiralForm();
+          renderAll();
+          showToast(wasEdit ? "Thought spiral updated" : "Thought spiral logged");
+        } catch (err) {
+          setSyncStatus(false, "Save failed");
+          showToast("Failed to save: " + err.message);
+        }
+      }
+
+      async function deleteSpiral(id) {
+        if (!confirm("Delete this thought spiral entry?")) return;
+        doc.spirals = (doc.spirals || []).filter(s => s.id !== id);
+        if (editingSpiralId === id) resetSpiralForm();
+        try {
+          await persist();
+          renderAll();
+          showToast("Thought spiral deleted");
+        } catch (err) {
+          setSyncStatus(false, "Save failed");
+          showToast("Failed to delete: " + err.message);
+        }
+      }
+
+      function populateSpiralPatternFilter() {
+        const pSel = $("spiralPatternFilter");
+        const prev = pSel.value;
+        const counts = new Map();
+        (doc.spirals || []).forEach(s => {
+          (s.patterns || []).forEach(p => {
+            const clean = String(p || "").trim();
+            if (!clean) return;
+            counts.set(clean, (counts.get(clean) || 0) + 1);
+          });
+        });
+        const sorted = Array.from(counts.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+        pSel.innerHTML = `<option value="">All patterns</option>` +
+          sorted.map(([p, n]) => `<option value="${esc(p)}">${esc(p)} (${n})</option>`).join("");
+        if (prev && counts.has(prev)) pSel.value = prev;
+      }
+
+      function renderSpiralKPIs() {
+        const spirals = Array.isArray(doc.spirals) ? doc.spirals : [];
+        const grid = $("spiralKpiGrid");
+        if (!spirals.length) {
+          grid.style.display = "none";
+          return;
+        }
+        grid.style.display = "";
+
+        const nowMs = Date.now();
+        const ms30 = 30 * 86400000;
+        let last30 = 0;
+        let activeCount = 0;
+        let dropSum = 0;
+        let dropCount = 0;
+        const triggerCounts30 = new Map();
+        const helpedCounts = new Map();
+
+        spirals.forEach(s => {
+          if (s.status !== "resolved") activeCount += 1;
+          if (typeof s.peakIntensity === "number" && typeof s.afterIntensity === "number") {
+            dropSum += (s.peakIntensity - s.afterIntensity);
+            dropCount += 1;
+          }
+          (s.helped || []).forEach(h => {
+            const clean = String(h || "").trim();
+            if (clean) helpedCounts.set(clean, (helpedCounts.get(clean) || 0) + 1);
+          });
+
+          const dStr = s.date || "";
+          const ts = dStr ? Date.parse(dStr + "T12:00:00") : Date.parse(s.createdAt || "");
+          if (!Number.isNaN(ts)) {
+            const diff = nowMs - ts;
+            if (diff <= ms30 && diff >= -86400000) {
+              last30 += 1;
+              (s.triggerTags || []).forEach(t => {
+                const clean = String(t || "").trim();
+                if (clean) triggerCounts30.set(clean, (triggerCounts30.get(clean) || 0) + 1);
+              });
+            }
+          }
+        });
+
+        $("kpiSpiralCount").textContent = `${last30} / ${spirals.length}`;
+        $("kpiSpiralCountSub").textContent = activeCount
+          ? `${activeCount} active · ${spirals.length - activeCount} resolved`
+          : "All logged spirals resolved";
+
+        if (dropCount > 0) {
+          const avgDrop = dropSum / dropCount;
+          const sign = avgDrop > 0 ? "−" : (avgDrop < 0 ? "+" : "");
+          $("kpiSpiralDrop").textContent = `${sign}${Math.abs(avgDrop).toFixed(1)} pts`;
+          $("kpiSpiralDropSub").textContent = `Across ${dropCount} rated ${dropCount === 1 ? "spiral" : "spirals"}`;
+        } else {
+          $("kpiSpiralDrop").textContent = "—";
+          $("kpiSpiralDropSub").textContent = "Rate peak & after to track relief";
+        }
+
+        const topTriggers = Array.from(triggerCounts30.entries())
+          .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+          .slice(0, 3)
+          .map(([t, n]) => `${t} (${n})`);
+        $("kpiSpiralTriggers").textContent = topTriggers.length ? topTriggers.join(" · ") : "None tagged yet";
+
+        const topHelped = Array.from(helpedCounts.entries())
+          .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+          .slice(0, 3)
+          .map(([h, n]) => `${h} (${n})`);
+        $("kpiSpiralHelped").textContent = topHelped.length ? topHelped.join(" · ") : "None logged yet";
+      }
+
+      function getFilteredSpirals() {
+        const q = $("spiralSearchInput").value.trim().toLowerCase();
+        const author = $("spiralAuthorFilter").value;
+        const status = $("spiralStatusFilter").value;
+        const pattern = $("spiralPatternFilter").value.toLowerCase();
+        const order = $("spiralSortOrder").value;
+
+        let list = (doc.spirals || []).filter(s => {
+          if (author && String(s.author || "") !== author) return false;
+          if (status) {
+            const st = s.status === "resolved" ? "resolved" : "active";
+            if (st !== status) return false;
+          }
+          if (pattern) {
+            const hasP = (s.patterns || []).some(p => String(p || "").toLowerCase() === pattern);
+            if (!hasP) return false;
+          }
+          if (q) {
+            const hay = [
+              s.trigger, s.thought, s.reframe, s.helpedNotes, s.date, s.authorName, s.author,
+              ...(s.triggerTags || []),
+              ...(s.patterns || []),
+              ...(s.helped || []),
+              ...(s.tags || [])
+            ].join(" ").toLowerCase();
+            if (!hay.includes(q)) return false;
+          }
+          return true;
+        });
+
+        list.sort((a, b) => {
+          if (order === "intensity") {
+            const ia = Number(a.peakIntensity || 0);
+            const ib = Number(b.peakIntensity || 0);
+            if (ib !== ia) return ib - ia;
+          }
+          const ka = `${a.date || ""}T${a.time || "00:00"}|${a.createdAt || ""}`;
+          const kb = `${b.date || ""}T${b.time || "00:00"}|${b.createdAt || ""}`;
+          return order === "asc" ? ka.localeCompare(kb) : kb.localeCompare(ka);
+        });
+        return list;
+      }
+
+      function renderSpirals() {
+        const container = $("spiralsContainer");
+        const list = getFilteredSpirals();
+
+        if (!list.length) {
+          const hasAny = (doc.spirals || []).length > 0;
+          container.innerHTML = `
+            <div class="empty-state">
+              <strong>${hasAny ? "No matching thought spirals" : "No thought spirals logged yet"}</strong>
+              <p>${hasAny ? "Try clearing your search or filters." : "Use the tracker above to externalize a looping thought, spot patterns, and record what helps you ground."}</p>
+            </div>`;
+          return;
+        }
+
+        const groups = new Map();
+        list.forEach(s => {
+          const ym = (s.date && s.date.length >= 7) ? s.date.slice(0, 7) : "Undated";
+          if (!groups.has(ym)) groups.set(ym, []);
+          groups.get(ym).push(s);
+        });
+
+        let html = "";
+        for (const [ym, items] of groups.entries()) {
+          html += `<section class="month-group">
+            <div class="month-heading">
+              <span>${esc(formatMonthHeading(ym))}</span>
+              <span>${items.length} ${items.length === 1 ? "spiral" : "spirals"}</span>
+            </div>`;
+
+          for (const s of items) {
+            const wd = formatWeekday(s.date);
+            const timeLabel = formatTime12(s.time);
+            const authorLabel = s.authorName || s.author || "Family";
+            const accentCls = authorAccentClass(s.author);
+            const isResolved = s.status === "resolved";
+            const statusHtml = `<span class="spiral-badge ${isResolved ? "status-resolved" : "status-active"}">${isResolved ? "Resolved" : "Active"}</span>`;
+            const durHtml = s.duration ? `<span class="spiral-badge dur">${esc(s.duration)}</span>` : "";
+
+            let intensityHtml = "";
+            if (typeof s.peakIntensity === "number" && typeof s.afterIntensity === "number") {
+              const delta = s.peakIntensity - s.afterIntensity;
+              const dStr = delta > 0 ? ` (−${delta})` : (delta < 0 ? ` (+${Math.abs(delta)})` : "");
+              intensityHtml = `<span class="spiral-badge int-${intensityTier(s.afterIntensity)}">Intensity ${s.peakIntensity} → ${s.afterIntensity}/10${dStr}</span>`;
+            } else if (typeof s.peakIntensity === "number") {
+              intensityHtml = `<span class="spiral-badge int-${intensityTier(s.peakIntensity)}">Peak ${s.peakIntensity}/10</span>`;
+            } else if (typeof s.afterIntensity === "number") {
+              intensityHtml = `<span class="spiral-badge int-${intensityTier(s.afterIntensity)}">After ${s.afterIntensity}/10</span>`;
+            }
+
+            const triggerParts = [
+              ...(s.triggerTags || []),
+              s.trigger ? s.trigger : ""
+            ].filter(Boolean);
+            const triggerHtml = triggerParts.length
+              ? `<div class="spiral-trigger-line"><span class="spiral-trigger-label">Trigger</span>${esc(triggerParts.join(" · "))}</div>`
+              : "";
+
+            const thoughtHtml = s.thought
+              ? `<div class="entry-body" style="margin-bottom:8px;">${esc(s.thought)}</div>`
+              : "";
+
+            const patternsHtml = (s.patterns && s.patterns.length)
+              ? `<div class="entry-feelings">${s.patterns.map(p => `<span class="pattern-pill" data-filter-pattern="${esc(p)}">${esc(p)}</span>`).join("")}</div>`
+              : "";
+
+            const reframeHtml = s.reframe
+              ? `<div class="spiral-reframe-box"><div class="spiral-section-label">Grounded Reframe</div><div class="entry-body">${esc(s.reframe)}</div></div>`
+              : "";
+
+            const helpedHtml = ((s.helped && s.helped.length) || s.helpedNotes)
+              ? `<div class="spiral-helped-wrap">
+                  <div class="spiral-section-label">What Helped</div>
+                  ${(s.helped && s.helped.length) ? `<div class="entry-feelings" style="margin-bottom:0;">${s.helped.map(h => `<span class="helped-pill">${esc(h)}</span>`).join("")}</div>` : ""}
+                  ${s.helpedNotes ? `<div class="spiral-helped-notes">${esc(s.helpedNotes)}</div>` : ""}
+                </div>`
+              : "";
+
+            const tagsHtml = (s.tags && s.tags.length)
+              ? `<div class="entry-tags">${s.tags.map(t => `<span class="tag-pill" data-filter-spiral-tag="${esc(t)}">#${esc(t)}</span>`).join("")}</div>`
+              : "";
+
+            const editedNote = (s.updatedAt && s.createdAt && s.updatedAt !== s.createdAt)
+              ? `<div class="entry-stamp">Edited ${esc(new Date(s.updatedAt).toLocaleString())}</div>`
+              : "";
+
+            html += `
+              <article class="entry-card">
+                <div class="entry-top">
+                  <div class="entry-meta">
+                    <span class="entry-date">${esc(s.date || "Undated")}</span>
+                    ${wd ? `<span class="entry-weekday">${esc(wd)}</span>` : ""}
+                    ${timeLabel ? `<span class="entry-time">${esc(timeLabel)}</span>` : ""}
+                    <span class="entry-author ${esc(accentCls)}">${esc(authorLabel)}</span>
+                    ${statusHtml}
+                    ${durHtml}
+                    ${intensityHtml}
+                  </div>
+                  <div class="entry-actions">
+                    ${!isResolved ? `<button type="button" class="small" data-resolve-spiral="${esc(s.id)}">Mark Resolved</button>` : ""}
+                    <button type="button" class="small" data-edit-spiral="${esc(s.id)}">Edit</button>
+                    <button type="button" class="small danger" data-delete-spiral="${esc(s.id)}">Delete</button>
+                  </div>
+                </div>
+                ${triggerHtml}
+                ${thoughtHtml}
+                ${patternsHtml}
+                ${reframeHtml}
+                ${helpedHtml}
+                ${tagsHtml}
+                ${editedNote}
+              </article>`;
+          }
+          html += `</section>`;
+        }
+
+        container.innerHTML = html;
+
+        container.querySelectorAll("[data-resolve-spiral]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            const item = (doc.spirals || []).find(x => x.id === btn.dataset.resolveSpiral);
+            if (item) startEditSpiral(item, true);
+          });
+        });
+        container.querySelectorAll("[data-edit-spiral]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            const item = (doc.spirals || []).find(x => x.id === btn.dataset.editSpiral);
+            if (item) startEditSpiral(item, false);
+          });
+        });
+        container.querySelectorAll("[data-delete-spiral]").forEach(btn => {
+          btn.addEventListener("click", () => deleteSpiral(btn.dataset.deleteSpiral));
+        });
+        container.querySelectorAll("[data-filter-pattern]").forEach(el => {
+          el.addEventListener("click", () => {
+            $("spiralPatternFilter").value = el.dataset.filterPattern;
+            renderSpirals();
+          });
+        });
+        container.querySelectorAll("[data-filter-spiral-tag]").forEach(el => {
+          el.addEventListener("click", () => {
+            $("spiralSearchInput").value = el.dataset.filterSpiralTag;
+            renderSpirals();
+          });
+        });
+      }
+
+      function exportSpiralsMarkdown() {
+        const list = getFilteredSpirals();
+        if (!list.length) {
+          showToast("No thought spirals to export.");
+          return;
+        }
+        const lines = [`# ${hh.householdName || "Family"} — Thought Spiral Log`, ""];
+        list.forEach(s => {
+          const head = [s.date || "Undated", s.time || "", s.authorName || s.author || "", s.status === "resolved" ? "Resolved" : "Active"].filter(Boolean).join(" · ");
+          lines.push(`## ${head}`);
+          if (s.duration) lines.push(`Duration: ${s.duration}`);
+          if (typeof s.peakIntensity === "number" || typeof s.afterIntensity === "number") {
+            const p = typeof s.peakIntensity === "number" ? `${s.peakIntensity}/10` : "—";
+            const a = typeof s.afterIntensity === "number" ? `${s.afterIntensity}/10` : "—";
+            lines.push(`Intensity: Peak ${p} → After ${a}`);
+          }
+          const trigs = [...(s.triggerTags || []), s.trigger || ""].filter(Boolean);
+          if (trigs.length) lines.push(`Trigger: ${trigs.join(" · ")}`);
+          if (s.patterns && s.patterns.length) lines.push(`Patterns: ${s.patterns.join(", ")}`);
+          if (s.thought) {
+            lines.push("", "**Spiral Thought:**", s.thought);
+          }
+          if (s.reframe) {
+            lines.push("", "**Grounded Reframe:**", s.reframe);
+          }
+          if ((s.helped && s.helped.length) || s.helpedNotes) {
+            const hParts = [...(s.helped || []), s.helpedNotes || ""].filter(Boolean);
+            lines.push("", `**What Helped:** ${hParts.join(" · ")}`);
+          }
+          if (s.tags && s.tags.length) lines.push(`Tags: ${s.tags.map(t => "#" + t).join(" ")}`);
+          lines.push("");
+        });
+        const blob = new Blob([lines.join("\n")], { type: "text/markdown;charset=utf-8" });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = `thought-spirals-${todayLocal()}.md`;
+        a.click();
+        URL.revokeObjectURL(a.href);
+      }
+
       function renderAll() {
         populateAuthorSelects();
         populateFeelingFilter();
+        populateSpiralPatternFilter();
         renderKPIs();
         renderEntries();
+        renderSpiralKPIs();
+        renderSpirals();
       }
 
       function exportMarkdown() {
@@ -990,6 +1956,7 @@
           if (mhRes.ok) {
             doc = await mhRes.json();
             if (!Array.isArray(doc.entries)) doc.entries = [];
+            if (!Array.isArray(doc.spirals)) doc.spirals = [];
           }
           $("pageTitle").textContent = `${hh.householdName || "Family"} — Mental Health`;
           setSyncStatus(true, "Synced");
@@ -1012,6 +1979,8 @@
       });
 
       $("btnReload").addEventListener("click", loadAll);
+      $("tabNotes").addEventListener("click", () => setActiveView("notes"));
+      $("tabSpirals").addEventListener("click", () => setActiveView("spirals"));
       $("mhForm").addEventListener("submit", saveEntry);
       $("cancelEditBtn").addEventListener("click", resetForm);
       $("searchInput").addEventListener("input", renderEntries);
@@ -1020,6 +1989,15 @@
       $("sortOrder").addEventListener("change", renderEntries);
       $("exportBtn").addEventListener("click", exportMarkdown);
 
+      $("spiralForm").addEventListener("submit", saveSpiral);
+      $("cancelSpiralEditBtn").addEventListener("click", resetSpiralForm);
+      $("spiralSearchInput").addEventListener("input", renderSpirals);
+      $("spiralAuthorFilter").addEventListener("change", renderSpirals);
+      $("spiralStatusFilter").addEventListener("change", renderSpirals);
+      $("spiralPatternFilter").addEventListener("change", renderSpirals);
+      $("spiralSortOrder").addEventListener("change", renderSpirals);
+      $("exportSpiralsBtn").addEventListener("click", exportSpiralsMarkdown);
+
       $("entryBody").addEventListener("keydown", (e) => {
         if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
           e.preventDefault();
@@ -1027,10 +2005,35 @@
         }
       });
 
+      ["spiralThought", "spiralReframe"].forEach(id => {
+        $(id).addEventListener("keydown", (e) => {
+          if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+            e.preventDefault();
+            saveSpiral();
+          }
+        });
+      });
+
       $("entryDate").value = todayLocal();
       $("entryTime").value = nowTimeLocal();
+      $("spiralDate").value = todayLocal();
+      $("spiralTime").value = nowTimeLocal();
       renderMoodRow();
       renderFeelingsRow();
+      renderSpiralStatusRow();
+      renderSpiralTriggerChips();
+      renderSpiralPatternsRow();
+      renderSpiralHelpedRow();
+      renderIntensityRows();
+
+      const initParams = new URLSearchParams(window.location.search);
+      if (window.location.hash === "#spirals" || initParams.get("tab") === "spirals") {
+        setActiveView("spirals", false);
+      }
+      window.addEventListener("hashchange", () => {
+        setActiveView(window.location.hash === "#spirals" ? "spirals" : "notes", false);
+      });
+
       loadAll();
     })();
   </script>
