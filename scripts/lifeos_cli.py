@@ -3394,6 +3394,161 @@ def cmd_media_add(args: argparse.Namespace) -> int:
     return 0
 
 
+CONFLICT_STATUS_CHOICES = ("Active", "Experimenting", "Needs Discussion", "Resolved")
+CONFLICT_PRIORITY_CHOICES = ("High", "Medium", "Low")
+
+
+def _default_conflicts_data(hh: dict) -> dict:
+    members = hh.get("members") or []
+    default_partners = [m.get("displayName", m.get("id", "Partner")) for m in members[:2]] or ["Partner A", "Partner B"]
+    return {
+        "version": 1,
+        "updatedAt": None,
+        "partners": default_partners,
+        "guide": "",
+        "conflicts": [],
+    }
+
+
+def _next_conflict_id(conflicts: list[dict]) -> str:
+    max_num = 0
+    for c in conflicts:
+        if not isinstance(c, dict):
+            continue
+        m = re.fullmatch(r"cf-(\d+)", str(c.get("id") or "").strip())
+        if m:
+            max_num = max(max_num, int(m.group(1)))
+    return f"cf-{max_num + 1}"
+
+
+def _log_conflicts_change(hh: dict, pid: str, source: str, old_data: dict, new_data: dict) -> None:
+    summary, details = srv.summarize_shared_change(hh, "conflicts", old_data, new_data)
+    if summary:
+        srv.append_activity(hh, pid, source, "conflicts", "/conflicts.html", summary, details)
+        srv.append_history_entries(
+            srv.SHARED_HISTORY_FILE,
+            [{
+                "scope": "shared",
+                "area": "conflicts",
+                "category": "Conflicts",
+                "subjectId": "shared-conflicts",
+                "subjectTitle": "Shared — Conflicts",
+                "actor": pid,
+                "source": source,
+                "summary": summary,
+                "details": details,
+            }],
+        )
+
+
+def cmd_conflict_add(args: argparse.Namespace) -> int:
+    hh = _require_enrolled()
+    pid, _ = _resolve_profile(hh, args.profile)
+    old_data = srv.load_json(srv.CONFLICTS_FILE, _default_conflicts_data(hh))
+    new_data = json.loads(json.dumps(old_data))
+    conflicts = new_data.setdefault("conflicts", [])
+    cid = (args.id or "").strip() or _next_conflict_id(conflicts)
+    if any(isinstance(c, dict) and str(c.get("id") or "").lower() == cid.lower() for c in conflicts):
+        _die(f"Conflict ID '{cid}' already exists. Use `conflict-update --match {cid}` to modify it.")
+    now = srv.now_iso()
+    rec = {
+        "id": cid,
+        "title": args.title.strip(),
+        "category": (args.category or "").strip() or "General",
+        "status": args.status,
+        "priority": args.priority,
+        "createdAt": srv.today_local(),
+        "updatedAt": now,
+        "partnerAPerspective": (args.partner_a or "").strip(),
+        "partnerBPerspective": (args.partner_b or "").strip(),
+        "translation": (args.translation or "").strip(),
+        "sharedGround": (args.shared_ground or "").strip(),
+        "currentPlan": (args.current_plan or "").strip(),
+        "openQuestions": (args.open_questions or "").strip(),
+    }
+    conflicts.append(rec)
+    new_data["updatedAt"] = now
+    srv.atomic_write_json(srv.CONFLICTS_FILE, new_data)
+    _log_conflicts_change(hh, pid, args.source, old_data, new_data)
+    print(f"Added conflict `{cid}` [{rec['status']} · {rec['priority']}]: {rec['title']}")
+    return 0
+
+
+def cmd_conflict_update(args: argparse.Namespace) -> int:
+    hh = _require_enrolled()
+    pid, _ = _resolve_profile(hh, args.profile)
+    old_data = srv.load_json(srv.CONFLICTS_FILE, _default_conflicts_data(hh))
+    new_data = json.loads(json.dumps(old_data))
+    conflicts = new_data.setdefault("conflicts", [])
+    needle = args.match.strip().lower()
+    if not needle:
+        _die("Provide --match with a conflict ID or title substring.")
+
+    target = None
+    for c in conflicts:
+        if isinstance(c, dict) and str(c.get("id") or "").strip().lower() == needle:
+            target = c
+            break
+    if target is None:
+        matches = [
+            c for c in conflicts
+            if isinstance(c, dict) and needle in str(c.get("title") or "").lower()
+        ]
+        if len(matches) == 1:
+            target = matches[0]
+        elif len(matches) > 1:
+            listing = ", ".join(f"{c.get('id')} ({c.get('title')})" for c in matches[:6])
+            _die(f"Multiple conflicts matched '{args.match}': {listing}. Specify the exact ID.", code=1)
+        else:
+            _die(f"No conflict matched '{args.match}'.", code=1)
+
+    text_field_map = [
+        ("partner_a", "append_partner_a", "partnerAPerspective"),
+        ("partner_b", "append_partner_b", "partnerBPerspective"),
+        ("translation", "append_translation", "translation"),
+        ("shared_ground", "append_shared_ground", "sharedGround"),
+        ("current_plan", "append_current_plan", "currentPlan"),
+        ("open_questions", "append_open_questions", "openQuestions"),
+    ]
+    changed: list[str] = []
+
+    for attr, key in (("title", "title"), ("category", "category"), ("status", "status"), ("priority", "priority")):
+        val = getattr(args, attr, None)
+        if val is not None:
+            clean = val.strip() if isinstance(val, str) else val
+            if target.get(key) != clean:
+                target[key] = clean
+                changed.append(key)
+
+    for replace_attr, append_attr, key in text_field_map:
+        rep_val = getattr(args, replace_attr, None)
+        app_val = getattr(args, append_attr, None)
+        if rep_val is not None and app_val is not None:
+            _die(f"Cannot pass both --{replace_attr.replace('_', '-')} and --{append_attr.replace('_', '-')}.")
+        if rep_val is not None:
+            clean = rep_val.strip()
+            if target.get(key) != clean:
+                target[key] = clean
+                changed.append(key)
+        elif app_val is not None:
+            addition = app_val.strip()
+            if addition:
+                existing = str(target.get(key) or "").strip()
+                target[key] = f"{existing} {addition}" if existing else addition
+                changed.append(key)
+
+    if not changed:
+        _die("No changes applied (provide at least one field flag with a new value).", code=1)
+
+    now = srv.now_iso()
+    target["updatedAt"] = now
+    new_data["updatedAt"] = now
+    srv.atomic_write_json(srv.CONFLICTS_FILE, new_data)
+    _log_conflicts_change(hh, pid, args.source, old_data, new_data)
+    print(f"Updated conflict `{target['id']}` ({', '.join(changed)}): {target['title']}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="lifeos_cli.py",
@@ -3856,6 +4011,44 @@ def build_parser() -> argparse.ArgumentParser:
     smed.add_argument("--favorite", action="store_true")
     smed.add_argument("--source", default="chat")
     smed.set_defaults(func=cmd_media_add)
+
+    scfa = sub.add_parser("conflict-add", help="Add a partner conflict to shared/conflicts.json + log activity & history.")
+    scfa.add_argument("--profile", required=True)
+    scfa.add_argument("--title", required=True)
+    scfa.add_argument("--id", default="", help="Optional conflict ID (defaults to next sequential cf-<n>).")
+    scfa.add_argument("--category", default="General")
+    scfa.add_argument("--status", default="Needs Discussion", choices=CONFLICT_STATUS_CHOICES)
+    scfa.add_argument("--priority", default="Medium", choices=CONFLICT_PRIORITY_CHOICES)
+    scfa.add_argument("--partner-a", dest="partner_a", default="", help="Partner A perspective text.")
+    scfa.add_argument("--partner-b", dest="partner_b", default="", help="Partner B perspective text.")
+    scfa.add_argument("--translation", default="", help="Neutral underlying-needs translation.")
+    scfa.add_argument("--shared-ground", dest="shared_ground", default="", help="Shared values or agreements.")
+    scfa.add_argument("--current-plan", dest="current_plan", default="", help="Current experiment or written agreement.")
+    scfa.add_argument("--open-questions", dest="open_questions", default="", help="Open questions for next sync.")
+    scfa.add_argument("--source", default="chat")
+    scfa.set_defaults(func=cmd_conflict_add)
+
+    scfu = sub.add_parser("conflict-update", help="Update an existing partner conflict in shared/conflicts.json + log activity & history.")
+    scfu.add_argument("--profile", required=True)
+    scfu.add_argument("--match", required=True, help="Conflict ID (e.g. cf-3) or unique title substring.")
+    scfu.add_argument("--title", default=None)
+    scfu.add_argument("--category", default=None)
+    scfu.add_argument("--status", default=None, choices=CONFLICT_STATUS_CHOICES)
+    scfu.add_argument("--priority", default=None, choices=CONFLICT_PRIORITY_CHOICES)
+    scfu.add_argument("--partner-a", dest="partner_a", default=None, help="Replace Partner A perspective.")
+    scfu.add_argument("--partner-b", dest="partner_b", default=None, help="Replace Partner B perspective.")
+    scfu.add_argument("--translation", default=None, help="Replace neutral translation.")
+    scfu.add_argument("--shared-ground", dest="shared_ground", default=None, help="Replace shared ground.")
+    scfu.add_argument("--current-plan", dest="current_plan", default=None, help="Replace current plan.")
+    scfu.add_argument("--open-questions", dest="open_questions", default=None, help="Replace open questions.")
+    scfu.add_argument("--append-partner-a", dest="append_partner_a", default=None, help="Append text to Partner A perspective.")
+    scfu.add_argument("--append-partner-b", dest="append_partner_b", default=None, help="Append text to Partner B perspective.")
+    scfu.add_argument("--append-translation", dest="append_translation", default=None, help="Append text to translation.")
+    scfu.add_argument("--append-shared-ground", dest="append_shared_ground", default=None, help="Append text to shared ground.")
+    scfu.add_argument("--append-current-plan", dest="append_current_plan", default=None, help="Append text to current plan.")
+    scfu.add_argument("--append-open-questions", dest="append_open_questions", default=None, help="Append text to open questions.")
+    scfu.add_argument("--source", default="chat")
+    scfu.set_defaults(func=cmd_conflict_update)
 
     return p
 
