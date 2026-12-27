@@ -45,6 +45,7 @@
     "/finances.html",
     "/health.html",
     "/exercises.html",
+    "/mental-health.html",
     "/intimacy.html",
     "/history.html",
     "/goal-page.html",
@@ -1091,6 +1092,19 @@
       maybeAdd("General Exercise Notes", String(exDoc.notes || "").trim(), "exercises.html", "Exercises");
     }
 
+    const mhDoc = await dbGet("shared/mental_health.json", { version: 1, updatedAt: null, entries: [] });
+    (mhDoc.entries || []).forEach(item => {
+      if (!item) return;
+      const title = String(item.title || "").trim();
+      const feelingsS = (item.feelings || []).filter(Boolean).join(", ");
+      const tagsS = (item.tags || []).filter(Boolean).join(", ");
+      const authorS = String(item.authorName || item.author || "").trim();
+      const dateS = String(item.date || "").trim();
+      const heading = title || feelingsS || (dateS ? `Mental Health Note (${dateS})` : "Mental Health Note");
+      const snippet = [authorS, dateS, title ? feelingsS : "", tagsS, String(item.body || "").trim()].filter(Boolean).join(" · ");
+      maybeAdd(heading, snippet || "Mental health note", "mental-health.html", "Mental Health");
+    });
+
     const refDoc = await dbGet("shared/references.json", defaultReferences());
     const refCatMap = {};
     (refDoc.categories || []).forEach(cat => {
@@ -2111,6 +2125,12 @@
         page: "/exercises.html",
         def: defaultExercises
       },
+      "/api/shared/mental-health": {
+        key: "shared/mental_health.json",
+        area: "mental-health",
+        page: "/mental-health.html",
+        def: () => ({ version: 1, updatedAt: null, entries: [] })
+      },
       "/api/shared/intimacy": {
         key: "shared/intimacy.json",
         area: "intimacy",
@@ -2884,6 +2904,7 @@
     "/api/shared/references",
     "/api/shared/diary",
     "/api/shared/exercises",
+    "/api/shared/mental-health",
     "/api/shared/intimacy",
     "/api/shared/priorities",
     "/api/shared/sync",
@@ -3192,6 +3213,7 @@
       "/api/shared/references",
       "/api/shared/diary",
       "/api/shared/exercises",
+      "/api/shared/mental-health",
     "/api/shared/intimacy",
       "/api/shared/priorities",
       "/api/shared/sync",

@@ -22,6 +22,7 @@
     "/finances.html",
     "/health.html",
     "/exercises.html",
+    "/mental-health.html",
     "/intimacy.html",
     "/history.html",
     "/goal-page.html",
@@ -41,6 +42,7 @@
     "/housing.html",
     "/conflicts.html",
     "/exercises.html",
+    "/mental-health.html",
     "/intimacy.html",
     "/family-tree.html",
     "/stats.html",
@@ -62,6 +64,7 @@
     "/housing.html": "/house.html",
     "/conflicts.html": "/sync.html",
     "/exercises.html": "/health.html",
+    "/mental-health.html": "/health.html",
     "/intimacy.html": "/health.html",
     "/family-tree.html": "/contacts.html",
     "/stats.html": "/index.html",
@@ -74,7 +77,7 @@
     "/meals.html": ["/meals.html", "/shopping.html", "/food-reviews.html"],
     "/house.html": ["/house.html", "/maintenance.html", "/storage.html", "/pets.html", "/vehicles.html", "/tech-notes.html", "/housing.html"],
     "/sync.html": ["/sync.html", "/conflicts.html"],
-    "/health.html": ["/health.html", "/exercises.html", "/intimacy.html"],
+    "/health.html": ["/health.html", "/exercises.html", "/mental-health.html", "/intimacy.html"],
     "/contacts.html": ["/contacts.html", "/family-tree.html"]
   };
 
@@ -1991,6 +1994,7 @@
       }
       if (enabledSharedPaths.has("/health.html")) {
         enabledSharedPaths.add("/exercises.html");
+        enabledSharedPaths.add("/mental-health.html");
         enabledSharedPaths.add("/intimacy.html");
       }
       if (enabledSharedPaths.has("/contacts.html")) {
@@ -2446,6 +2450,7 @@
       pushJump("/tech-notes.html", "Tech Notes", "Home Sub-page");
       pushJump("/conflicts.html", "Conflicts & Alignment", "Partner Sync Sub-page");
       pushJump("/exercises.html", "Exercises & Routines", "Health Sub-page");
+      pushJump("/mental-health.html", "Mental Health", "Health Sub-page");
       pushJump("/intimacy.html", "Intimacy", "Health Sub-page");
       pushJump("/family-tree.html", "Family Tree", "People Sub-page");
       pushJump("/history.html", "History & Audit", "Top Menu");
@@ -2700,6 +2705,7 @@
         "tech-notes": "Tech Notes",
         references: "References",
         exercises: "Exercises",
+        "mental-health": "Mental Health",
         intimacy: "Intimacy",
         meals: "Meals",
         "food-reviews": "Food Reviews",

@@ -73,6 +73,7 @@ FAMILY_TREE_FILE = DATA_DIR / "shared" / "family_tree.json"
 MEDIA_FILE = DATA_DIR / "shared" / "media.json"
 DIARY_FILE = DATA_DIR / "shared" / "diary.json"
 EXERCISES_FILE = DATA_DIR / "shared" / "exercises.json"
+MENTAL_HEALTH_FILE = DATA_DIR / "shared" / "mental_health.json"
 INTIMACY_FILE = DATA_DIR / "shared" / "intimacy.json"
 CUSTOM_PAGES_DIR = DATA_DIR / "shared" / "custom_pages"
 ACTIVITY_FILE = DATA_DIR / "shared" / "activity.json"
@@ -126,6 +127,7 @@ SHARED_PAGES = {
     "/finances.html",
     "/health.html",
     "/exercises.html",
+    "/mental-health.html",
     "/intimacy.html",
     "/history.html",
     "/goal-page.html",
@@ -168,6 +170,7 @@ SHARED_API_PAGE_MAP = {
     "/api/shared/references": "/references.html",
     "/api/shared/diary": "/diary.html",
     "/api/shared/exercises": "/exercises.html",
+    "/api/shared/mental-health": "/mental-health.html",
     "/api/shared/intimacy": "/intimacy.html",
 }
 PUBLIC_STATIC = {
@@ -958,6 +961,7 @@ MODULE_AI_CONSENT_PAGES: dict[str, tuple[str, ...]] = {
     "diary": ("/diary.html",),
     "private-diary": ("/diary.html",),
     "exercises": ("/exercises.html",),
+    "mental-health": ("/mental-health.html",),
     "intimacy": ("/intimacy.html",),
     "history": ("/history.html",),
     "family-context": ("/family.html",),
@@ -2112,6 +2116,28 @@ def summarize_shared_change(hh: dict, area: str, old_data: dict, new_data: dict)
         if not details and str(old_data.get("notes") or "") != str(new_data.get("notes") or ""):
             details.append("Updated general exercise notes")
         summary = details[0] if len(details) == 1 else f"Updated Exercises ({len(details) or 1} changes)"
+        return summary, details
+
+    if area == "mental-health":
+        old_e = {str(e.get("id")): e for e in (old_data.get("entries") or []) if isinstance(e, dict) and e.get("id")}
+        new_e = {str(e.get("id")): e for e in (new_data.get("entries") or []) if isinstance(e, dict) and e.get("id")}
+        for eid, item in new_e.items():
+            d = str(item.get("date") or "").strip()
+            author = _trunc(item.get("authorName") or item.get("author") or "", 30)
+            feelings = [str(f).strip() for f in (item.get("feelings") or []) if str(f or "").strip()]
+            f_str = ", ".join(feelings[:3])
+            meta_parts = [p for p in (author, f_str, d) if p]
+            meta_s = f" ({' · '.join(meta_parts)})" if meta_parts else ""
+            if eid not in old_e:
+                details.append(f"Logged mental health note{meta_s}")
+            elif _strip_meta(old_e[eid]) != _strip_meta(item):
+                details.append(f"Updated mental health note{meta_s}")
+        for eid, item in old_e.items():
+            if eid not in new_e:
+                d = str(item.get("date") or "").strip()
+                d_label = f" ({d})" if d else ""
+                details.append(f"Removed mental health note{d_label}")
+        summary = details[0] if len(details) == 1 else f"Updated Mental Health ({len(details) or 1} changes)"
         return summary, details
 
     if area == "intimacy":
@@ -3990,6 +4016,14 @@ def default_exercises_data() -> dict:
     }
 
 
+def default_mental_health_data() -> dict:
+    return {
+        "version": 1,
+        "updatedAt": None,
+        "entries": [],
+    }
+
+
 def default_intimacy_starter_ideas() -> list[dict]:
     items = [
         ("Slow Blindfold Sensory Massage", "Sensory", 2, "Warm oil, soft music, and slow touch while one partner is blindfolded so every sensation is amplified."),
@@ -4456,6 +4490,29 @@ def run_global_search(hh: dict, user: str, member: dict | None, query: str, limi
         maybe_add(rtitle, rmeta or "Exercise routine", "exercises.html", "Exercises")
     if str(ex_doc.get("notes") or "").strip():
         maybe_add("General Exercise Notes", str(ex_doc.get("notes") or "").strip(), "exercises.html", "Exercises")
+
+    # Shared: Mental Health
+    mh_doc = load_json(MENTAL_HEALTH_FILE, default_mental_health_data())
+    for item in (mh_doc.get("entries") or []):
+        if not isinstance(item, dict):
+            continue
+        title = str(item.get("title") or "").strip()
+        feelings_s = ", ".join(str(f).strip() for f in (item.get("feelings") or []) if str(f or "").strip())
+        tags_s = ", ".join(str(t).strip() for t in (item.get("tags") or []) if str(t or "").strip())
+        author_s = str(item.get("authorName") or item.get("author") or "").strip()
+        date_s = str(item.get("date") or "").strip()
+        heading = title or feelings_s or f"Mental Health Note ({date_s})" if date_s else "Mental Health Note"
+        snippet = " · ".join(
+            p for p in (
+                author_s,
+                date_s,
+                feelings_s if title else "",
+                tags_s,
+                str(item.get("body") or "").strip(),
+            )
+            if p
+        )
+        maybe_add(heading, snippet or "Mental health note", "mental-health.html", "Mental Health")
 
     # Shared: References
     ref_doc = load_json(REFERENCES_FILE, default_references_data())
@@ -5397,6 +5454,9 @@ def _merge_sync_json(rel_key: str, existing: dict, incoming: dict) -> dict:
         "exercises.json": [
             ("routines", ("id", "title")),
             ("logs", ("id", "date+createdAt")),
+        ],
+        "mental_health.json": [
+            ("entries", ("id", "date+createdAt")),
         ],
         "intimacy.json": [
             ("entries", ("id", "date+createdAt")),
@@ -7520,6 +7580,15 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 self._send_json(500, {"error": str(exc)})
             return
 
+        if path == "/api/shared/mental-health":
+            if not self._require_access(hh, get_allowed_profiles_for_shared_page(hh, "/mental-health.html"), is_api=True):
+                return
+            try:
+                self._send_json(200, load_json(MENTAL_HEALTH_FILE, default_mental_health_data()))
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
         if path == "/api/shared/intimacy":
             if not self._require_access(hh, get_allowed_profiles_for_shared_page(hh, "/intimacy.html"), is_api=True):
                 return
@@ -9286,6 +9355,7 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             "/api/shared/references",
             "/api/shared/diary",
             "/api/shared/exercises",
+            "/api/shared/mental-health",
             "/api/shared/intimacy",
         ):
             required_page = SHARED_API_PAGE_MAP[path]
@@ -9315,6 +9385,7 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 "/api/shared/references": (REFERENCES_FILE, "references", "/references.html"),
                 "/api/shared/diary": (DIARY_FILE, "diary", "/diary.html"),
                 "/api/shared/exercises": (EXERCISES_FILE, "exercises", "/exercises.html"),
+                "/api/shared/mental-health": (MENTAL_HEALTH_FILE, "mental-health", "/mental-health.html"),
                 "/api/shared/intimacy": (INTIMACY_FILE, "intimacy", "/intimacy.html"),
             }
             target_file, area, page = target_map[path]

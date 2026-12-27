@@ -1,7 +1,7 @@
 /* Life OS Service Worker — offline app shell caching.
  * Never caches /api/* responses (handled by server.py or lifeos-local.js IndexedDB).
  */
-const CACHE_NAME = "lifeos-shell-v75";
+const CACHE_NAME = "lifeos-shell-v76";
 const DYNAMIC_ICON_PATHS = new Set([
   "/manifest.json",
   "/reminder.png",
@@ -38,6 +38,7 @@ const APP_SHELL = [
   "./finances.html",
   "./health.html",
   "./exercises.html",
+  "./mental-health.html",
   "./intimacy.html",
   "./history.html",
   "./goal-page.html",

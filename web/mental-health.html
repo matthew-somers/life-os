@@ -1,0 +1,1039 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Family Life OS — Mental Health</title>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#0d1117" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Life OS" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <link rel="icon" type="image/png" href="reminder.png" />
+  <script src="lifeos-local.js"></script>
+  <style>
+    :root {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface-2: #1f2630;
+      --border: #2d3540;
+      --border-hover: #445060;
+      --text: #e6edf3;
+      --text-muted: #8b949e;
+      --accent: #58a6ff;
+      --accent-soft: rgba(88, 166, 255, 0.14);
+      --green: #3fb950;
+      --green-soft: rgba(63, 185, 80, 0.14);
+      --yellow: #d29922;
+      --yellow-soft: rgba(210, 153, 34, 0.15);
+      --red: #f85149;
+      --red-soft: rgba(248, 81, 73, 0.14);
+      --purple: #a371f7;
+      --purple-soft: rgba(163, 113, 247, 0.15);
+      --teal: #2dd4bf;
+      --teal-soft: rgba(45, 212, 191, 0.14);
+      --gray-soft: rgba(139, 148, 158, 0.16);
+      --radius: 10px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body.light {
+      --bg: #f6f8fa;
+      --surface: #ffffff;
+      --surface-2: #f0f3f6;
+      --border: #d0d7de;
+      --border-hover: #afb8c1;
+      --text: #1f2328;
+      --text-muted: #57606a;
+      --accent: #0969da;
+      --accent-soft: rgba(9, 105, 218, 0.1);
+      --green: #1a7f37;
+      --green-soft: rgba(26, 127, 55, 0.1);
+      --yellow: #9a6700;
+      --yellow-soft: rgba(154, 103, 0, 0.12);
+      --red: #cf222e;
+      --red-soft: rgba(207, 34, 46, 0.1);
+      --purple: #8250df;
+      --purple-soft: rgba(130, 80, 223, 0.12);
+      --teal: #0f766e;
+      --teal-soft: rgba(15, 118, 110, 0.1);
+      --gray-soft: rgba(87, 96, 106, 0.12);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg); color: var(--text); font-family: var(--sans);
+      font-size: 14px; line-height: 1.5; min-height: 100vh; padding: 20px;
+    }
+    .container { max-width: 980px; margin: 0 auto; }
+
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--border); margin-bottom: 16px;
+    }
+    .title-group h1 { font-size: 20px; font-weight: 650; letter-spacing: -0.02em; }
+    .subtitle-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 3px; font-size: 12px; color: var(--text-muted); }
+    .sync-pill {
+      display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px;
+      border-radius: 99px; font-size: 11px; font-weight: 600; font-family: var(--mono);
+    }
+    .sync-pill.synced { background: var(--green-soft); color: var(--green); }
+    .sync-pill.local { background: var(--yellow-soft); color: var(--yellow); }
+
+    .header-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .reminder-thumb {
+      width: 52px; height: 52px; border-radius: 10px; object-fit: cover; object-position: center 35%;
+      border: 2px solid var(--accent); flex-shrink: 0;
+    }
+
+    button, select, input, textarea {
+      font-family: inherit; font-size: 14px; color: var(--text);
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 7px; padding: 7px 11px; outline: none;
+    }
+    button { cursor: pointer; font-weight: 500; font-size: 13px; }
+    button:hover, select:hover, input:focus, textarea:focus { border-color: var(--border-hover); }
+    button.primary { background: var(--accent); color: #fff; border-color: transparent; font-weight: 600; }
+    button.primary:hover { filter: brightness(1.08); }
+    button.small { padding: 4px 9px; font-size: 12px; }
+    button.danger { color: var(--red); }
+    button.danger:hover { border-color: var(--red); background: var(--red-soft); }
+
+    .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+    .tab-btn {
+      background: transparent; border: 1px solid transparent; color: var(--text-muted);
+      padding: 7px 14px; border-radius: 7px; font-weight: 600; text-decoration: none;
+      display: inline-flex; align-items: center; gap: 5px; font-size: 13px;
+    }
+    .tab-btn:hover { color: var(--text); border-color: var(--border); }
+    .tab-btn.active { background: var(--surface); border-color: var(--border); color: var(--text); }
+
+    .sub-tabs {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+      padding: 6px 10px; margin-bottom: 16px;
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+    }
+    .sub-tabs-label {
+      font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
+      color: var(--text-muted); margin-right: 4px;
+    }
+    .sub-tab {
+      text-decoration: none; color: var(--text-muted); font-size: 12.5px; font-weight: 600;
+      padding: 5px 11px; border-radius: 7px; border: 1px solid transparent;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .sub-tab:hover { color: var(--text); background: var(--surface-2); border-color: var(--border); }
+    .sub-tab.active { color: var(--accent); background: var(--accent-soft); border-color: var(--accent); }
+
+    .kpi-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px; margin-bottom: 16px;
+    }
+    .kpi-card {
+      background: var(--surface); border: 1px solid var(--border); border-top: 3px solid var(--teal);
+      border-radius: var(--radius); padding: 12px 14px;
+    }
+    .kpi-card.accent-top { border-top-color: var(--accent); }
+    .kpi-card.purple-top { border-top-color: var(--purple); }
+    .kpi-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
+    .kpi-val { font-size: 20px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
+    .kpi-sub { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+
+    .card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 16px; margin-bottom: 16px;
+    }
+    .card.compose-card { border-top: 3px solid var(--teal); }
+
+    .compose-header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 8px; margin-bottom: 12px;
+    }
+    .compose-header h2 { font-size: 15px; font-weight: 650; }
+    .compose-meta-row {
+      display: grid; grid-template-columns: minmax(150px, 1fr) 155px 125px; gap: 10px; margin-bottom: 12px;
+    }
+    .field-group label {
+      display: block; font-size: 11.5px; font-weight: 600; color: var(--text-muted);
+      margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.04em;
+    }
+    .field-group input, .field-group select { width: 100%; }
+
+    .chip-section { margin-bottom: 12px; }
+    .chip-section-label {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 11.5px; font-weight: 600; color: var(--text-muted);
+      margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.04em;
+    }
+    .chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip-btn {
+      background: var(--surface-2); border: 1px solid var(--border); color: var(--text-muted);
+      padding: 4px 10px; border-radius: 99px; font-size: 12.5px; font-weight: 500;
+      transition: all 0.12s;
+    }
+    .chip-btn:hover { color: var(--text); border-color: var(--border-hover); }
+    .chip-btn.selected {
+      background: var(--teal-soft); color: var(--teal); border-color: var(--teal); font-weight: 600;
+    }
+    .mood-btn {
+      background: var(--surface-2); border: 1px solid var(--border); color: var(--text-muted);
+      padding: 4px 10px; border-radius: 7px; font-size: 12.5px; font-weight: 500;
+    }
+    .mood-btn:hover { color: var(--text); border-color: var(--border-hover); }
+    .mood-btn.selected-1 { background: var(--red-soft); color: var(--red); border-color: var(--red); font-weight: 600; }
+    .mood-btn.selected-2 { background: var(--yellow-soft); color: var(--yellow); border-color: var(--yellow); font-weight: 600; }
+    .mood-btn.selected-3 { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); font-weight: 600; }
+    .mood-btn.selected-4 { background: var(--teal-soft); color: var(--teal); border-color: var(--teal); font-weight: 600; }
+    .mood-btn.selected-5 { background: var(--green-soft); color: var(--green); border-color: var(--green); font-weight: 600; }
+
+    .compose-inline-row {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px;
+    }
+    .compose-body {
+      width: 100%; min-height: 115px; resize: vertical; line-height: 1.6;
+      padding: 10px 12px; margin-bottom: 10px;
+    }
+    .compose-footer {
+      display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
+    }
+    .compose-tags { flex: 1; min-width: 200px; }
+    .compose-btns { display: flex; gap: 8px; align-items: center; }
+    .hint { font-size: 11.5px; color: var(--text-muted); }
+
+    .toolbar {
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 16px;
+    }
+    .toolbar input[type="search"] { flex: 1; min-width: 180px; }
+
+    .month-group { margin-bottom: 22px; }
+    .month-heading {
+      font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em;
+      color: var(--text-muted); margin-bottom: 10px; padding-bottom: 5px;
+      border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center;
+    }
+
+    .entry-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 15px 16px; margin-bottom: 10px; transition: border-color 0.15s;
+    }
+    .entry-card:hover { border-color: var(--border-hover); }
+    .entry-top {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start;
+      gap: 8px; margin-bottom: 8px;
+    }
+    .entry-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+    .entry-date {
+      font-family: var(--mono); font-size: 12px; font-weight: 650;
+      padding: 2px 8px; border-radius: 6px; background: var(--accent-soft); color: var(--accent);
+    }
+    .entry-time { font-family: var(--mono); font-size: 11.5px; color: var(--text-muted); }
+    .entry-weekday { font-size: 12px; color: var(--text-muted); }
+    .entry-author {
+      font-size: 11.5px; font-weight: 650; padding: 2px 8px; border-radius: 99px;
+      background: var(--gray-soft); color: var(--text);
+    }
+    .entry-author.accent { background: var(--accent-soft); color: var(--accent); }
+    .entry-author.purple { background: var(--purple-soft); color: var(--purple); }
+    .entry-author.green { background: var(--green-soft); color: var(--green); }
+    .entry-author.teal { background: var(--teal-soft); color: var(--teal); }
+    .entry-author.yellow { background: var(--yellow-soft); color: var(--yellow); }
+
+    .mood-badge {
+      font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 99px;
+    }
+    .mood-badge.m1 { background: var(--red-soft); color: var(--red); }
+    .mood-badge.m2 { background: var(--yellow-soft); color: var(--yellow); }
+    .mood-badge.m3 { background: var(--accent-soft); color: var(--accent); }
+    .mood-badge.m4 { background: var(--teal-soft); color: var(--teal); }
+    .mood-badge.m5 { background: var(--green-soft); color: var(--green); }
+
+    .entry-feelings { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+    .feeling-pill {
+      font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 99px;
+      background: var(--teal-soft); color: var(--teal); border: 1px solid transparent;
+      cursor: pointer;
+    }
+    .feeling-pill:hover { border-color: var(--teal); }
+
+    .entry-title { font-size: 15.5px; font-weight: 650; margin-bottom: 6px; color: var(--text); }
+    .entry-body {
+      white-space: pre-wrap; word-break: break-word; font-size: 14px; line-height: 1.65;
+      color: var(--text);
+    }
+    .entry-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+    .tag-pill {
+      font-size: 11.5px; padding: 2px 8px; border-radius: 99px;
+      background: var(--surface-2); border: 1px solid var(--border); color: var(--text-muted);
+      cursor: pointer;
+    }
+    .tag-pill:hover { border-color: var(--accent); color: var(--accent); }
+    .entry-actions { display: flex; gap: 6px; }
+    .entry-stamp { font-size: 11px; color: var(--text-muted); margin-top: 8px; font-family: var(--mono); }
+
+    .empty-state {
+      text-align: center; padding: 36px 20px; color: var(--text-muted);
+      background: var(--surface); border: 1px dashed var(--border); border-radius: var(--radius);
+    }
+    .empty-state p { margin-top: 6px; font-size: 13px; }
+
+    .toast {
+      position: fixed; bottom: 24px; right: 24px; background: var(--surface);
+      border: 1px solid var(--green); color: var(--text); padding: 10px 14px;
+      border-radius: 8px; font-size: 13px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+      opacity: 0; pointer-events: none; transform: translateY(8px); transition: all 0.2s;
+      z-index: 999;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+
+    @media (max-width: 640px) {
+      body { padding: 14px; }
+      .compose-meta-row, .compose-inline-row { grid-template-columns: 1fr; }
+      input, select, textarea { font-size: 16px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="title-group">
+        <h1 id="pageTitle">Mental Health</h1>
+        <div class="subtitle-row">
+          <span id="syncPill" class="sync-pill local">Connecting…</span>
+          <span id="entrySummary">Shared space for free-form notes and feelings</span>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="btnReload" title="Reload from disk">Reload Disk</button>
+        <button id="btnTheme" title="Toggle Light/Dark">Light / Dark</button>
+        <a href="reminder.png" target="_blank" title="Reminder">
+          <img src="reminder.png" alt="Reminder" class="reminder-thumb" onerror="this.style.display='none'" />
+        </a>
+      </div>
+    </header>
+
+    <nav class="tabs" data-lifeos-nav="shared"></nav>
+
+    <nav class="sub-tabs" aria-label="Health sub-pages">
+      <span class="sub-tabs-label">Health</span>
+      <a href="health.html" class="sub-tab">Health &amp; Sync</a>
+      <a href="exercises.html" class="sub-tab">Exercises</a>
+      <a href="mental-health.html" class="sub-tab active">Mental Health</a>
+      <a href="intimacy.html" class="sub-tab">Intimacy</a>
+    </nav>
+
+    <section class="kpi-grid" id="kpiGrid" style="display:none;">
+      <div class="kpi-card">
+        <div class="kpi-label">Total Check-Ins</div>
+        <div class="kpi-val" id="kpiTotal">0</div>
+        <div class="kpi-sub" id="kpiTotalSub">Across household</div>
+      </div>
+      <div class="kpi-card accent-top">
+        <div class="kpi-label">Last 7 Days</div>
+        <div class="kpi-val" id="kpiRecent">0</div>
+        <div class="kpi-sub" id="kpiRecentSub">Recent reflections</div>
+      </div>
+      <div class="kpi-card purple-top">
+        <div class="kpi-label">Common Feelings (30d)</div>
+        <div class="kpi-val" id="kpiFeelings" style="font-size:15px; line-height:1.35;">—</div>
+        <div class="kpi-sub" id="kpiFeelingsSub">Most logged recently</div>
+      </div>
+    </section>
+
+    <section class="card compose-card">
+      <div class="compose-header">
+        <h2 id="composeHeading">Log Notes &amp; Feelings</h2>
+        <span class="hint">Tip: Press Ctrl+Enter (or ⌘+Enter) to save</span>
+      </div>
+      <form id="mhForm">
+        <div class="compose-meta-row">
+          <div class="field-group">
+            <label for="entryAuthor">Logged By</label>
+            <select id="entryAuthor"></select>
+          </div>
+          <div class="field-group">
+            <label for="entryDate">Date</label>
+            <input type="date" id="entryDate" required />
+          </div>
+          <div class="field-group">
+            <label for="entryTime">Time</label>
+            <input type="time" id="entryTime" />
+          </div>
+        </div>
+
+        <div class="chip-section">
+          <div class="chip-section-label">
+            <span>Mood Check (optional)</span>
+            <span class="hint" id="moodHint">Tap to select or clear</span>
+          </div>
+          <div class="chip-row" id="moodRow"></div>
+        </div>
+
+        <div class="chip-section">
+          <div class="chip-section-label">
+            <span>Feelings (optional — pick any or type your own)</span>
+          </div>
+          <div class="chip-row" id="feelingsRow"></div>
+        </div>
+
+        <div class="compose-inline-row">
+          <div class="field-group">
+            <label for="customFeelings">Other Feelings (comma-separated)</label>
+            <input type="text" id="customFeelings" placeholder="e.g., relieved, foggy, proud, burnt out" />
+          </div>
+          <div class="field-group">
+            <label for="entryTitle">Short Title (optional)</label>
+            <input type="text" id="entryTitle" placeholder="e.g., Afternoon reset, Hard week reflection…" />
+          </div>
+        </div>
+
+        <textarea id="entryBody" class="compose-body" placeholder="Write whatever is on your mind — how you're feeling, what triggered it, what helped, or what you need right now…"></textarea>
+
+        <div class="compose-footer">
+          <input type="text" id="entryTags" class="compose-tags" placeholder="Tags (optional, comma-separated: sleep, work, family, therapy)" />
+          <div class="compose-btns">
+            <button type="button" id="cancelEditBtn" style="display:none;">Cancel Edit</button>
+            <button type="submit" id="saveEntryBtn" class="primary">Save Note</button>
+          </div>
+        </div>
+      </form>
+    </section>
+
+    <div class="toolbar">
+      <input type="search" id="searchInput" placeholder="Search notes, feelings, titles, tags…" />
+      <select id="authorFilter" title="Filter by person">
+        <option value="">All people</option>
+      </select>
+      <select id="feelingFilter" title="Filter by feeling">
+        <option value="">All feelings</option>
+      </select>
+      <select id="sortOrder" title="Sort order">
+        <option value="desc">Newest first</option>
+        <option value="asc">Oldest first</option>
+      </select>
+      <button type="button" id="exportBtn" title="Download visible notes as Markdown">Export .md</button>
+    </div>
+
+    <div id="entriesContainer"></div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    (() => {
+      const PRESET_FEELINGS = [
+        "Calm", "Grateful", "Hopeful", "Energized", "Content", "Okay",
+        "Tired", "Anxious", "Stressed", "Overwhelmed", "Frustrated", "Sad", "Lonely"
+      ];
+      const MOOD_LEVELS = [
+        { val: 1, label: "1 · Rough" },
+        { val: 2, label: "2 · Low" },
+        { val: 3, label: "3 · Steady" },
+        { val: 4, label: "4 · Good" },
+        { val: 5, label: "5 · Great" }
+      ];
+      const MOOD_LABELS = Object.fromEntries(MOOD_LEVELS.map(m => [m.val, m.label]));
+
+      let hh = { householdName: "Family Life OS", members: [] };
+      let me = { user: "", displayName: "", role: "" };
+      let doc = { version: 1, updatedAt: null, entries: [] };
+      let editingId = null;
+      let selectedMood = null;
+      let selectedFeelings = new Set();
+
+      const $ = (id) => document.getElementById(id);
+
+      function esc(s) {
+        return String(s ?? "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      }
+
+      function todayLocal() {
+        const d = new Date();
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      }
+
+      function nowTimeLocal() {
+        const d = new Date();
+        return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+      }
+
+      function showToast(msg) {
+        const t = $("toast");
+        t.textContent = msg;
+        t.classList.add("show");
+        clearTimeout(t._timer);
+        t._timer = setTimeout(() => t.classList.remove("show"), 2600);
+      }
+
+      function setSyncStatus(ok, label) {
+        const pill = $("syncPill");
+        pill.className = "sync-pill " + (ok ? "synced" : "local");
+        pill.textContent = label || (ok ? "Synced" : "Offline");
+      }
+
+      function formatWeekday(dateStr) {
+        if (!dateStr) return "";
+        const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr);
+        if (!m) return "";
+        const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+        return d.toLocaleDateString(undefined, { weekday: "short" });
+      }
+
+      function formatMonthHeading(ym) {
+        if (!ym || ym === "Undated") return "Undated";
+        const [y, m] = ym.split("-").map(Number);
+        if (!y || !m) return ym;
+        return new Date(y, m - 1, 1).toLocaleDateString(undefined, { month: "long", year: "numeric" });
+      }
+
+      function formatTime12(timeStr) {
+        if (!timeStr) return "";
+        const m = /^(\d{1,2}):(\d{2})$/.exec(timeStr.trim());
+        if (!m) return timeStr;
+        const h = Number(m[1]);
+        const min = m[2];
+        const ampm = h >= 12 ? "PM" : "AM";
+        const h12 = h % 12 || 12;
+        return `${h12}:${min} ${ampm}`;
+      }
+
+      function memberById(id) {
+        return (hh.members || []).find(m => m.id === id) || null;
+      }
+
+      function authorAccentClass(authorId) {
+        const m = memberById(authorId);
+        if (!m) return "";
+        const acc = String(m.accent || "").toLowerCase();
+        if (["accent", "purple", "green", "teal", "yellow"].includes(acc)) return acc;
+        return "accent";
+      }
+
+      function populateAuthorSelects() {
+        const members = Array.isArray(hh.members) ? hh.members : [];
+        const sel = $("entryAuthor");
+        const prev = sel.value;
+        const opts = [];
+        members.forEach(m => {
+          opts.push({ id: m.id, name: m.displayName || m.id });
+        });
+        const wb = hh.shared && hh.shared.wallboard;
+        opts.push({ id: (wb && wb.id) || "family", name: (wb && wb.displayName) || "Family / Shared" });
+
+        sel.innerHTML = opts.map(o => `<option value="${esc(o.id)}">${esc(o.name)}</option>`).join("");
+        if (prev && opts.some(o => o.id === prev)) {
+          sel.value = prev;
+        } else if (me.user && opts.some(o => o.id === me.user)) {
+          sel.value = me.user;
+        } else if (opts.length) {
+          sel.value = opts[0].id;
+        }
+
+        // Author filter
+        const fSel = $("authorFilter");
+        const prevFilter = fSel.value;
+        const seen = new Map();
+        members.forEach(m => seen.set(m.id, m.displayName || m.id));
+        (doc.entries || []).forEach(e => {
+          const aid = String(e.author || "").trim();
+          const aname = String(e.authorName || aid).trim();
+          if (aid && !seen.has(aid)) seen.set(aid, aname || aid);
+        });
+        fSel.innerHTML = `<option value="">All people</option>` +
+          Array.from(seen.entries()).map(([id, name]) => `<option value="${esc(id)}">${esc(name)}</option>`).join("");
+        if (prevFilter && seen.has(prevFilter)) fSel.value = prevFilter;
+      }
+
+      function renderMoodRow() {
+        $("moodRow").innerHTML = MOOD_LEVELS.map(m => {
+          const cls = selectedMood === m.val ? `mood-btn selected-${m.val}` : "mood-btn";
+          return `<button type="button" class="${cls}" data-mood="${m.val}">${esc(m.label)}</button>`;
+        }).join("");
+        $("moodRow").querySelectorAll("[data-mood]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            const v = Number(btn.dataset.mood);
+            selectedMood = selectedMood === v ? null : v;
+            renderMoodRow();
+          });
+        });
+      }
+
+      function renderFeelingsRow() {
+        $("feelingsRow").innerHTML = PRESET_FEELINGS.map(f => {
+          const cls = selectedFeelings.has(f) ? "chip-btn selected" : "chip-btn";
+          return `<button type="button" class="${cls}" data-feeling="${esc(f)}">${esc(f)}</button>`;
+        }).join("");
+        $("feelingsRow").querySelectorAll("[data-feeling]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            const f = btn.dataset.feeling;
+            if (selectedFeelings.has(f)) selectedFeelings.delete(f);
+            else selectedFeelings.add(f);
+            renderFeelingsRow();
+          });
+        });
+      }
+
+      function parseCommaList(raw) {
+        return String(raw || "")
+          .split(",")
+          .map(s => s.trim())
+          .filter(Boolean);
+      }
+
+      function dedupeCaseInsensitive(items) {
+        const out = [];
+        const seen = new Set();
+        for (const item of items) {
+          const clean = String(item || "").trim();
+          if (!clean) continue;
+          const k = clean.toLowerCase();
+          if (!seen.has(k)) {
+            seen.add(k);
+            out.push(clean);
+          }
+        }
+        return out;
+      }
+
+      function resetForm() {
+        editingId = null;
+        $("composeHeading").textContent = "Log Notes & Feelings";
+        $("saveEntryBtn").textContent = "Save Note";
+        $("cancelEditBtn").style.display = "none";
+        $("entryDate").value = todayLocal();
+        $("entryTime").value = nowTimeLocal();
+        $("entryTitle").value = "";
+        $("entryBody").value = "";
+        $("entryTags").value = "";
+        $("customFeelings").value = "";
+        selectedMood = null;
+        selectedFeelings = new Set();
+        populateAuthorSelects();
+        renderMoodRow();
+        renderFeelingsRow();
+      }
+
+      function startEdit(entry) {
+        editingId = entry.id;
+        $("composeHeading").textContent = "Edit Mental Health Note";
+        $("saveEntryBtn").textContent = "Update Note";
+        $("cancelEditBtn").style.display = "";
+        $("entryDate").value = entry.date || todayLocal();
+        $("entryTime").value = entry.time || "";
+        $("entryTitle").value = entry.title || "";
+        $("entryBody").value = entry.body || "";
+        $("entryTags").value = Array.isArray(entry.tags) ? entry.tags.join(", ") : "";
+        selectedMood = entry.mood ? Number(entry.mood) : null;
+
+        const presetMap = new Map(PRESET_FEELINGS.map(f => [f.toLowerCase(), f]));
+        selectedFeelings = new Set();
+        const custom = [];
+        (entry.feelings || []).forEach(f => {
+          const clean = String(f || "").trim();
+          if (!clean) return;
+          const match = presetMap.get(clean.toLowerCase());
+          if (match) selectedFeelings.add(match);
+          else custom.push(clean);
+        });
+        $("customFeelings").value = custom.join(", ");
+
+        const sel = $("entryAuthor");
+        if (entry.author) {
+          if (!Array.from(sel.options).some(o => o.value === entry.author)) {
+            const opt = document.createElement("option");
+            opt.value = entry.author;
+            opt.textContent = entry.authorName || entry.author;
+            sel.appendChild(opt);
+          }
+          sel.value = entry.author;
+        }
+        renderMoodRow();
+        renderFeelingsRow();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        $("entryBody").focus();
+      }
+
+      async function persist() {
+        setSyncStatus(false, "Saving…");
+        const res = await fetch("/api/shared/mental-health", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(doc)
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        setSyncStatus(true, "Synced");
+      }
+
+      async function saveEntry(ev) {
+        if (ev) ev.preventDefault();
+        const date = $("entryDate").value || todayLocal();
+        const time = $("entryTime").value || "";
+        const title = $("entryTitle").value.trim();
+        const body = $("entryBody").value.trim();
+        const tags = dedupeCaseInsensitive(parseCommaList($("entryTags").value));
+        const feelings = dedupeCaseInsensitive([
+          ...Array.from(selectedFeelings),
+          ...parseCommaList($("customFeelings").value)
+        ]);
+
+        if (!body && !title && !feelings.length && !selectedMood) {
+          showToast("Add a note, feeling, title, or mood before saving.");
+          $("entryBody").focus();
+          return;
+        }
+
+        const sel = $("entryAuthor");
+        const author = sel.value || me.user || "family";
+        const authorName = (sel.options[sel.selectedIndex] && sel.options[sel.selectedIndex].textContent) || me.displayName || author;
+        const now = new Date().toISOString();
+
+        if (!Array.isArray(doc.entries)) doc.entries = [];
+
+        if (editingId) {
+          const idx = doc.entries.findIndex(e => e.id === editingId);
+          if (idx >= 0) {
+            doc.entries[idx] = {
+              ...doc.entries[idx],
+              date,
+              time,
+              author,
+              authorName,
+              mood: selectedMood,
+              feelings,
+              title,
+              body,
+              tags,
+              updatedAt: now
+            };
+          }
+        } else {
+          doc.entries.unshift({
+            id: `mh-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            date,
+            time,
+            author,
+            authorName,
+            mood: selectedMood,
+            feelings,
+            title,
+            body,
+            tags,
+            createdAt: now,
+            updatedAt: now
+          });
+        }
+
+        try {
+          await persist();
+          const wasEdit = Boolean(editingId);
+          resetForm();
+          renderAll();
+          showToast(wasEdit ? "Note updated" : "Note saved");
+        } catch (err) {
+          setSyncStatus(false, "Save failed");
+          showToast("Failed to save: " + err.message);
+        }
+      }
+
+      async function deleteEntry(id) {
+        if (!confirm("Delete this mental health note?")) return;
+        doc.entries = (doc.entries || []).filter(e => e.id !== id);
+        if (editingId === id) resetForm();
+        try {
+          await persist();
+          renderAll();
+          showToast("Note deleted");
+        } catch (err) {
+          setSyncStatus(false, "Save failed");
+          showToast("Failed to delete: " + err.message);
+        }
+      }
+
+      function populateFeelingFilter() {
+        const fSel = $("feelingFilter");
+        const prev = fSel.value;
+        const counts = new Map();
+        (doc.entries || []).forEach(e => {
+          (e.feelings || []).forEach(f => {
+            const clean = String(f || "").trim();
+            if (!clean) return;
+            counts.set(clean, (counts.get(clean) || 0) + 1);
+          });
+        });
+        const sorted = Array.from(counts.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+        fSel.innerHTML = `<option value="">All feelings</option>` +
+          sorted.map(([f, n]) => `<option value="${esc(f)}">${esc(f)} (${n})</option>`).join("");
+        if (prev && counts.has(prev)) fSel.value = prev;
+      }
+
+      function renderKPIs() {
+        const entries = Array.isArray(doc.entries) ? doc.entries : [];
+        const grid = $("kpiGrid");
+        if (!entries.length) {
+          grid.style.display = "none";
+          $("entrySummary").textContent = "Shared space for free-form notes and feelings";
+          return;
+        }
+        grid.style.display = "";
+        $("entrySummary").textContent = `${entries.length} ${entries.length === 1 ? "note" : "notes"} logged`;
+
+        const nowMs = Date.now();
+        const ms7 = 7 * 86400000;
+        const ms30 = 30 * 86400000;
+        let last7 = 0;
+        const feelingCounts30 = new Map();
+
+        entries.forEach(e => {
+          const dStr = e.date || "";
+          const ts = dStr ? Date.parse(dStr + "T12:00:00") : Date.parse(e.createdAt || "");
+          if (!Number.isNaN(ts)) {
+            const diff = nowMs - ts;
+            if (diff <= ms7 && diff >= -86400000) last7 += 1;
+            if (diff <= ms30 && diff >= -86400000) {
+              (e.feelings || []).forEach(f => {
+                const clean = String(f || "").trim();
+                if (clean) feelingCounts30.set(clean, (feelingCounts30.get(clean) || 0) + 1);
+              });
+            }
+          }
+        });
+
+        $("kpiTotal").textContent = String(entries.length);
+        $("kpiRecent").textContent = String(last7);
+
+        const topFeelings = Array.from(feelingCounts30.entries())
+          .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+          .slice(0, 3)
+          .map(([f, n]) => `${f} (${n})`);
+        $("kpiFeelings").textContent = topFeelings.length ? topFeelings.join(" · ") : "None tagged yet";
+      }
+
+      function getFilteredEntries() {
+        const q = $("searchInput").value.trim().toLowerCase();
+        const author = $("authorFilter").value;
+        const feeling = $("feelingFilter").value.toLowerCase();
+        const order = $("sortOrder").value;
+
+        let list = (doc.entries || []).filter(e => {
+          if (author && String(e.author || "") !== author) return false;
+          if (feeling) {
+            const hasF = (e.feelings || []).some(f => String(f || "").toLowerCase() === feeling);
+            if (!hasF) return false;
+          }
+          if (q) {
+            const hay = [
+              e.title, e.body, e.date, e.authorName, e.author,
+              ...(e.feelings || []),
+              ...(e.tags || [])
+            ].join(" ").toLowerCase();
+            if (!hay.includes(q)) return false;
+          }
+          return true;
+        });
+
+        list.sort((a, b) => {
+          const ka = `${a.date || ""}T${a.time || "00:00"}|${a.createdAt || ""}`;
+          const kb = `${b.date || ""}T${b.time || "00:00"}|${b.createdAt || ""}`;
+          return order === "asc" ? ka.localeCompare(kb) : kb.localeCompare(ka);
+        });
+        return list;
+      }
+
+      function renderEntries() {
+        const container = $("entriesContainer");
+        const list = getFilteredEntries();
+
+        if (!list.length) {
+          const hasAny = (doc.entries || []).length > 0;
+          container.innerHTML = `
+            <div class="empty-state">
+              <strong>${hasAny ? "No matching notes" : "No mental health notes yet"}</strong>
+              <p>${hasAny ? "Try clearing your search or filters." : "Use the form above to log how you're feeling or jot down a quick reflection."}</p>
+            </div>`;
+          return;
+        }
+
+        const groups = new Map();
+        list.forEach(e => {
+          const ym = (e.date && e.date.length >= 7) ? e.date.slice(0, 7) : "Undated";
+          if (!groups.has(ym)) groups.set(ym, []);
+          groups.get(ym).push(e);
+        });
+
+        let html = "";
+        for (const [ym, items] of groups.entries()) {
+          html += `<section class="month-group">
+            <div class="month-heading">
+              <span>${esc(formatMonthHeading(ym))}</span>
+              <span>${items.length} ${items.length === 1 ? "note" : "notes"}</span>
+            </div>`;
+
+          for (const e of items) {
+            const wd = formatWeekday(e.date);
+            const timeLabel = formatTime12(e.time);
+            const authorLabel = e.authorName || e.author || "Family";
+            const accentCls = authorAccentClass(e.author);
+            const moodHtml = e.mood && MOOD_LABELS[e.mood]
+              ? `<span class="mood-badge m${Number(e.mood)}">${esc(MOOD_LABELS[e.mood])}</span>`
+              : "";
+            const feelingsHtml = (e.feelings && e.feelings.length)
+              ? `<div class="entry-feelings">${e.feelings.map(f => `<span class="feeling-pill" data-filter-feeling="${esc(f)}">${esc(f)}</span>`).join("")}</div>`
+              : "";
+            const titleHtml = e.title ? `<div class="entry-title">${esc(e.title)}</div>` : "";
+            const bodyHtml = e.body ? `<div class="entry-body">${esc(e.body)}</div>` : "";
+            const tagsHtml = (e.tags && e.tags.length)
+              ? `<div class="entry-tags">${e.tags.map(t => `<span class="tag-pill" data-filter-tag="${esc(t)}">#${esc(t)}</span>`).join("")}</div>`
+              : "";
+            const editedNote = (e.updatedAt && e.createdAt && e.updatedAt !== e.createdAt)
+              ? `<div class="entry-stamp">Edited ${esc(new Date(e.updatedAt).toLocaleString())}</div>`
+              : "";
+
+            html += `
+              <article class="entry-card">
+                <div class="entry-top">
+                  <div class="entry-meta">
+                    <span class="entry-date">${esc(e.date || "Undated")}</span>
+                    ${wd ? `<span class="entry-weekday">${esc(wd)}</span>` : ""}
+                    ${timeLabel ? `<span class="entry-time">${esc(timeLabel)}</span>` : ""}
+                    <span class="entry-author ${esc(accentCls)}">${esc(authorLabel)}</span>
+                    ${moodHtml}
+                  </div>
+                  <div class="entry-actions">
+                    <button type="button" class="small" data-edit="${esc(e.id)}">Edit</button>
+                    <button type="button" class="small danger" data-delete="${esc(e.id)}">Delete</button>
+                  </div>
+                </div>
+                ${feelingsHtml}
+                ${titleHtml}
+                ${bodyHtml}
+                ${tagsHtml}
+                ${editedNote}
+              </article>`;
+          }
+          html += `</section>`;
+        }
+
+        container.innerHTML = html;
+
+        container.querySelectorAll("[data-edit]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            const entry = (doc.entries || []).find(x => x.id === btn.dataset.edit);
+            if (entry) startEdit(entry);
+          });
+        });
+        container.querySelectorAll("[data-delete]").forEach(btn => {
+          btn.addEventListener("click", () => deleteEntry(btn.dataset.delete));
+        });
+        container.querySelectorAll("[data-filter-feeling]").forEach(el => {
+          el.addEventListener("click", () => {
+            $("feelingFilter").value = el.dataset.filterFeeling;
+            renderEntries();
+          });
+        });
+        container.querySelectorAll("[data-filter-tag]").forEach(el => {
+          el.addEventListener("click", () => {
+            $("searchInput").value = el.dataset.filterTag;
+            renderEntries();
+          });
+        });
+      }
+
+      function renderAll() {
+        populateAuthorSelects();
+        populateFeelingFilter();
+        renderKPIs();
+        renderEntries();
+      }
+
+      function exportMarkdown() {
+        const list = getFilteredEntries();
+        if (!list.length) {
+          showToast("No notes to export.");
+          return;
+        }
+        const lines = [`# ${hh.householdName || "Family"} — Mental Health Notes`, ""];
+        list.forEach(e => {
+          const head = [e.date || "Undated", e.time || "", e.authorName || e.author || ""].filter(Boolean).join(" · ");
+          lines.push(`## ${head}${e.title ? " — " + e.title : ""}`);
+          if (e.mood && MOOD_LABELS[e.mood]) lines.push(`Mood: ${MOOD_LABELS[e.mood]}`);
+          if (e.feelings && e.feelings.length) lines.push(`Feelings: ${e.feelings.join(", ")}`);
+          if (e.tags && e.tags.length) lines.push(`Tags: ${e.tags.map(t => "#" + t).join(" ")}`);
+          lines.push("");
+          if (e.body) lines.push(e.body);
+          lines.push("");
+        });
+        const blob = new Blob([lines.join("\n")], { type: "text/markdown;charset=utf-8" });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = `mental-health-${todayLocal()}.md`;
+        a.click();
+        URL.revokeObjectURL(a.href);
+      }
+
+      async function loadAll() {
+        try {
+          setSyncStatus(false, "Loading…");
+          const [hhRes, meRes, mhRes] = await Promise.all([
+            fetch("/api/household"),
+            fetch("/api/auth/me"),
+            fetch("/api/shared/mental-health")
+          ]);
+          if (hhRes.ok) hh = await hhRes.json();
+          if (meRes.ok) me = await meRes.json();
+          if (mhRes.ok) {
+            doc = await mhRes.json();
+            if (!Array.isArray(doc.entries)) doc.entries = [];
+          }
+          $("pageTitle").textContent = `${hh.householdName || "Family"} — Mental Health`;
+          setSyncStatus(true, "Synced");
+          renderAll();
+        } catch (err) {
+          setSyncStatus(false, "Offline");
+          showToast("Failed to load mental health notes: " + err.message);
+        }
+      }
+
+      // Theme toggle
+      try {
+        if (localStorage.getItem("lifeos_theme") === "light") document.body.classList.add("light");
+      } catch {}
+      $("btnTheme").addEventListener("click", () => {
+        document.body.classList.toggle("light");
+        try {
+          localStorage.setItem("lifeos_theme", document.body.classList.contains("light") ? "light" : "dark");
+        } catch {}
+      });
+
+      $("btnReload").addEventListener("click", loadAll);
+      $("mhForm").addEventListener("submit", saveEntry);
+      $("cancelEditBtn").addEventListener("click", resetForm);
+      $("searchInput").addEventListener("input", renderEntries);
+      $("authorFilter").addEventListener("change", renderEntries);
+      $("feelingFilter").addEventListener("change", renderEntries);
+      $("sortOrder").addEventListener("change", renderEntries);
+      $("exportBtn").addEventListener("click", exportMarkdown);
+
+      $("entryBody").addEventListener("keydown", (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+          e.preventDefault();
+          saveEntry();
+        }
+      });
+
+      $("entryDate").value = todayLocal();
+      $("entryTime").value = nowTimeLocal();
+      renderMoodRow();
+      renderFeelingsRow();
+      loadAll();
+    })();
+  </script>
+  <script src="lifeos-session.js"></script>
+</body>
+</html>

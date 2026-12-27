@@ -317,6 +317,26 @@ def _build_brief_data(hh: dict, pid: str, member: dict | None, days: int, mark_s
             ],
         }
 
+    if not _is_mod_restricted("mental-health"):
+        mh = srv.load_json(srv.MENTAL_HEALTH_FILE, {})
+        mh_entries = [e for e in (mh.get("entries") or []) if isinstance(e, dict)]
+        mh_entries.sort(
+            key=lambda e: (str(e.get("date") or ""), str(e.get("time") or ""), str(e.get("createdAt") or "")),
+            reverse=True,
+        )
+        brief["mentalHealth"] = {
+            "count": len(mh_entries),
+            "recent": [
+                {
+                    "date": e.get("date") or "",
+                    "authorName": srv._trunc(e.get("authorName") or e.get("author") or "", 24),
+                    "feelings": [str(f).strip() for f in (e.get("feelings") or []) if str(f or "").strip()][:3],
+                    "title": srv._trunc(e.get("title") or "", 36),
+                }
+                for e in mh_entries[:3]
+            ],
+        }
+
     if not _is_mod_restricted("maintenance"):
         maint = srv.load_json(srv.MAINTENANCE_FILE, {})
         soon_s = (datetime.now().astimezone().date() + timedelta(days=7)).isoformat()
@@ -613,6 +633,16 @@ def _render_brief_md(b: dict) -> str:
             for r in (fr.get("recent") or [])
         )
         lines.append(f"- **Food Reviews ({fr['count']} logged):** {sample}")
+
+    mh = b.get("mentalHealth") or {}
+    if mh.get("count"):
+        mh_parts = []
+        for e in (mh.get("recent") or []):
+            label = e.get("title") or (", ".join(e.get("feelings") or [])) or "Note"
+            who = f" ({e['authorName']})" if e.get("authorName") else ""
+            d = f" [{e['date']}]" if e.get("date") else ""
+            mh_parts.append(f"{label}{who}{d}")
+        lines.append(f"- **Mental Health ({mh['count']} notes):** {'; '.join(mh_parts)}")
 
     hm = b.get("maintenance") or {}
     if hm.get("dueSoon"):
@@ -1014,6 +1044,23 @@ def cmd_read(args: argparse.Namespace) -> int:
             "logCount": len(logs),
             "routines": routines,
             "logs": logs,
+        }
+
+    elif mod == "mental-health":
+        mdata = srv.load_json(srv.MENTAL_HEALTH_FILE, srv.default_mental_health_data())
+        entries = [e for e in (mdata.get("entries") or []) if isinstance(e, dict)]
+        entries.sort(
+            key=lambda e: (str(e.get("date") or ""), str(e.get("time") or ""), str(e.get("createdAt") or "")),
+            reverse=True,
+        )
+        total = len(entries)
+        if not show_all:
+            entries = entries[:limit]
+        result = {
+            "updatedAt": mdata.get("updatedAt"),
+            "total": total,
+            "count": len(entries),
+            "entries": entries,
         }
 
     elif mod == "intimacy":
@@ -1617,6 +1664,34 @@ def _render_module_md(mod: str, data: dict, show_all: bool = False) -> str:
                 lines.append(f"- **{l.get('date') or 'Undated'}** {l.get('routineTitle') or 'Workout'}{dur_s}{who_s}{note_s}")
         if str(data.get("notes") or "").strip():
             lines.append(f"\n## General Training Notes\n{data['notes']}")
+        return "\n".join(lines) + "\n"
+
+    if mod == "mental-health":
+        entries = [e for e in (data.get("entries") or []) if isinstance(e, dict)]
+        total = data.get("total", len(entries))
+        lines.append(f"# Mental Health ({len(entries)} of {total} notes)")
+        if not entries:
+            lines.append("\nNo mental health notes logged.")
+        for e in entries:
+            date_s = e.get("date") or "Undated"
+            time_s = f" {e['time']}" if e.get("time") else ""
+            who = e.get("authorName") or e.get("author") or "Family"
+            title_s = f" — {e['title']}" if str(e.get("title") or "").strip() else ""
+            lines.append(f"\n## {date_s}{time_s} · {who}{title_s} (`{e.get('id', '')}`)")
+            meta = []
+            if e.get("mood") not in (None, ""):
+                meta.append(f"Mood: {e['mood']}/5")
+            feelings = [str(f).strip() for f in (e.get("feelings") or []) if str(f or "").strip()]
+            if feelings:
+                meta.append(f"Feelings: {', '.join(feelings)}")
+            tags = [str(t).strip() for t in (e.get("tags") or []) if str(t or "").strip()]
+            if tags:
+                meta.append(f"Tags: {', '.join('#' + t for t in tags)}")
+            if meta:
+                lines.append("- " + " · ".join(meta))
+            body = str(e.get("body") or "").strip()
+            if body:
+                lines.append(body)
         return "\n".join(lines) + "\n"
 
     if mod == "intimacy":
@@ -2807,6 +2882,56 @@ def cmd_exercise_log(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_mental_health_add(args: argparse.Namespace) -> int:
+    hh = _require_enrolled()
+    pid, member = _resolve_profile(hh, args.profile)
+    author_id = (args.author or "").strip() or pid
+    author_member = next((m for m in (hh.get("members") or []) if m.get("id") == author_id), None)
+    author_name = (
+        (author_member.get("displayName") if author_member else None)
+        or (member.get("displayName") if member and author_id == pid else None)
+        or author_id
+    )
+    feelings = [f.strip() for f in (args.feelings or "").split(",") if f.strip()]
+    tags = [t.strip() for t in (args.tags or "").split(",") if t.strip()]
+    title = (args.title or "").strip()
+    body = (args.body or "").strip()
+    mood = args.mood
+    if mood is not None and (mood < 1 or mood > 5):
+        raise SystemExit("--mood must be between 1 and 5")
+    if not body and not title and not feelings and mood is None:
+        raise SystemExit("Provide at least one of --body, --feelings, --title, or --mood")
+
+    old_data = srv.load_json(srv.MENTAL_HEALTH_FILE, srv.default_mental_health_data())
+    new_data = json.loads(json.dumps(old_data))
+    now = srv.now_iso()
+    date_str = (args.date or "").strip() or srv.today_local()
+    time_str = (args.time or "").strip() or datetime.now().astimezone().strftime("%H:%M")
+    eid = f"mh-{int(datetime.now().timestamp() * 1000)}"
+    entry = {
+        "id": eid,
+        "date": date_str,
+        "time": time_str,
+        "author": author_id,
+        "authorName": author_name,
+        "mood": mood,
+        "feelings": feelings,
+        "title": title,
+        "body": body,
+        "tags": tags,
+        "createdAt": now,
+        "updatedAt": now,
+    }
+    new_data.setdefault("entries", []).insert(0, entry)
+    new_data["updatedAt"] = now
+    srv.atomic_write_json(srv.MENTAL_HEALTH_FILE, new_data)
+    summary, details = srv.summarize_shared_change(hh, "mental-health", old_data, new_data)
+    if summary:
+        srv.append_activity(hh, pid, args.source, "mental-health", "/mental-health.html", summary, details)
+    print(f"Logged mental health note `{eid}` ({author_name}, {date_str})")
+    return 0
+
+
 def cmd_maintenance_done(args: argparse.Namespace) -> int:
     hh = _require_enrolled()
     pid, member = _resolve_profile(hh, args.profile)
@@ -3591,6 +3716,7 @@ def build_parser() -> argparse.ArgumentParser:
             "references",
             "diary",
             "exercises",
+            "mental-health",
             "intimacy",
             "sync",
             "conflicts",
@@ -3839,6 +3965,19 @@ def build_parser() -> argparse.ArgumentParser:
     sexl.add_argument("--notes", default="", help="Session notes (weights, reps, pace, distance).")
     sexl.add_argument("--source", default="chat")
     sexl.set_defaults(func=cmd_exercise_log)
+
+    smha = sub.add_parser("mental-health-add", help="Log a free-form mental health note and feelings to shared/mental_health.json + log activity.")
+    smha.add_argument("--profile", required=True)
+    smha.add_argument("--body", default="", help="Free-form notes and reflections.")
+    smha.add_argument("--feelings", default="", help="Comma-separated feelings (e.g., 'Calm, Tired').")
+    smha.add_argument("--mood", type=int, default=None, help="Optional mood check 1-5.")
+    smha.add_argument("--title", default="", help="Optional short title.")
+    smha.add_argument("--tags", default="", help="Optional comma-separated tags.")
+    smha.add_argument("--date", default="", help="YYYY-MM-DD (defaults to today).")
+    smha.add_argument("--time", default="", help="HH:MM (defaults to current time).")
+    smha.add_argument("--author", default="", help="Optional member id (defaults to --profile).")
+    smha.add_argument("--source", default="chat")
+    smha.set_defaults(func=cmd_mental_health_add)
 
     sva = sub.add_parser("vehicle-add", help="Add a vehicle to shared/vehicles.json + log activity.")
     sva.add_argument("--profile", required=True)
