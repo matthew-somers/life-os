@@ -107,7 +107,61 @@ All personal and household data lives **outside this repository** in `LIFE_OS_DA
 
 ## Release History
 
-- **v2.2.0 (Current Release):**
+- **v2.13.0 (Current Release):**
+  - **Thought Spiral Tracker (Mental Health):** Added the Thought Spiral Tracker to the Mental Health tab (`mental-health.html`, `server.py`, `lifeos-local.js`) for capturing and working through recurring thought loops alongside shared notes and feelings.
+- **v2.12.0:**
+  - **Mental Health Sub-Page:** Added the **Mental Health** sub-page under **Health** (`mental-health.html`, `server.py`, `lifeos-local.js`, `scripts/lifeos_cli.py`) for shared notes and feelings.
+- **v2.11.3:**
+  - **Conflicts Skill & CLI Commands:** Added the `lifeos-conflicts` skill and `conflict-add` / `conflict-update` commands to `scripts/lifeos_cli.py`.
+- **v2.11.2:**
+  - **Unified Per-User Profile Picture:** Unified per-user profile pictures across the reminder image and PWA app icon.
+- **v2.11.1:**
+  - **Editable Child Care Plans:** Added editable **Food**, **Bath**, **Diaper Changes**, and **Sleep** care plans on **Child Schedule & Plan** (`child.html`).
+- **v2.11.0:**
+  - **Food Reviews Sub-Page:** Added the **Food Reviews** sub-page under **Meals** for logging and rating dishes and restaurants.
+- **v2.10.0:**
+  - **Per-User Reminder Pictures & PWA Icons:** Added support for per-user reminder images and custom PWA app icons.
+- **v2.9.0:**
+  - **Exercises Sub-Page:** Added the **Exercises** sub-page under **Health** (`exercises.html`) with starter routines and a workout log.
+- **v2.8.6:**
+  - **Last-Viewed Sub-Tab Memory:** Remembered the last-viewed sub-tab per top-level navigation category with safe fallback.
+- **v2.8.5:**
+  - **Weekly Audit Skill:** Added the `lifeos-weekly-audit` skill for structured Sunday reviews and rolling 2-week calendar planning.
+- **v2.8.4:**
+  - **Expanded References Starters:** Expanded default **References** starter categories (Home Battery, Home Improvement, Health & First Aid, Biology, Chemistry + Periodic Table).
+- **v2.8.3:**
+  - **Katch-McArdle BMR & References CLI:** Added Katch-McArdle BMR estimation in **Calories** on **Health & Sync**, plus the `reference-category-add` CLI command and `lifeos-references` skill.
+- **v2.8.2:**
+  - **Optional Full-Bleed Touch-Grass Button:** Made the full-bleed lawn touch-grass button an optional interstitial setting (default off).
+- **v2.8.1:**
+  - **Interstitial Touch-Grass Icon:** Replaced the interstitial **Continue** button with a touch-grass icon.
+- **v2.8.0:**
+  - **Shared References Page:** Added the shared **References** page (`references.html`) with editable subcategories and starter formulas.
+- **v2.7.2:**
+  - **Custom Theme Colors:** Allowed editing and saving custom colors for **Dark**, **Light**, and **Colorful** themes.
+- **v2.7.1:**
+  - **Birthday Date Formatting:** Standardized birthday formatting to `MM/DD/YYYY` in **Contacts** and **Family Tree**.
+- **v2.7.0:**
+  - **Colorful Mode & Theme Picker:** Added the **Colorful Mode** theme toggle and **Dashboard Settings** color picker.
+- **v2.6.0:**
+  - **Tech Notes Page:** Added the **Tech Notes** shared page under **Home**.
+- **v2.5.0:**
+  - **Menstruation, Intimacy & Pets Pages:** Added **Menstruation Calendar & Log** (with ovulation estimate and partner edit), consent-gated **Intimacy**, and **Pets** pages.
+- **v2.4.3:**
+  - **Per-Person AI Prompt Context Editor:** Surfaced and enabled editing core AI prompt context per member on the **Admin** page (`admin.html`).
+- **v2.4.2:**
+  - **Interstitial Tip Cycling:** Cycled interstitial tips without repeats and prioritized newly synced tips.
+- **v2.4.1:**
+  - **Interstitial Routing & Timing Fixes:** Fixed interstitial dismiss routing, widened the active window to 7 AM–9 PM, and boosted the breathing effect.
+- **v2.4.0:**
+  - **Home Storage Inventory & Vehicles Pages:** Added **Home Storage Inventory** and **Vehicles** shared pages.
+- **v2.3.2:**
+  - **Standardized Header & Overflow Menu:** Standardized the header layout and `...` overflow menu across all pages.
+- **v2.3.1:**
+  - **Family Tree Pan Scrolling:** Added click-and-drag pan scrolling to **Family Tree**.
+- **v2.3.0:**
+  - **Shared Family Tree & Contact Photos:** Added the shared **Family Tree** view, contact profile photos, and general UI updates.
+- **v2.2.0:**
   - **Shared Shopping List, Dashboard Settings & Milestone Window Tracking:** Added the **Shared Shopping List** page (`shopping.html`, `/api/shared/shopping`, offline PWA support, Family Wallboard summary, and CLI `shopping-add`/`shopping-check`/`shopping-default-add`) with store filters, drag-to-reorder quick-add staples, and a synced **Grocery List** pane at the bottom (`meals.json`); moved dashboard configuration into a dedicated **Dashboard Settings** page (`dashboard-settings.html`); and added target-date and due-status badges for upcoming milestone time windows (`index.html`, `personal.html`, `scripts/lifeos_cli.py`).
 - **v2.1.5:**
   - **Per-Page AI Consent Controls, PIN Security & Single-Update Auto-Catch-Up:** Added per-page AI consent protection toggles across pages (`server.py`, `scripts/lifeos_cli.py`, `lifeos-session.js`, `lifeos-local.js`, `diary.html`), salted PIN hashing with login rate limiting (`server.py`, `scripts/lifeos_cli.py`), and automatic **Mark Caught Up** when clicking **Open →** on a single **Family Updates Since Last Visit** item (`lifeos-session.js`).

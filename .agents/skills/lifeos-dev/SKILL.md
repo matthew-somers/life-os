@@ -25,3 +25,8 @@ Resolved from `LIFE_OS_DATA_DIR` env var or `dataDir` in gitignored `.lifeos.loc
 - Test HTTP endpoints via Python `urllib` with `urllib.request.ProxyHandler({})` in sandboxed shells.
 - Test CLI or server changes against a temporary fixture directory (`--data-dir /tmp/...` or `LIFE_OS_DATA_DIR=/tmp/...`) rather than touching live household private data.
 - Before committing, verify `git status` and `git diff` contain zero personal data, private paths, or hardcoded names.
+
+## Release Checklist
+- Bump `VERSION` and the Service Worker cache version in `web/sw.js` (when web assets change).
+- Add a concise bullet for the new release at the top of `## Release History` in `README.md`, moving `(Current Release)` from the previous entry to the new one.
+- Commit and tag the release (`vX.Y.Z`) only after verifying `git diff` is free of personal/private data.
