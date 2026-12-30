@@ -4,7 +4,19 @@ Life OS runs **100% locally** using Python's standard library (zero external pac
 
 ---
 
-## 1. Prerequisites
+## 1. Windows One-Click Install (Easiest — No Python or Git Needed)
+
+If you are on Windows and just want to install and open Life OS like a normal desktop app:
+
+1. Download **`LifeOS-Setup-v*.exe`** (or **`LifeOS-Windows-Portable-v*.zip`**) from the repository's **GitHub Releases** page.
+2. Run **`LifeOS-Setup.exe`** (if Windows Defender SmartScreen prompts because the open-source installer is unsigned, click **More info → Run anyway**). It installs per-user into `%LOCALAPPDATA%\LifeOS` with no Administrator prompt required.
+3. Life OS launches in your system tray and opens **`http://127.0.0.1:8765/`** in your browser for a **30-second First-Time Setup** (Solo or Couple/Household, names, optional child, optional first 30-day priority).
+4. **System Tray Controls:** Click the Life OS tray icon anytime to reopen the dashboard, or right-click to **Copy Phone Link** (for opening on your phone over Wi-Fi), **Open Data Folder** (`%USERPROFILE%\life-os-data`), **Open App Folder (for AI IDE)**, toggle **Start with Windows**, **Restart Server**, or **Quit**.
+5. **Still 100% AI-Customizable:** Unlike a compiled app, `server.py` and `web/` remain plain editable files inside `%LOCALAPPDATA%\LifeOS`. Open that folder in Antigravity, Cursor, or VS Code anytime to add custom pages, then click **Restart Server** from the tray if `server.py` changed. Re-running a newer `LifeOS-Setup.exe` upgrades the app without touching `%USERPROFILE%\life-os-data`.
+
+---
+
+## 1B. Prerequisites (AI-First / Manual / Linux / macOS)
 
 - **Python 3.10+** (`python3 --version`) — no `pip install` or virtual environment required.
 - **Git** (recommended so you can version your custom software cleanly, keep private data outside Git, and let your AI pull/review upstream updates).

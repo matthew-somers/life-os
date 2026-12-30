@@ -4,8 +4,9 @@
 
 Most productivity apps force your life into rigid, one-size-fits-all SaaS templates. **Life OS** takes the opposite approach: it is a lightweight, zero-dependency, local-first starting codebase stored in plain JSON and Markdown on your own machine. **Give this repo to your AI** (an AI IDE like Antigravity, Cursor, Windsurf, or VS Code + AI agent, or a local agent harness like Hermes Agent + Ollama) to install it, interview you about what matters, and continuously build custom pages, trackers, calculators, and coaching workflows tailored to whatever goal you are working on.
 
-> **Start in 60 seconds (PC or Phone-Only):**
-> - **On a PC / Home Server:** Clone this repo, hand it to your AI, and say: *"Install Life OS for me and run first-time enrollment using `ENROLLMENT_PROMPT.md` and `SETUP.md`."*
+> **Start in 60 seconds (Windows One-Click, PC/AI IDE, or Phone-Only):**
+> - **Windows One-Click Installer (Zero Python/Git Required):** Download **`LifeOS-Setup-v*.exe`** from **GitHub Releases**, run it (no admin prompt), and finish the 30-second browser setup. Life OS runs quietly in your system tray, saves all data locally in `%USERPROFILE%\life-os-data`, and keeps `server.py` + `web/` as plain editable files in `%LOCALAPPDATA%\LifeOS` so you can still open it in an AI IDE anytime to customize.
+> - **On a PC / Home Server (AI-First):** Clone this repo, hand it to your AI, and say: *"Install Life OS for me and run first-time enrollment using `ENROLLMENT_PROMPT.md` and `SETUP.md`."*
 > - **Phone-Only (Android or iPhone + Antigravity Mobile, zero PC):** **Fork this repo** → enable **GitHub Pages** → open `https://<you>.github.io/<repo>/` in Chrome (Android) or Safari (iOS) → run the 30-second on-device setup → tap **Install App** (or Safari **Share ↑ → Add to Home Screen**). Connect your fork in **Antigravity Mobile (Remote Agents)** to customize your app straight from your phone!
 
 ---
@@ -98,6 +99,7 @@ life-os/
 ├── web/                         # Generic, config-driven HTML/JS dashboard views
 ├── profiles/                    # AI workspace templates (GEMINI.md + Hermes SOUL.md) + shared Family workspace
 ├── scripts/                     # Optional local backup (NAS sync) & startup helpers
+├── windows/                     # Windows system-tray launcher, .exe wrapper & Inno Setup script
 └── systemd/                     # Optional Linux/WSL2 always-on user service units
 ```
 
@@ -107,7 +109,9 @@ All personal and household data lives **outside this repository** in `LIFE_OS_DA
 
 ## Release History
 
-- **v2.13.0 (Current Release):**
+- **v2.14.0 (Current Release):**
+  - **Windows One-Click Installer & First-Run Setup:** Added zero-config browser Quick Setup for `server.py` (`POST /api/setup` + `--open` flag), a zero-dependency Windows system-tray launcher (`windows/lifeos_tray.pyw` + `LifeOS.exe`), and automated GitHub Releases builds for `LifeOS-Setup-*.exe` and `LifeOS-Windows-Portable-*.zip` (bundled embeddable Python while keeping `server.py` and `web/` editable on disk).
+- **v2.13.0:**
   - **Thought Spiral Tracker (Mental Health):** Added the Thought Spiral Tracker to the Mental Health tab (`mental-health.html`, `server.py`, `lifeos-local.js`) for capturing and working through recurring thought loops alongside shared notes and feelings.
 - **v2.12.0:**
   - **Mental Health Sub-Page:** Added the **Mental Health** sub-page under **Health** (`mental-health.html`, `server.py`, `lifeos-local.js`, `scripts/lifeos_cli.py`) for shared notes and feelings.

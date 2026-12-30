@@ -298,8 +298,8 @@
 
     <form class="setup-panel" id="localSetupForm">
       <div>
-        <div style="font-size:16px; font-weight:700;">Set Up Life OS on This Device</div>
-        <div class="sub" style="margin-top:4px;">Runs 100% locally in your phone or browser storage—no server or cloud account needed. Start realistic and customize anytime.</div>
+        <div id="setupHeading" style="font-size:16px; font-weight:700;">Set Up Life OS on This Device</div>
+        <div id="setupIntro" class="sub" style="margin-top:4px;">Runs 100% locally in your phone or browser storage—no server or cloud account needed. Start realistic and customize anytime.</div>
       </div>
       <div class="setup-mode-row">
         <button type="button" class="mode-opt active" id="modeSolo">
@@ -334,13 +334,13 @@
         <input id="setupFirstGoal" type="text" placeholder="e.g. Walk 20 min 4x/week, or finish tax prep" />
       </div>
       <div class="setup-actions">
-        <label style="font-size:12.5px; color:var(--accent); cursor:pointer; font-weight:600;">
+        <label id="setupImportWrap" style="font-size:12.5px; color:var(--accent); cursor:pointer; font-weight:600;">
           Restore from Backup JSON…
           <input type="file" id="setupImportFile" accept="application/json,.json" style="display:none;" />
         </label>
-        <button type="submit" class="primary">Start Local Life OS →</button>
+        <button type="submit" id="setupSubmitBtn" class="primary">Start Local Life OS →</button>
       </div>
-      <div style="border-top:1px solid var(--border); padding-top:14px; display:flex; flex-direction:column; gap:10px;">
+      <div id="setupAiSection" style="border-top:1px solid var(--border); padding-top:14px; display:flex; flex-direction:column; gap:10px;">
         <div>
           <div style="font-size:13.5px; font-weight:700;">Or Set Up With Gemini / ChatGPT / Claude</div>
           <div class="sub" style="margin-top:2px;">Copy the onboarding prompt into your favorite mobile AI app, let it interview you realistically, then paste the JSON block back here.</div>
@@ -379,6 +379,7 @@
     let household = null;
     let selectedProfile = null;
     let setupMode = "solo";
+    let setupEndpoint = "/api/local/setup";
     let deferredInstallPrompt = null;
 
     if ("serviceWorker" in navigator) {
@@ -653,11 +654,22 @@
         document.title = `${hhName} — Select Profile`;
         document.getElementById("householdTitle").textContent = hhName;
 
-        if (data.localMode && !data.initialized) {
-          document.getElementById("householdSub").textContent = "100% On-Device Offline Mode — Quick First-Time Setup";
+        if (data.initialized === false) {
+          setupEndpoint = data.localMode ? "/api/local/setup" : "/api/setup";
           document.getElementById("localSetupForm").classList.add("show");
           document.getElementById("profileGrid").style.display = "none";
-          document.getElementById("loginFoot").innerHTML = `<strong>Phone-Only Local Mode:</strong> All data stays on this device in browser IndexedDB (never uploaded to any server). Tap <strong>Add to Home Screen / Install App</strong> in Chrome for an app-like experience, and export a JSON backup anytime from the <strong>Local</strong> button.`;
+          if (data.localMode) {
+            document.getElementById("householdSub").textContent = "100% On-Device Offline Mode — Quick First-Time Setup";
+            document.getElementById("loginFoot").innerHTML = `<strong>Phone-Only Local Mode:</strong> All data stays on this device in browser IndexedDB (never uploaded to any server). Tap <strong>Add to Home Screen / Install App</strong> in Chrome for an app-like experience, and export a JSON backup anytime from the <strong>Local</strong> button.`;
+          } else {
+            document.getElementById("householdSub").textContent = "100% Local Server — 30-Second First-Time Setup";
+            document.getElementById("setupHeading").textContent = "Welcome to Life OS";
+            document.getElementById("setupIntro").textContent = "Runs 100% locally on your computer—no cloud accounts, no subscriptions. Start realistic and customize anytime.";
+            document.getElementById("setupSubmitBtn").textContent = "Start Life OS →";
+            document.getElementById("setupImportWrap").style.display = "none";
+            document.getElementById("setupAiSection").style.display = "none";
+            document.getElementById("loginFoot").innerHTML = `<strong>100% Local on Your Computer:</strong> All data is saved as plain JSON &amp; Markdown in your local data folder (never uploaded anywhere). You can also open the Life OS app folder in an AI IDE anytime to build custom pages.`;
+          }
           return;
         }
 
@@ -739,7 +751,8 @@
       e.preventDefault();
       showError("");
       try {
-        const res = await fetch("/api/local/setup", {
+        const tz = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch { return ""; } })();
+        const res = await fetch(setupEndpoint, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -748,7 +761,8 @@
             partnerName: document.getElementById("setupPartnerName").value.trim(),
             childName: document.getElementById("setupChildName").value.trim(),
             householdName: document.getElementById("setupHouseholdName").value.trim(),
-            firstGoal: document.getElementById("setupFirstGoal").value.trim()
+            firstGoal: document.getElementById("setupFirstGoal").value.trim(),
+            timezone: tz
           })
         });
         const out = await res.json();

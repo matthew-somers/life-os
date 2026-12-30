@@ -1,9 +1,10 @@
-# Python
+# Python & build outputs
 __pycache__/
 *.py[cod]
 *.tmp
 .venv/
 venv/
+dist/
 
 # Environment & local machine overrides
 .env

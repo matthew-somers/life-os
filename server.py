@@ -732,11 +732,124 @@ def _default_household() -> dict:
     }
 
 
+def is_household_initialized() -> bool:
+    return HOUSEHOLD_FILE.exists()
+
+
+def _setup_slug(raw: str, fallback: str) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "_", str(raw or "").strip().lower()).strip("_")
+    return slug[:32] or fallback
+
+
+def _build_household_from_setup(opts: dict) -> dict:
+    mode = "household" if str(opts.get("mode") or "").strip().lower() == "household" else "solo"
+    tz = str(opts.get("timezone") or "").strip() or "America/Los_Angeles"
+    primary_name = str(opts.get("primaryName") or "").strip() or "Me"
+    primary_id = _setup_slug(primary_name, "me")
+    partner_name = str(opts.get("partnerName") or "").strip() if mode == "household" else ""
+    child_name = str(opts.get("childName") or "").strip()
+    household_name = str(opts.get("householdName") or "").strip() or (
+        f"{primary_name}'s Life OS" if mode == "solo" else "Family Life OS"
+    )
+
+    members = [
+        {
+            "id": primary_id,
+            "displayName": primary_name,
+            "role": "adult",
+            "accent": "accent",
+            "dashboard": "/index.html",
+            "dataDir": primary_id,
+            "careLogFile": "care_log.json",
+            "playnite": False,
+            "pages": ["/index.html", "/stats.html", "/housing.html", "/care-log.html"],
+            "nav": [
+                {"href": "index.html", "label": "Dashboard"},
+                {"href": "stats.html", "label": "Stats"},
+                {"href": "care-log.html", "label": "Care Log"},
+            ],
+            "health": {"enabled": True, "syncWeightToState": True, "trackCycle": False},
+        }
+    ]
+    if partner_name:
+        partner_id = _setup_slug(partner_name, "partner")
+        if partner_id == primary_id:
+            partner_id = f"{partner_id}_2"
+        members.append(
+            {
+                "id": partner_id,
+                "displayName": partner_name,
+                "role": "adult",
+                "accent": "purple",
+                "dashboard": "/personal.html",
+                "dataDir": partner_id,
+                "careLogFile": "care_log.json",
+                "playnite": False,
+                "pages": ["/personal.html"],
+                "nav": [{"href": "personal.html", "label": "Dashboard"}],
+                "health": {"enabled": True, "syncWeightToState": False, "trackCycle": False},
+            }
+        )
+
+    dependents = (
+        [
+            {
+                "id": "child",
+                "displayName": child_name,
+                "dataFile": "shared/child.json",
+                "mealsField": "child",
+                "page": "/child.html",
+            }
+        ]
+        if child_name
+        else []
+    )
+
+    base_hh = _default_household()
+    raw_modules = (base_hh.get("shared") or {}).get("modules") or []
+    modules = []
+    for mod in raw_modules:
+        if not isinstance(mod, dict):
+            continue
+        m = dict(mod)
+        mid = str(m.get("id") or "")
+        if mid == "child" and not child_name:
+            m["enabled"] = False
+            m["status"] = "archived"
+        if mode == "solo":
+            if mid == "family":
+                m["label"] = "Today"
+            if mid in ("conflicts", "sync"):
+                m["enabled"] = False
+                m["status"] = "archived"
+        modules.append(m)
+
+    return {
+        "version": 1,
+        "householdName": household_name,
+        "timezone": tz,
+        "members": members,
+        "dependents": dependents,
+        "shared": {
+            "wallboard": {
+                "enabled": mode == "household",
+                "id": "family",
+                "displayName": "Family Wallboard",
+                "home": "/family.html",
+            },
+            "modules": modules,
+        },
+        "ui": {
+            "maxNavCategories": 6,
+            "aiConsentPages": ["/diary.html", "/intimacy.html"],
+        },
+        "legacyRedirects": {},
+    }
+
+
 def load_household() -> dict:
     if not HOUSEHOLD_FILE.exists():
-        hh = _default_household()
-        atomic_write_json(HOUSEHOLD_FILE, hh)
-        return hh
+        return _default_household()
     hh = load_json(HOUSEHOLD_FILE, {})
     hh.setdefault("householdName", "Family Life OS")
     hh.setdefault("timezone", "America/Los_Angeles")
@@ -7066,6 +7179,17 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             return
 
         if path == "/api/auth/profiles":
+            if not is_household_initialized():
+                self._send_json(
+                    200,
+                    {
+                        "householdName": "Family Life OS",
+                        "profiles": [],
+                        "initialized": False,
+                        "localMode": False,
+                    },
+                )
+                return
             auth_cfg = load_auth_config(hh)
             ordered_ids = [str(m["id"]) for m in (hh.get("members") or []) if isinstance(m, dict) and m.get("id")]
             for cid in get_child_login_profiles(hh).keys():
@@ -7089,14 +7213,25 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                             "pages": sorted(get_child_allowed_pages(hh, pid)) if info.get("role") == "child" else None,
                         }
                     )
-            self._send_json(200, {"householdName": hh.get("householdName", "Family Life OS"), "profiles": profiles})
+            self._send_json(
+                200,
+                {
+                    "householdName": hh.get("householdName", "Family Life OS"),
+                    "profiles": profiles,
+                    "initialized": True,
+                    "localMode": False,
+                },
+            )
             return
 
         if path == "/api/auth/me":
+            if not is_household_initialized():
+                self._send_json(200, {"authenticated": False, "user": None, "initialized": False})
+                return
             auth_cfg = load_auth_config(hh)
             user = self._get_session_user(hh)
             if not user:
-                self._send_json(200, {"authenticated": False, "user": None})
+                self._send_json(200, {"authenticated": False, "user": None, "initialized": True})
                 return
             info = auth_cfg.get("profiles", {}).get(user, {})
             member = get_member(hh, user)
@@ -7105,6 +7240,7 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 200,
                 {
                     "authenticated": True,
+                    "initialized": True,
                     "user": user,
                     "displayName": info.get("displayName", user.title()),
                     "home": info.get("home", "/family.html"),
@@ -7911,6 +8047,111 @@ class DashboardHandler(SimpleHTTPRequestHandler):
         all_profiles = get_all_profile_ids(hh)
         adult_wallboard_profiles = get_adult_and_wallboard_profile_ids(hh)
         member_ids = set(get_members_map(hh).keys())
+
+        if path == "/api/setup":
+            if is_household_initialized():
+                self._send_json(409, {"error": "Life OS is already configured on this machine."})
+                return
+            try:
+                body = json.loads(self._read_body().decode("utf-8"))
+                new_hh = _build_household_from_setup(body if isinstance(body, dict) else {})
+                atomic_write_json(HOUSEHOLD_FILE, new_hh)
+                (DATA_DIR / "shared" / "assets").mkdir(parents=True, exist_ok=True)
+                first_goal = str((body or {}).get("firstGoal") or "").strip()
+                now_str = datetime.now().isoformat(timespec="seconds")
+
+                for idx, m in enumerate(new_hh.get("members") or []):
+                    m_dir = DATA_DIR / str(m.get("dataDir") or m["id"])
+                    state_path = m_dir / "state.json"
+                    if not state_path.exists():
+                        goals = []
+                        if idx == 0 and first_goal:
+                            goals.append(
+                                {
+                                    "id": f"g-{secrets.token_hex(3)}",
+                                    "title": first_goal,
+                                    "tier": 1,
+                                    "category": "Focus",
+                                    "status": "active",
+                                    "progress": 0,
+                                    "milestones": [],
+                                }
+                            )
+                        atomic_write_json(
+                            state_path,
+                            {
+                                "version": 2,
+                                "theme": "dark",
+                                "weeklyHabits": [],
+                                "upcomingTasks": [],
+                                "goals": goals,
+                            },
+                        )
+
+                if not PRIORITIES_FILE.exists():
+                    prio_goals = (
+                        [
+                            {
+                                "id": f"pg-{secrets.token_hex(3)}",
+                                "title": first_goal,
+                                "bucket": "active",
+                                "owner": new_hh["members"][0]["displayName"],
+                                "why": "Top realistic priority for this month",
+                                "nextAction": "Take one small concrete step this week",
+                                "updatedAt": now_str,
+                            }
+                        ]
+                        if first_goal
+                        else []
+                    )
+                    atomic_write_json(
+                        PRIORITIES_FILE,
+                        {
+                            "version": 1,
+                            "updatedAt": now_str,
+                            "maxActive": 3,
+                            "currentContext": "",
+                            "goals": prio_goals,
+                        },
+                    )
+
+                if new_hh.get("dependents"):
+                    dep = new_hh["dependents"][0]
+                    dep_file = DATA_DIR / str(dep.get("dataFile") or "shared/child.json")
+                    if not dep_file.exists():
+                        atomic_write_json(
+                            dep_file,
+                            {
+                                "version": 1,
+                                "childName": dep.get("displayName", "Child"),
+                                "carePlans": {"food": "", "bath": "", "diaperChanges": "", "sleep": ""},
+                                "dailyRhythm": [],
+                                "monthlyExpectations": [],
+                                "games": [],
+                                "wordAndMilestoneLog": [],
+                                "growthLog": [],
+                                "caregiverNotes": [],
+                            },
+                        )
+
+                auth_cfg = load_auth_config(new_hh)
+                primary = new_hh["members"][0]
+                primary_id = str(primary["id"])
+                token = sign_session(primary_id, auth_cfg["secret"])
+                cookie_hdr = f"{SESSION_COOKIE_NAME}={token}; Max-Age={SESSION_MAX_AGE}; Path=/; HttpOnly; SameSite=Lax"
+                self._send_json(
+                    200,
+                    {
+                        "ok": True,
+                        "user": primary_id,
+                        "displayName": primary.get("displayName", primary_id.title()),
+                        "home": primary.get("dashboard", "/index.html"),
+                    },
+                    extra_headers=[("Set-Cookie", cookie_hdr)],
+                )
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
 
         if path == "/api/auth/login":
             try:
@@ -9748,11 +9989,25 @@ class DashboardHandler(SimpleHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    server = ThreadingHTTPServer((HOST, PORT), DashboardHandler)
+    import argparse
+    import webbrowser
+
+    parser = argparse.ArgumentParser(description="Family Life OS local web server")
+    parser.add_argument("--host", default=HOST, help=f"Bind host (default: {HOST})")
+    parser.add_argument("--port", type=int, default=PORT, help=f"Bind port (default: {PORT})")
+    parser.add_argument("--open", action="store_true", help="Open Life OS in the default web browser on startup")
+    args = parser.parse_args()
+
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    server = ThreadingHTTPServer((args.host, args.port), DashboardHandler)
     print(
-        f"Family Life OS serving on http://{HOST}:{PORT}/ (web: {WEB_DIR}, data: {DATA_DIR})",
+        f"Family Life OS serving on http://{args.host}:{args.port}/ (web: {WEB_DIR}, data: {DATA_DIR})",
         flush=True,
     )
+    if args.open:
+        browser_host = "127.0.0.1" if args.host in ("0.0.0.0", "::", "") else args.host
+        url = f"http://{browser_host}:{args.port}/"
+        threading.Timer(0.35, lambda: webbrowser.open(url)).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:

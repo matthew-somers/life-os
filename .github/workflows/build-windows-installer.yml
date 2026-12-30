@@ -1,0 +1,155 @@
+name: Build Windows Installer
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    env:
+      PYTHON_EMBED_VERSION: "3.12.8"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve version and tag
+        id: ver
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF -like "refs/tags/v*") {
+            $tag = $env:GITHUB_REF_NAME
+            $raw = $tag.TrimStart("v")
+          } else {
+            $raw = (Get-Content -Raw VERSION).Trim()
+            $tag = "v$raw"
+          }
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "version=$raw" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          Write-Host "Building Life OS Windows installer for $tag (version $raw)"
+
+      - name: Download official Python Windows embeddable runtime
+        shell: pwsh
+        run: |
+          $url = "https://www.python.org/ftp/python/$env:PYTHON_EMBED_VERSION/python-$env:PYTHON_EMBED_VERSION-embed-amd64.zip"
+          $zip = "$env:RUNNER_TEMP\python-embed.zip"
+          Invoke-WebRequest -Uri $url -OutFile $zip
+          New-Item -ItemType Directory -Force -Path "dist\LifeOS\python" | Out-Null
+          Expand-Archive -Path $zip -DestinationPath "dist\LifeOS\python" -Force
+
+          # Ensure app root (..) is on sys.path for server.py and scripts/lifeos_cli.py
+          $pth = Get-ChildItem "dist\LifeOS\python\python*._pth" | Select-Object -First 1
+          if ($pth) {
+            $content = Get-Content $pth.FullName
+            if ($content -notcontains "..") {
+              Add-Content -Path $pth.FullName -Value ".."
+            }
+          }
+
+      - name: Stage editable Life OS app files
+        shell: pwsh
+        run: |
+          $dst = "dist\LifeOS"
+          $rootFiles = @(
+            "server.py",
+            "VERSION",
+            "README.md",
+            "SETUP.md",
+            "ENROLLMENT_PROMPT.md",
+            "GEMINI.md",
+            "household.example.json"
+          )
+          foreach ($f in $rootFiles) {
+            if (Test-Path $f) { Copy-Item $f $dst -Force }
+          }
+
+          Copy-Item "web" "$dst\web" -Recurse -Force
+          New-Item -ItemType Directory -Force -Path "$dst\scripts" | Out-Null
+          Copy-Item "scripts\lifeos_cli.py" "$dst\scripts\" -Force
+          Copy-Item "scripts\sync_to_nas.py" "$dst\scripts\" -Force
+
+          New-Item -ItemType Directory -Force -Path "$dst\windows" | Out-Null
+          Copy-Item "windows\lifeos_tray.pyw" "$dst\windows\" -Force
+          Copy-Item "windows\lifeos.ico" "$dst\windows\" -Force
+          Copy-Item "windows\Start-LifeOS.bat" "$dst\windows\" -Force
+
+          # Copy only generic profile templates (never private member folders)
+          New-Item -ItemType Directory -Force -Path "$dst\profiles" | Out-Null
+          Get-ChildItem "profiles\*.template.md" -ErrorAction SilentlyContinue | Copy-Item -Destination "$dst\profiles\" -Force
+          if (Test-Path "profiles\family") {
+            Copy-Item "profiles\family" "$dst\profiles\family" -Recurse -Force
+          }
+
+          # Remove any stray __pycache__ directories
+          Get-ChildItem $dst -Directory -Recurse -Filter "__pycache__" | Remove-Item -Recurse -Force
+
+      - name: Compile native LifeOS.exe launcher
+        shell: pwsh
+        run: |
+          $csc = "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          if (-not (Test-Path $csc)) {
+            throw "csc.exe not found at $csc"
+          }
+          & $csc /nologo /target:winexe /optimize+ `
+            /win32icon:windows\lifeos.ico `
+            /r:System.Windows.Forms.dll `
+            /out:dist\LifeOS\LifeOS.exe `
+            windows\LifeOSLauncher.cs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Create portable Windows ZIP
+        shell: pwsh
+        run: |
+          $zipOut = "dist\LifeOS-Windows-Portable-${{ steps.ver.outputs.tag }}.zip"
+          Compress-Archive -Path "dist\LifeOS\*" -DestinationPath $zipOut -Force
+          Write-Host "Created $zipOut"
+
+      - name: Build Inno Setup installer (.exe)
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            $iscc = (Get-Command ISCC.exe -ErrorAction Stop).Source
+          }
+          & $iscc `
+            "/DAppVersion=${{ steps.ver.outputs.version }}" `
+            "/DSourceDir=$(Resolve-Path dist\LifeOS)" `
+            "/DOutputDir=$(Resolve-Path dist)" `
+            "/DOutputBaseName=LifeOS-Setup-${{ steps.ver.outputs.tag }}" `
+            windows\LifeOS-Setup.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload Windows build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: lifeos-windows-${{ steps.ver.outputs.tag }}
+          path: |
+            dist/LifeOS-Setup-${{ steps.ver.outputs.tag }}.exe
+            dist/LifeOS-Windows-Portable-${{ steps.ver.outputs.tag }}.zip
+          retention-days: 30
+
+      - name: Attach Windows installer & portable ZIP to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          $setupExe = "dist\LifeOS-Setup-$env:TAG.exe"
+          $portableZip = "dist\LifeOS-Windows-Portable-$env:TAG.zip"
+          $exists = $false
+          try {
+            gh release view $env:TAG *> $null
+            if ($LASTEXITCODE -eq 0) { $exists = $true }
+          } catch {}
+          if ($exists) {
+            gh release upload $env:TAG $setupExe $portableZip --clobber
+          } else {
+            gh release create $env:TAG $setupExe $portableZip --title "Life OS $env:TAG" --generate-notes
+          }
