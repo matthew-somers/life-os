@@ -7,6 +7,7 @@ A lightweight, 100% local-first Android app that syncs with your Life OS server 
 - **100% offline cache**: Works all day even when you're away from home Wi-Fi.
 - **Automatic daily triggers**: Schedules randomized or evenly spaced interstitials within your active hours (survives reboots via `BOOT_COMPLETED`, and refreshes in the background every 6 hours via `WorkManager`).
 - **Synced Life OS theme**: Matches Life OS Dark, Light, or Auto palette dynamically.
+- **Read-only Home Screen Widgets**: Pin configurable, scrollable Life OS page widgets (Shopping List, Personal Tasks) with offline caching, periodic 30-minute background refresh, one-tap manual refresh, and tap-to-open in browser.
 
 ## Building the APK
 

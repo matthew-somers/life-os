@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_label">Life OS Page</string>
+    <string name="widget_description">Read-only home screen view of a Life OS page such as Shopping List or Personal Tasks.</string>
+    <string name="widget_refresh_cd">Refresh widget</string>
+    <string name="widget_configure_cd">Configure widget</string>
+</resources>

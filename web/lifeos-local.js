@@ -617,11 +617,12 @@
         dataDir: primaryId,
         careLogFile: "care_log.json",
         playnite: false,
-        pages: ["/index.html", "/stats.html", "/housing.html", "/care-log.html"],
+        pages: ["/index.html", "/stats.html", "/housing.html", "/care-log.html", "/romance.html"],
         nav: [
           { href: "index.html", label: "Dashboard" },
           { href: "stats.html", label: "Stats" },
-          { href: "care-log.html", label: "Care Log" }
+          { href: "care-log.html", label: "Care Log" },
+          { href: "romance.html", label: "Romance" }
         ],
         health: { enabled: true, syncWeightToState: true, trackCycle: false }
       }
@@ -711,6 +712,7 @@
     "/intimacy.html",
     "/housing.html",
     "/care-log.html",
+    "/romance.html",
     "/stats.html"
   ]);
 
@@ -1959,6 +1961,26 @@
       }
     }
 
+    if (path === "/api/member/romance") {
+      if (!member) return jsonResponse(403, { error: "Member profile required" });
+      const key = `${member.dataDir || member.id}/romance.json`;
+      const defRom = {
+        version: 1,
+        updatedAt: null,
+        partnerProfile: { notes: "", loveSignals: [], frictionBlockers: [] },
+        ideas: [],
+        plans: []
+      };
+      if (method === "GET") return jsonResponse(200, await dbGet(key, defRom));
+      if (method === "POST") {
+        const data = await readJsonBody(init);
+        if (!Array.isArray(data.ideas) || !Array.isArray(data.plans)) return jsonResponse(400, { error: "Invalid romance payload" });
+        data.updatedAt = nowIso();
+        await dbSet(key, data);
+        return jsonResponse(200, { ok: true, updatedAt: data.updatedAt });
+      }
+    }
+
     if (path === "/api/member/diary") {
       if (!member) return jsonResponse(403, { error: "Member profile required" });
       const key = `${member.dataDir || member.id}/diary.json`;
@@ -2908,6 +2930,7 @@
     "/api/member/state",
     "/api/member/housing",
     "/api/member/care-log",
+    "/api/member/romance",
     "/api/member/diary",
     "/api/shared/meals",
     "/api/shared/shopping",
@@ -3242,7 +3265,7 @@
       "/api/shared/conflicts"
     ];
     if (me.role !== "wallboard") {
-      urls.push("/api/member/state", "/api/member/diary", "/api/health");
+      urls.push("/api/member/state", "/api/member/diary", "/api/member/romance", "/api/health");
     }
 
     setTimeout(async () => {

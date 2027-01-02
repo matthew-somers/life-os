@@ -16,12 +16,14 @@
         "/index.html",
         "/stats.html",
         "/housing.html",
-        "/care-log.html"
+        "/care-log.html",
+        "/romance.html"
       ],
       "nav": [
         { "href": "index.html", "label": "Dashboard" },
         { "href": "stats.html", "label": "Stats" },
-        { "href": "care-log.html", "label": "Care Log" }
+        { "href": "care-log.html", "label": "Care Log" },
+        { "href": "romance.html", "label": "Romance" }
       ],
       "health": {
         "enabled": true,

@@ -55,6 +55,102 @@ class LifeOsStore(context: Context) {
         get() = prefs.getInt(KEY_PENDING_UNLOCK_INDEX, -1)
         set(value) = prefs.edit().putInt(KEY_PENDING_UNLOCK_INDEX, value).apply()
 
+    var sessionToken: String
+        get() = prefs.getString(KEY_SESSION_TOKEN, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_SESSION_TOKEN, value.trim()).apply()
+
+    var signedInUserId: String
+        get() = prefs.getString(KEY_SIGNED_IN_USER, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_SIGNED_IN_USER, value.trim()).apply()
+
+    var signedInDisplayName: String
+        get() = prefs.getString(KEY_SIGNED_IN_DISPLAY_NAME, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_SIGNED_IN_DISPLAY_NAME, value.trim()).apply()
+
+    val isSignedIn: Boolean
+        get() = sessionToken.isNotBlank() && signedInUserId.isNotBlank()
+
+    fun saveSession(userId: String, displayName: String, token: String) {
+        prefs.edit()
+            .putString(KEY_SIGNED_IN_USER, userId.trim())
+            .putString(KEY_SIGNED_IN_DISPLAY_NAME, displayName.trim())
+            .putString(KEY_SESSION_TOKEN, token.trim())
+            .apply()
+    }
+
+    fun clearSession() {
+        prefs.edit()
+            .remove(KEY_SIGNED_IN_USER)
+            .remove(KEY_SIGNED_IN_DISPLAY_NAME)
+            .remove(KEY_SESSION_TOKEN)
+            .remove(KEY_WIDGET_CATALOG_JSON)
+            .apply()
+    }
+
+    fun saveWidgetCatalogJson(rawJson: String) {
+        prefs.edit().putString(KEY_WIDGET_CATALOG_JSON, rawJson).apply()
+    }
+
+    fun loadWidgetCatalog(): WidgetCatalog? {
+        val raw = prefs.getString(KEY_WIDGET_CATALOG_JSON, null) ?: return null
+        return runCatching { WidgetCatalog.fromJson(raw) }.getOrNull()
+    }
+
+    fun saveWidgetConfig(appWidgetId: Int, config: WidgetConfig) {
+        prefs.edit()
+            .putString("$KEY_WIDGET_PAGE_PREFIX$appWidgetId", config.pageId.trim())
+            .putBoolean("$KEY_WIDGET_DONE_PREFIX$appWidgetId", config.includeDone)
+            .apply()
+    }
+
+    fun loadWidgetConfig(appWidgetId: Int): WidgetConfig? {
+        val pageId = prefs.getString("$KEY_WIDGET_PAGE_PREFIX$appWidgetId", null)?.trim()
+        if (pageId.isNullOrEmpty()) return null
+        val includeDone = prefs.getBoolean("$KEY_WIDGET_DONE_PREFIX$appWidgetId", false)
+        return WidgetConfig(pageId = pageId, includeDone = includeDone)
+    }
+
+    fun saveWidgetPayloadJson(appWidgetId: Int, rawJson: String) {
+        prefs.edit()
+            .putString("$KEY_WIDGET_PAYLOAD_PREFIX$appWidgetId", rawJson)
+            .putLong("$KEY_WIDGET_SYNCED_PREFIX$appWidgetId", System.currentTimeMillis())
+            .remove("$KEY_WIDGET_ERROR_PREFIX$appWidgetId")
+            .apply()
+    }
+
+    fun loadWidgetPayload(appWidgetId: Int): WidgetPagePayload? {
+        val raw = prefs.getString("$KEY_WIDGET_PAYLOAD_PREFIX$appWidgetId", null) ?: return null
+        return runCatching { WidgetPagePayload.fromJson(raw) }.getOrNull()
+    }
+
+    fun getWidgetLastSyncedMillis(appWidgetId: Int): Long {
+        return prefs.getLong("$KEY_WIDGET_SYNCED_PREFIX$appWidgetId", 0L)
+    }
+
+    fun saveWidgetError(appWidgetId: Int, message: String?) {
+        val editor = prefs.edit()
+        if (message.isNullOrBlank()) {
+            editor.remove("$KEY_WIDGET_ERROR_PREFIX$appWidgetId")
+        } else {
+            editor.putString("$KEY_WIDGET_ERROR_PREFIX$appWidgetId", message.trim())
+        }
+        editor.apply()
+    }
+
+    fun getWidgetError(appWidgetId: Int): String {
+        return prefs.getString("$KEY_WIDGET_ERROR_PREFIX$appWidgetId", "") ?: ""
+    }
+
+    fun deleteWidgetState(appWidgetId: Int) {
+        prefs.edit()
+            .remove("$KEY_WIDGET_PAGE_PREFIX$appWidgetId")
+            .remove("$KEY_WIDGET_DONE_PREFIX$appWidgetId")
+            .remove("$KEY_WIDGET_PAYLOAD_PREFIX$appWidgetId")
+            .remove("$KEY_WIDGET_SYNCED_PREFIX$appWidgetId")
+            .remove("$KEY_WIDGET_ERROR_PREFIX$appWidgetId")
+            .apply()
+    }
+
     fun effectiveCountPerDay(payload: InterstitialPayload): Int {
         val ov = countPerDayOverride
         return if (ov in 1..24) ov else payload.schedule.countPerDay.coerceIn(1, 24)
@@ -114,5 +210,14 @@ class LifeOsStore(context: Context) {
         private const val KEY_POPUP_OVER_APPS = "popup_over_apps"
         private const val KEY_QUEUE_FOR_UNLOCK = "queue_for_unlock"
         private const val KEY_PENDING_UNLOCK_INDEX = "pending_unlock_index"
+        private const val KEY_SESSION_TOKEN = "session_token"
+        private const val KEY_SIGNED_IN_USER = "signed_in_user"
+        private const val KEY_SIGNED_IN_DISPLAY_NAME = "signed_in_display_name"
+        private const val KEY_WIDGET_CATALOG_JSON = "widget_catalog_json"
+        private const val KEY_WIDGET_PAGE_PREFIX = "widget_page_"
+        private const val KEY_WIDGET_DONE_PREFIX = "widget_done_"
+        private const val KEY_WIDGET_PAYLOAD_PREFIX = "widget_payload_"
+        private const val KEY_WIDGET_SYNCED_PREFIX = "widget_synced_ms_"
+        private const val KEY_WIDGET_ERROR_PREFIX = "widget_error_"
     }
 }

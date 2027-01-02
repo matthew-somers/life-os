@@ -572,6 +572,324 @@ def build_interstitial_payload(hh: dict, user: str | None = None, include_person
         "next": chosen,
     }
 
+
+WIDGET_UPCOMING_WINDOWS = {
+    "next_week": ("Next week", 2, 7),
+    "next_month": ("Next month", 7, 30),
+    "next_year": ("Next year", 30, 365),
+}
+
+
+def _parse_iso_date(val: str | None) -> date | None:
+    if not val:
+        return None
+    raw = str(val).strip()[:10]
+    try:
+        return date.fromisoformat(raw)
+    except Exception:
+        return None
+
+
+def _format_short_date(d: date, today_d: date) -> str:
+    if d.year != today_d.year:
+        return d.strftime("%b %-d, %Y") if os.name != "nt" else d.strftime("%b %d, %Y").replace(" 0", " ")
+    return d.strftime("%b %-d") if os.name != "nt" else d.strftime("%b %d").replace(" 0", " ")
+
+
+def _resolve_widget_theme(hh: dict, user: str | None = None) -> dict:
+    mode = ""
+    if user:
+        member = get_member(hh, user)
+        if member:
+            state = load_json(get_member_file(member, "state.json"), {})
+            raw_theme = str(state.get("theme") or "").strip().lower()
+            if raw_theme in ("dark", "light", "auto"):
+                mode = raw_theme
+    if not mode:
+        cfg = load_interstitial_config()
+        raw_theme = str(cfg.get("themeMode") or "dark").strip().lower()
+        mode = raw_theme if raw_theme in ("dark", "light", "auto") else "dark"
+    return {
+        "mode": mode,
+        "palettes": LIFEOS_THEME_TOKENS,
+    }
+
+
+def _upcoming_task_widget_meta(item: dict, today_d: date) -> tuple[int, str, str]:
+    """Return (sort_rank, meta_label, accent_color) for a personal upcoming task."""
+    done = bool(item.get("done"))
+    win = str(item.get("window") or "").strip()
+    target_d = _parse_iso_date(item.get("targetDate"))
+    if win in WIDGET_UPCOMING_WINDOWS:
+        win_label, soon_days, fallback_days = WIDGET_UPCOMING_WINDOWS[win]
+        if target_d is None:
+            created_d = _parse_iso_date(item.get("createdAt")) or today_d
+            target_d = created_d + timedelta(days=fallback_days)
+        days_left = (target_d - today_d).days
+        by_label = _format_short_date(target_d, today_d)
+        if done:
+            return (90, f"{win_label} (by {by_label})", "muted")
+        if days_left < 0:
+            return (0, f"{abs(days_left)}d past", "red")
+        if days_left == 0:
+            return (1, "Ends today", "yellow")
+        if days_left <= soon_days:
+            return (2, f"{days_left}d left", "yellow")
+        rem = f"~{round(days_left / 30)} mo" if days_left > 60 else f"{days_left}d left"
+        return (10 + min(days_left, 70), f"{win_label} · {rem}", "accent")
+
+    if target_d is not None:
+        days_left = (target_d - today_d).days
+        by_label = _format_short_date(target_d, today_d)
+        if done:
+            return (90, by_label, "muted")
+        if days_left < 0:
+            return (0, f"Overdue · {by_label}", "red")
+        if days_left == 0:
+            return (1, "Due today", "yellow")
+        if days_left <= 3:
+            return (2, f"Due {by_label}", "yellow")
+        return (10 + min(days_left, 70), f"Due {by_label}", "accent")
+
+    due_text = str(item.get("due") or "").strip()
+    if done:
+        return (95, due_text or "Done", "muted")
+    return (85, due_text, "accent")
+
+
+def build_widget_catalog(hh: dict, user: str) -> dict:
+    auth_cfg = load_auth_config(hh)
+    info = auth_cfg.get("profiles", {}).get(user, {})
+    members = get_members_map(hh)
+    pages: list[dict] = []
+
+    if user in get_allowed_profiles_for_shared_page(hh, "/shopping.html"):
+        pages.append({
+            "id": "shopping",
+            "title": "Shopping List",
+            "description": "Unchecked household shopping items grouped by store",
+            "url": "/shopping.html",
+            "scope": "shared",
+            "accent": "green",
+        })
+
+    if user in members:
+        pages.append({
+            "id": "personal-tasks",
+            "title": "Personal Tasks",
+            "description": "Open upcoming tasks and active goal action items",
+            "url": "/personal.html",
+            "scope": "personal",
+            "accent": "accent",
+        })
+
+    return {
+        "version": 1,
+        "user": user,
+        "displayName": str(info.get("displayName") or user.title()),
+        "householdName": str(hh.get("householdName") or hh.get("name") or "Life OS"),
+        "theme": _resolve_widget_theme(hh, user),
+        "pages": pages,
+    }
+
+
+def build_shopping_widget_payload(hh: dict, user: str, include_done: bool = False) -> dict:
+    data = load_json(SHOPPING_FILE, default_shopping_data())
+    raw_stores = data.get("stores") if isinstance(data.get("stores"), list) else []
+    stores: list[str] = [str(s).strip() for s in raw_stores if str(s or "").strip()]
+    seen_stores = {s.lower() for s in stores}
+    items = data.get("items") if isinstance(data.get("items"), list) else []
+
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        st = str(it.get("store") or "Other").strip() or "Other"
+        if st.lower() not in seen_stores:
+            stores.append(st)
+            seen_stores.add(st.lower())
+    if not stores:
+        stores = ["Other"]
+
+    canonical_by_lower = {s.lower(): s for s in stores}
+    grouped: dict[str, list[dict]] = {s: [] for s in stores}
+    open_count = 0
+    checked_count = 0
+
+    for idx, it in enumerate(items):
+        if not isinstance(it, dict):
+            continue
+        name = str(it.get("name") or "").strip()
+        if not name:
+            continue
+        checked = bool(it.get("checked"))
+        if checked:
+            checked_count += 1
+            if not include_done:
+                continue
+        else:
+            open_count += 1
+
+        raw_st = str(it.get("store") or "Other").strip() or "Other"
+        st_key = canonical_by_lower.get(raw_st.lower(), raw_st)
+        grouped.setdefault(st_key, [])
+
+        qty = str(it.get("qty") or "").strip()
+        notes = str(it.get("notes") or "").strip()
+        grouped[st_key].append({
+            "id": str(it.get("id") or f"shop-{idx}"),
+            "text": name,
+            "meta": qty if qty else ("Done" if checked else ""),
+            "note": notes,
+            "checked": checked,
+            "accent": "muted" if checked else "green",
+        })
+
+    sections: list[dict] = []
+    for st in stores:
+        bucket = grouped.get(st) or []
+        if not bucket:
+            continue
+        # Open items first, checked items after
+        bucket.sort(key=lambda x: (1 if x["checked"] else 0))
+        open_in_store = sum(1 for x in bucket if not x["checked"])
+        header = f"{st} ({open_in_store})" if not include_done else f"{st} ({open_in_store}/{len(bucket)})"
+        sections.append({
+            "header": header,
+            "accent": "green",
+            "items": bucket,
+        })
+
+    if open_count == 0 and checked_count == 0:
+        subtitle = "List is empty"
+    elif open_count == 0:
+        subtitle = f"All clear · {checked_count} checked"
+    else:
+        store_word = "store" if len(sections) == 1 else "stores"
+        subtitle = f"{open_count} open · {len(sections)} {store_word}"
+
+    return {
+        "version": 1,
+        "pageId": "shopping",
+        "title": "Shopping List",
+        "subtitle": subtitle,
+        "url": "/shopping.html",
+        "accent": "green",
+        "emptyText": "Shopping list is clear.",
+        "updatedAt": str(data.get("updatedAt") or now_iso()),
+        "theme": _resolve_widget_theme(hh, user),
+        "sections": sections,
+    }
+
+
+def build_personal_tasks_widget_payload(hh: dict, user: str, member: dict, include_done: bool = False) -> dict:
+    state = load_json(get_member_file(member, "state.json"), default_member_state(member))
+    today_d = datetime.now().astimezone().date()
+
+    upcoming_raw = state.get("upcomingTasks") if isinstance(state.get("upcomingTasks"), list) else []
+    upcoming_entries: list[tuple[int, int, dict]] = []
+    open_upcoming = 0
+
+    for idx, t in enumerate(upcoming_raw):
+        if not isinstance(t, dict):
+            continue
+        text = str(t.get("text") or t.get("title") or "").strip()
+        if not text:
+            continue
+        done = bool(t.get("done"))
+        if done and not include_done:
+            continue
+        if not done:
+            open_upcoming += 1
+        rank, meta, accent = _upcoming_task_widget_meta(t, today_d)
+        cat = str(t.get("category") or "").strip()
+        upcoming_entries.append((
+            rank,
+            idx,
+            {
+                "id": str(t.get("id") or f"up-{idx}"),
+                "text": text,
+                "meta": meta,
+                "note": cat,
+                "checked": done,
+                "accent": accent,
+            },
+        ))
+
+    upcoming_entries.sort(key=lambda pair: (pair[0], pair[1]))
+
+    sections: list[dict] = []
+    if upcoming_entries:
+        sections.append({
+            "header": f"Upcoming ({open_upcoming})",
+            "accent": "accent",
+            "items": [entry[2] for entry in upcoming_entries],
+        })
+
+    goals_raw = state.get("goals") if isinstance(state.get("goals"), list) else []
+    open_goal_tasks = 0
+    for g_idx, g in enumerate(goals_raw):
+        if not isinstance(g, dict):
+            continue
+        status = str(g.get("status") or "").strip().lower()
+        if status in ("done", "completed", "archived", "paused", "parked"):
+            continue
+        g_title = str(g.get("title") or g.get("name") or "").strip()
+        if not g_title:
+            continue
+        g_tasks = g.get("tasks") if isinstance(g.get("tasks"), list) else []
+        task_items: list[dict] = []
+        open_in_goal = 0
+        for t_idx, t in enumerate(g_tasks):
+            if not isinstance(t, dict):
+                continue
+            text = str(t.get("text") or t.get("title") or "").strip()
+            if not text:
+                continue
+            done = bool(t.get("done"))
+            if done and not include_done:
+                continue
+            if not done:
+                open_in_goal += 1
+                open_goal_tasks += 1
+            task_items.append({
+                "id": str(t.get("id") or f"gt-{g_idx}-{t_idx}"),
+                "text": text,
+                "meta": "Done" if done else "",
+                "note": "",
+                "checked": done,
+                "accent": "muted" if done else "purple",
+            })
+        if task_items:
+            task_items.sort(key=lambda x: (1 if x["checked"] else 0))
+            sections.append({
+                "header": f"{g_title} ({open_in_goal})",
+                "accent": "purple",
+                "items": task_items,
+            })
+
+    total_open = open_upcoming + open_goal_tasks
+    if total_open == 0:
+        subtitle = "All open tasks complete"
+    elif open_goal_tasks == 0:
+        subtitle = f"{open_upcoming} upcoming"
+    elif open_upcoming == 0:
+        subtitle = f"{open_goal_tasks} goal task{'s' if open_goal_tasks != 1 else ''}"
+    else:
+        subtitle = f"{open_upcoming} upcoming · {open_goal_tasks} goal"
+
+    return {
+        "version": 1,
+        "pageId": "personal-tasks",
+        "title": "Personal Tasks",
+        "subtitle": subtitle,
+        "url": "/personal.html",
+        "accent": "accent",
+        "emptyText": "No open personal tasks.",
+        "updatedAt": str(state.get("updatedAt") or now_iso()),
+        "theme": _resolve_widget_theme(hh, user),
+        "sections": sections,
+    }
+
 HOST = os.environ.get("DASHBOARD_HOST", "0.0.0.0")
 PORT = int(os.environ.get("DASHBOARD_PORT", "8765"))
 
@@ -680,11 +998,12 @@ def _default_household() -> dict:
                 "dataDir": "member_a",
                 "careLogFile": "care_log.json",
                 "playnite": False,
-                "pages": ["/index.html", "/stats.html", "/housing.html", "/care-log.html"],
+                "pages": ["/index.html", "/stats.html", "/housing.html", "/care-log.html", "/romance.html"],
                 "nav": [
                     {"href": "index.html", "label": "Dashboard"},
                     {"href": "stats.html", "label": "Stats"},
                     {"href": "care-log.html", "label": "Care Log"},
+                    {"href": "romance.html", "label": "Romance"},
                 ],
                 "health": {"enabled": True, "syncWeightToState": True, "trackCycle": False},
             }
@@ -762,11 +1081,12 @@ def _build_household_from_setup(opts: dict) -> dict:
             "dataDir": primary_id,
             "careLogFile": "care_log.json",
             "playnite": False,
-            "pages": ["/index.html", "/stats.html", "/housing.html", "/care-log.html"],
+            "pages": ["/index.html", "/stats.html", "/housing.html", "/care-log.html", "/romance.html"],
             "nav": [
                 {"href": "index.html", "label": "Dashboard"},
                 {"href": "stats.html", "label": "Stats"},
                 {"href": "care-log.html", "label": "Care Log"},
+                {"href": "romance.html", "label": "Romance"},
             ],
             "health": {"enabled": True, "syncWeightToState": True, "trackCycle": False},
         }
@@ -1045,6 +1365,7 @@ PERSONAL_AI_CONSENT_PATHS = {
     "/intimacy.html",
     "/housing.html",
     "/care-log.html",
+    "/romance.html",
     "/stats.html",
 }
 
@@ -1053,6 +1374,7 @@ MODULE_AI_CONSENT_PAGES: dict[str, tuple[str, ...]] = {
     "health": ("/health.html",),
     "housing": ("/housing.html",),
     "care-log": ("/care-log.html",),
+    "romance": ("/romance.html",),
     "priorities": ("/priorities.html",),
     "meals": ("/meals.html",),
     "shopping": ("/shopping.html",),
@@ -4806,6 +5128,27 @@ def run_global_search(hh: dict, user: str, member: dict | None, query: str, limi
         for u in (st.get("upcomingTasks") or []):
             if isinstance(u, dict):
                 maybe_add(f"Milestone: {u.get('text', '')}", f"{u.get('category', '')} · {u.get('due', '')}", home_href, "My Goals", scope="personal")
+        if "/romance.html" in get_member_pages(member):
+            rom = load_json(get_member_file(member, "romance.json"), {})
+            for idea in (rom.get("ideas") or []):
+                if isinstance(idea, dict):
+                    maybe_add(
+                        idea.get("title", ""),
+                        f"[{idea.get('category', '')} · {idea.get('status', '')}] {idea.get('notes', '')}",
+                        "romance.html",
+                        "Romance & Dates",
+                        scope="personal",
+                    )
+            for pl in (rom.get("plans") or []):
+                if isinstance(pl, dict):
+                    chk_txt = " · ".join(str(c.get("text") or "") for c in (pl.get("checklist") or []) if isinstance(c, dict))
+                    maybe_add(
+                        f"Plan: {pl.get('title', '')}",
+                        f"[{pl.get('targetDate', '')} · {pl.get('sitterStatus', '')}] {pl.get('notes', '')} {chk_txt}",
+                        "romance.html",
+                        "Romance & Dates",
+                        scope="personal",
+                    )
 
     return hits[:limit]
 
@@ -7178,6 +7521,46 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 self._send_json(500, {"error": str(exc)})
             return
 
+        if path == "/api/widgets/catalog":
+            user = self._get_session_user(hh)
+            if not user:
+                self._send_json(401, {"error": "Sign in required", "loginUrl": "/login.html"})
+                return
+            try:
+                self._send_json(200, build_widget_catalog(hh, user))
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
+        if path.startswith("/api/widgets/"):
+            page_id = path[len("/api/widgets/"):].strip().strip("/").lower()
+            qs = parse_qs(parsed.query)
+            include_done = (qs.get("includeDone") or ["0"])[0] in ("1", "true", "yes")
+            if page_id == "shopping":
+                user = self._require_access(
+                    hh,
+                    get_allowed_profiles_for_shared_page(hh, "/shopping.html"),
+                    is_api=True,
+                )
+                if not user:
+                    return
+                try:
+                    self._send_json(200, build_shopping_widget_payload(hh, user, include_done=include_done))
+                except Exception as exc:
+                    self._send_json(500, {"error": str(exc)})
+                return
+            if page_id == "personal-tasks":
+                uid, member = self._require_member(hh)
+                if not member or not uid:
+                    return
+                try:
+                    self._send_json(200, build_personal_tasks_widget_payload(hh, uid, member, include_done=include_done))
+                except Exception as exc:
+                    self._send_json(500, {"error": str(exc)})
+                return
+            self._send_json(404, {"error": f"Unknown widget page: {page_id}"})
+            return
+
         if path == "/api/auth/profiles":
             if not is_household_initialized():
                 self._send_json(
@@ -7533,6 +7916,23 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             try:
                 fname = str(member.get("careLogFile") or "care_log.json")
                 self._send_json(200, load_json(get_member_file(member, fname), {"version": 1, "entries": []}))
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/member/romance":
+            uid, member = self._require_member(hh, required_page="/romance.html")
+            if not member:
+                return
+            try:
+                default_rom = {
+                    "version": 1,
+                    "updatedAt": None,
+                    "partnerProfile": {"notes": "", "loveSignals": [], "frictionBlockers": []},
+                    "ideas": [],
+                    "plans": [],
+                }
+                self._send_json(200, load_json(get_member_file(member, "romance.json"), default_rom))
             except Exception as exc:
                 self._send_json(500, {"error": str(exc)})
             return
@@ -9242,6 +9642,22 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 data["updatedAt"] = now_iso()
                 fname = str(member.get("careLogFile") or "care_log.json")
                 atomic_write_json(get_member_file(member, fname), data)
+                self._send_json(200, {"ok": True, "updatedAt": data["updatedAt"]})
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/member/romance":
+            uid, member = self._require_member(hh, required_page="/romance.html")
+            if not member:
+                return
+            try:
+                data = json.loads(self._read_body().decode("utf-8"))
+                if not isinstance(data, dict) or not isinstance(data.get("ideas"), list) or not isinstance(data.get("plans"), list):
+                    self._send_json(400, {"error": "Invalid romance payload"})
+                    return
+                data["updatedAt"] = now_iso()
+                atomic_write_json(get_member_file(member, "romance.json"), data)
                 self._send_json(200, {"ok": True, "updatedAt": data["updatedAt"]})
             except Exception as exc:
                 self._send_json(500, {"error": str(exc)})

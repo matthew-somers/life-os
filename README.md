@@ -109,7 +109,10 @@ All personal and household data lives **outside this repository** in `LIFE_OS_DA
 
 ## Release History
 
-- **v2.14.0 (Current Release):**
+- **v2.15.0 (Current Release):**
+  - **Android Home Screen Widgets (Read-Only):** Added server-normalized widget endpoints (`GET /api/widgets/catalog`, `GET /api/widgets/<page_id>`) for **Shopping List** and **Personal Tasks**, plus Bearer profile sign-in, a configurable scrollable home-screen widget (`Life OS Page`), offline caching, and 30-minute background/manual refresh in `android/lifeos-interstitial/`.
+  - **Private Romance Sub-Page:** Added the private **Romance** sub-page under personal navigation (`romance.html`, `/api/member/romance`, `lifeos-local.js`, `scripts/lifeos_cli.py`) for partner notes, date ideas, and plans.
+- **v2.14.0:**
   - **Windows One-Click Installer & First-Run Setup:** Added zero-config browser Quick Setup for `server.py` (`POST /api/setup` + `--open` flag), a zero-dependency Windows system-tray launcher (`windows/lifeos_tray.pyw` + `LifeOS.exe`), and automated GitHub Releases builds for `LifeOS-Setup-*.exe` and `LifeOS-Windows-Portable-*.zip` (bundled embeddable Python while keeping `server.py` and `web/` editable on disk).
 - **v2.13.0:**
   - **Thought Spiral Tracker (Mental Health):** Added the Thought Spiral Tracker to the Mental Health tab (`mental-health.html`, `server.py`, `lifeos-local.js`) for capturing and working through recurring thought loops alongside shared notes and feelings.

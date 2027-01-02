@@ -132,7 +132,7 @@ data class InterstitialPayload(
             )
         )
 
-        private fun parsePalette(obj: JSONObject?, fallback: ThemePalette): ThemePalette {
+        internal fun parsePalette(obj: JSONObject?, fallback: ThemePalette): ThemePalette {
             if (obj == null) return fallback
             return ThemePalette(
                 bg = obj.optString("bg", fallback.bg),

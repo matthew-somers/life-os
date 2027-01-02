@@ -47,6 +47,7 @@
     "/family-tree.html",
     "/stats.html",
     "/care-log.html",
+    "/romance.html",
     "/history.html",
     "/admin.html",
     "/dashboard-settings.html"
@@ -68,11 +69,12 @@
     "/intimacy.html": "/health.html",
     "/family-tree.html": "/contacts.html",
     "/stats.html": "/index.html",
-    "/care-log.html": "/index.html"
+    "/care-log.html": "/index.html",
+    "/romance.html": "/index.html"
   };
 
   const NAV_SUBTAB_GROUPS = {
-    "/index.html": ["/index.html", "/stats.html", "/care-log.html"],
+    "/index.html": ["/index.html", "/stats.html", "/care-log.html", "/romance.html"],
     "/family.html": ["/family.html", "/priorities.html"],
     "/meals.html": ["/meals.html", "/shopping.html", "/food-reviews.html"],
     "/house.html": ["/house.html", "/maintenance.html", "/storage.html", "/pets.html", "/vehicles.html", "/tech-notes.html", "/housing.html"],
@@ -1881,7 +1883,7 @@
     if (item.key.includes("?")) {
       return curFull === item.key;
     }
-    if ((curPath === "/stats.html" || curPath === "/care-log.html") && _navState.me?.home) {
+    if ((curPath === "/stats.html" || curPath === "/care-log.html" || curPath === "/romance.html") && _navState.me?.home) {
       const homePath = normPath(_navState.me.home);
       if (homePath && item.path === homePath) return true;
     }
@@ -2021,7 +2023,7 @@
     if (!normParent) return [];
     let candidates = NAV_SUBTAB_GROUPS[normParent];
     if (!candidates && me?.home && normPath(me.home) === normParent) {
-      candidates = [normParent, "/stats.html", "/care-log.html"];
+      candidates = [normParent, "/stats.html", "/care-log.html", "/romance.html"];
     }
     if (!Array.isArray(candidates) || !candidates.length) return [];
     const { enabledSharedPaths, allowedPrivate, allPrivate } = accessSets || computeAllowedPathSets(me, household);
@@ -2038,7 +2040,7 @@
     let curPath = pagePath();
     if (curPath === "/") curPath = "/index.html";
     let parentPath = curPath;
-    if ((curPath === "/stats.html" || curPath === "/care-log.html") && me?.home) {
+    if ((curPath === "/stats.html" || curPath === "/care-log.html" || curPath === "/romance.html") && me?.home) {
       parentPath = normPath(me.home) || "/index.html";
     } else if (NAV_PARENT_MAP[curPath]) {
       parentPath = NAV_PARENT_MAP[curPath];

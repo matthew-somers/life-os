@@ -1,0 +1,805 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Life OS — Romance &amp; Date Playbook</title>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#0d1117" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Life OS" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <link rel="icon" type="image/png" href="reminder.png" />
+  <script src="lifeos-local.js"></script>
+  <style>
+    :root {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface-2: #1f2630;
+      --border: #2d3540;
+      --border-hover: #445060;
+      --text: #e6edf3;
+      --text-muted: #8b949e;
+      --accent: #58a6ff;
+      --accent-soft: rgba(88, 166, 255, 0.14);
+      --green: #3fb950;
+      --green-soft: rgba(63, 185, 80, 0.14);
+      --yellow: #d29922;
+      --yellow-soft: rgba(210, 153, 34, 0.15);
+      --red: #f85149;
+      --red-soft: rgba(248, 81, 73, 0.14);
+      --purple: #a371f7;
+      --purple-soft: rgba(163, 113, 247, 0.14);
+      --pink: #f778ba;
+      --pink-soft: rgba(247, 120, 186, 0.14);
+      --radius: 10px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body.light {
+      --bg: #f6f8fa;
+      --surface: #ffffff;
+      --surface-2: #f0f3f6;
+      --border: #d0d7de;
+      --border-hover: #afb8c1;
+      --text: #1f2328;
+      --text-muted: #57606a;
+      --accent: #0969da;
+      --accent-soft: rgba(9, 105, 218, 0.1);
+      --green: #1a7f37;
+      --green-soft: rgba(26, 127, 55, 0.1);
+      --yellow: #9a6700;
+      --yellow-soft: rgba(154, 103, 0, 0.12);
+      --red: #cf222e;
+      --red-soft: rgba(207, 34, 46, 0.1);
+      --purple: #8250df;
+      --purple-soft: rgba(130, 80, 223, 0.1);
+      --pink: #bf3989;
+      --pink-soft: rgba(191, 57, 137, 0.1);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 14px;
+      line-height: 1.5;
+      min-height: 100vh;
+      padding: 20px;
+    }
+    .container { max-width: 1120px; margin: 0 auto; }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 18px;
+    }
+    .title-group h1 { font-size: 20px; font-weight: 650; letter-spacing: -0.02em; }
+    .subtitle { font-size: 12px; color: var(--text-muted); margin-top: 3px; }
+    .header-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .reminder-thumb {
+      width: 52px; height: 52px; border-radius: 10px; object-fit: cover;
+      object-position: center 35%; border: 2px solid var(--accent); flex-shrink: 0;
+    }
+
+    .sync-pill {
+      font-size: 11px; font-family: var(--mono); padding: 4px 9px; border-radius: 999px;
+      border: 1px solid var(--border); background: var(--surface-2); color: var(--text-muted);
+    }
+    .sync-pill.ok { color: var(--green); border-color: rgba(63, 185, 80, 0.4); }
+    .sync-pill.saving { color: var(--yellow); border-color: rgba(210, 153, 34, 0.4); }
+    .sync-pill.err { color: var(--red); border-color: rgba(248, 81, 73, 0.4); }
+
+    button, input, select, textarea, a.nav-btn {
+      font-family: inherit; font-size: 13px; color: var(--text);
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 6px; padding: 7px 10px; outline: none; text-decoration: none;
+    }
+    button, a.nav-btn { cursor: pointer; font-weight: 500; display: inline-flex; align-items: center; gap: 6px; }
+    button:hover, a.nav-btn:hover { border-color: var(--border-hover); }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+    button.subtle { background: transparent; }
+    button.danger { color: var(--red); border-color: transparent; background: transparent; padding: 4px 8px; font-size: 12px; }
+    button.danger:hover { background: var(--red-soft); }
+
+    .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+    .panel {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 16px; margin-bottom: 16px;
+    }
+    .panel h2 {
+      font-size: 15px; font-weight: 650; margin-bottom: 12px;
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px;
+    }
+
+    .badge {
+      display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 600;
+      padding: 2px 8px; border-radius: 999px; background: var(--surface-2);
+      border: 1px solid var(--border); color: var(--text-muted);
+    }
+    .badge.pink { background: var(--pink-soft); color: var(--pink); border-color: rgba(247, 120, 186, 0.35); }
+    .badge.purple { background: var(--purple-soft); color: var(--purple); border-color: rgba(163, 113, 247, 0.35); }
+    .badge.green { background: var(--green-soft); color: var(--green); border-color: rgba(63, 185, 80, 0.35); }
+    .badge.yellow { background: var(--yellow-soft); color: var(--yellow); border-color: rgba(210, 153, 34, 0.35); }
+    .badge.blue { background: var(--accent-soft); color: var(--accent); border-color: rgba(88, 166, 255, 0.35); }
+    .badge.red { background: var(--red-soft); color: var(--red); border-color: rgba(248, 81, 73, 0.35); }
+
+    .kpi-row {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 10px; margin-bottom: 16px;
+    }
+    .kpi {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 12px 14px;
+    }
+    .kpi .k-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); }
+    .kpi .k-val { font-size: 22px; font-weight: 700; margin-top: 2px; font-family: var(--mono); }
+    .kpi .k-sub { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+
+    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-bottom: 10px; }
+    .field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
+    .field label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); font-weight: 600; }
+    textarea { resize: vertical; min-height: 62px; line-height: 1.45; }
+
+    .plans-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; }
+    .plan-card {
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 9px; padding: 14px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .plan-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+    .plan-title { font-size: 15px; font-weight: 650; }
+    .plan-meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .plan-notes { font-size: 13px; color: var(--text-muted); white-space: pre-wrap; }
+
+    .checklist { list-style: none; display: flex; flex-direction: column; gap: 6px; }
+    .checklist li {
+      display: flex; align-items: flex-start; gap: 8px; font-size: 13px;
+      padding: 4px 6px; border-radius: 6px; background: var(--surface); border: 1px solid var(--border);
+    }
+    .checklist li.done span { text-decoration: line-through; color: var(--text-muted); }
+    .checklist input[type="checkbox"] { margin-top: 3px; width: auto; cursor: pointer; }
+    .checklist .chk-text { flex: 1; }
+    .chk-add-row { display: flex; gap: 6px; }
+    .chk-add-row input { flex: 1; padding: 5px 8px; font-size: 12px; }
+
+    .filter-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+    .filter-bar input[type="search"] { flex: 1; min-width: 180px; }
+
+    .ideas-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 10px; }
+    .idea-card {
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 9px; padding: 12px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .idea-card.done { opacity: 0.65; }
+    .idea-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+    .idea-title { font-weight: 650; font-size: 14px; }
+    .idea-notes { font-size: 12.5px; color: var(--text-muted); white-space: pre-wrap; }
+    .idea-footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px; margin-top: auto; padding-top: 4px; }
+
+    .chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip {
+      font-size: 12px; padding: 3px 9px; border-radius: 999px;
+      background: var(--surface-2); border: 1px solid var(--border); color: var(--text);
+    }
+    .empty { color: var(--text-muted); font-size: 13px; padding: 14px 4px; text-align: center; }
+
+    details.add-box summary {
+      cursor: pointer; font-weight: 600; font-size: 13px; color: var(--accent);
+      list-style: none; display: inline-flex; align-items: center; gap: 6px;
+    }
+    details.add-box[open] summary { margin-bottom: 10px; }
+
+    @media (max-width: 640px) {
+      body { padding: 12px; }
+      .plans-grid, .ideas-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="title-group">
+        <h1>Romance &amp; Date Playbook</h1>
+        <div class="subtitle">Private partner-appreciation ideas, date-night logistics, and trip checklists</div>
+      </div>
+      <div class="header-actions">
+        <span id="syncPill" class="sync-pill">Loading…</span>
+        <button id="btnReload">Reload Disk</button>
+        <button id="btnTheme">Light / Dark</button>
+        <a href="reminder.png" target="_blank" title="Reminder">
+          <img src="reminder.png" alt="Reminder" class="reminder-thumb" />
+        </a>
+      </div>
+    </header>
+
+    <nav class="tabs" data-lifeos-nav="shared"></nav>
+
+    <nav class="sub-tabs" aria-label="Personal sub-pages">
+      <span class="sub-tabs-label" data-lifeos-user>Personal</span>
+      <a href="index.html" class="sub-tab">Dashboard</a>
+      <a href="stats.html" class="sub-tab">Stats</a>
+      <a href="care-log.html" class="sub-tab">Care Log</a>
+      <a href="romance.html" class="sub-tab active">Romance</a>
+    </nav>
+
+    <section class="kpi-row">
+      <div class="kpi">
+        <div class="k-label">Active Plans</div>
+        <div class="k-val" id="kpiPlans">0</div>
+        <div class="k-sub" id="kpiChecklistSub">0/0 checklist items</div>
+      </div>
+      <div class="kpi">
+        <div class="k-label">Idea Bank</div>
+        <div class="k-val" id="kpiIdeas">0</div>
+        <div class="k-sub" id="kpiFavoritesSub">0 favorites · 0 planned</div>
+      </div>
+      <div class="kpi">
+        <div class="k-label">Zero-Sitter Ready</div>
+        <div class="k-val" id="kpiNoSitter">0</div>
+        <div class="k-sub">Ideas runnable without babysitter</div>
+      </div>
+      <div class="kpi">
+        <div class="k-label">Completed</div>
+        <div class="k-val" id="kpiDone">0</div>
+        <div class="k-sub">Dates &amp; gestures executed</div>
+      </div>
+    </section>
+
+    <!-- Partner Profile & Friction Blockers -->
+    <section class="panel" id="profilePanel">
+      <h2>
+        <span>What Works &amp; Real-World Constraints <span class="badge purple">Private Lane</span></span>
+        <button id="btnEditProfile" class="subtle">Edit Notes</button>
+      </h2>
+      <div id="profileView"></div>
+      <div id="profileEditor" style="display:none; margin-top:10px;">
+        <div class="field">
+          <label>Core Notes</label>
+          <textarea id="inProfileNotes" placeholder="What makes your partner feel loved, desired, and relaxed..."></textarea>
+        </div>
+        <div class="form-grid">
+          <div class="field">
+            <label>Love &amp; Desire Signals (comma-separated)</label>
+            <input type="text" id="inLoveSignals" placeholder="Uninterrupted dinner, planned logistics, physical warmth..." />
+          </div>
+          <div class="field">
+            <label>Friction / Logistics Blockers (comma-separated)</label>
+            <input type="text" id="inFrictionBlockers" placeholder="Babysitter lead time, toddler bedtime fatigue..." />
+          </div>
+        </div>
+        <div style="display:flex; gap:8px;">
+          <button id="btnSaveProfile" class="primary">Save Notes</button>
+          <button id="btnCancelProfile">Cancel</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Upcoming Plans & Trip Checklists -->
+    <section class="panel">
+      <h2>
+        <span>Upcoming Dates &amp; Trip Plans</span>
+        <details class="add-box" id="addPlanBox">
+          <summary>+ New Plan</summary>
+        </details>
+      </h2>
+      <div id="addPlanForm" style="display:none; margin-bottom:14px; padding:12px; background:var(--surface-2); border:1px solid var(--border); border-radius:8px;">
+        <div class="form-grid">
+          <div class="field">
+            <label>Plan Title</label>
+            <input type="text" id="inPlanTitle" placeholder="e.g., Snow Trip (Private Room) or Dinner + Movie" />
+          </div>
+          <div class="field">
+            <label>Target Date / Window</label>
+            <input type="text" id="inPlanDate" placeholder="e.g., Jan 18 or Next Friday" />
+          </div>
+          <div class="field">
+            <label>Sitter Status</label>
+            <select id="inPlanSitter">
+              <option value="Not needed">Not needed</option>
+              <option value="Need to book">Need to book</option>
+              <option value="Confirmed">Confirmed</option>
+              <option value="Backup needed">Backup needed</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label>Notes</label>
+          <textarea id="inPlanNotes" placeholder="Key vibe, logistics, or reminders..."></textarea>
+        </div>
+        <div class="field">
+          <label>Initial Checklist (one item per line)</label>
+          <textarea id="inPlanChecklist" placeholder="Pack warm socks & massage oil&#10;Confirm sitter 10 days out&#10;Book dinner reservation"></textarea>
+        </div>
+        <div style="display:flex; gap:8px;">
+          <button id="btnSavePlan" class="primary">Add Plan</button>
+          <button id="btnCancelPlan">Cancel</button>
+        </div>
+      </div>
+      <div id="plansGrid" class="plans-grid"></div>
+    </section>
+
+    <!-- Idea Bank -->
+    <section class="panel">
+      <h2>
+        <span>Idea Bank</span>
+        <details class="add-box" id="addIdeaBox">
+          <summary>+ Add Idea</summary>
+        </details>
+      </h2>
+
+      <div id="addIdeaForm" style="display:none; margin-bottom:14px; padding:12px; background:var(--surface-2); border:1px solid var(--border); border-radius:8px;">
+        <div class="form-grid">
+          <div class="field">
+            <label>Idea Title</label>
+            <input type="text" id="inIdeaTitle" placeholder="Short, concrete idea..." />
+          </div>
+          <div class="field">
+            <label>Category</label>
+            <select id="inIdeaCategory">
+              <option value="Date Night">Date Night</option>
+              <option value="Trip & Getaway">Trip &amp; Getaway</option>
+              <option value="Everyday Warmth">Everyday Warmth</option>
+              <option value="At-Home / Post-Bedtime">At-Home / Post-Bedtime</option>
+              <option value="Gift / Surprise">Gift / Surprise</option>
+              <option value="Logistics & Sitter">Logistics &amp; Sitter</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Effort</label>
+            <select id="inIdeaEffort">
+              <option value="Low (5-15m)">Low (5-15m)</option>
+              <option value="Medium (1-2h)" selected>Medium (1-2h)</option>
+              <option value="High (Half-day+)">High (Half-day+)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Status</label>
+            <select id="inIdeaStatus">
+              <option value="idea">Idea</option>
+              <option value="planned">Planned</option>
+              <option value="favorite">Favorite</option>
+              <option value="done">Done</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-grid">
+          <div class="field">
+            <label>Best Timing / Context</label>
+            <input type="text" id="inIdeaWhen" placeholder="e.g., Snow trip night 1, Friday post-bedtime, 2 weeks out..." />
+          </div>
+          <div class="field" style="justify-content:flex-end;">
+            <label style="display:flex; align-items:center; gap:6px; cursor:pointer; text-transform:none; font-size:13px; color:var(--text);">
+              <input type="checkbox" id="inIdeaSitter" style="width:auto;" />
+              Requires babysitter
+            </label>
+          </div>
+        </div>
+        <div class="field">
+          <label>Details / Execution Steps</label>
+          <textarea id="inIdeaNotes" placeholder="Specific steps so you can execute on autopilot..."></textarea>
+        </div>
+        <div style="display:flex; gap:8px;">
+          <button id="btnSaveIdea" class="primary">Add Idea</button>
+          <button id="btnCancelIdea">Cancel</button>
+        </div>
+      </div>
+
+      <div class="filter-bar">
+        <input type="search" id="fSearch" placeholder="Search ideas..." />
+        <select id="fCategory">
+          <option value="">All Categories</option>
+          <option value="Date Night">Date Night</option>
+          <option value="Trip & Getaway">Trip &amp; Getaway</option>
+          <option value="Everyday Warmth">Everyday Warmth</option>
+          <option value="At-Home / Post-Bedtime">At-Home / Post-Bedtime</option>
+          <option value="Gift / Surprise">Gift / Surprise</option>
+          <option value="Logistics & Sitter">Logistics &amp; Sitter</option>
+        </select>
+        <select id="fSitter">
+          <option value="">Any Sitter Req</option>
+          <option value="no">No Sitter Needed</option>
+          <option value="yes">Sitter Needed</option>
+        </select>
+        <select id="fStatus">
+          <option value="active">Active (Hide Done)</option>
+          <option value="">All Statuses</option>
+          <option value="favorite">Favorites</option>
+          <option value="planned">Planned</option>
+          <option value="idea">Ideas</option>
+          <option value="done">Done</option>
+        </select>
+      </div>
+
+      <div id="ideasGrid" class="ideas-grid"></div>
+    </section>
+  </div>
+
+  <script>
+    const API_URL = "/api/member/romance";
+    let state = {
+      version: 1,
+      updatedAt: null,
+      partnerProfile: { notes: "", loveSignals: [], frictionBlockers: [] },
+      ideas: [],
+      plans: []
+    };
+
+    const $ = (id) => document.getElementById(id);
+    function esc(s) {
+      return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    }
+    function uid(prefix) {
+      return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    }
+    function setSync(text, cls) {
+      const el = $("syncPill");
+      el.textContent = text;
+      el.className = "sync-pill " + (cls || "");
+    }
+
+    function applyTheme() {
+      const saved = localStorage.getItem("lifeos_theme");
+      if (saved === "light") document.body.classList.add("light");
+    }
+    applyTheme();
+    $("btnTheme").addEventListener("click", () => {
+      document.body.classList.toggle("light");
+      localStorage.setItem("lifeos_theme", document.body.classList.contains("light") ? "light" : "dark");
+    });
+
+    async function loadData() {
+      setSync("Loading…", "saving");
+      try {
+        const res = await fetch(API_URL, { cache: "no-store" });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const data = await res.json();
+        state = {
+          version: data.version || 1,
+          updatedAt: data.updatedAt || null,
+          partnerProfile: Object.assign({ notes: "", loveSignals: [], frictionBlockers: [] }, data.partnerProfile || {}),
+          ideas: Array.isArray(data.ideas) ? data.ideas : [],
+          plans: Array.isArray(data.plans) ? data.plans : []
+        };
+        setSync("Synced", "ok");
+        render();
+      } catch (err) {
+        setSync("Load error", "err");
+        console.error(err);
+      }
+    }
+
+    async function saveData() {
+      setSync("Saving…", "saving");
+      try {
+        const res = await fetch(API_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(state)
+        });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const out = await res.json();
+        state.updatedAt = out.updatedAt || new Date().toISOString();
+        setSync("Saved", "ok");
+        render();
+      } catch (err) {
+        setSync("Save error", "err");
+        console.error(err);
+      }
+    }
+
+    function render() {
+      renderKpis();
+      renderProfile();
+      renderPlans();
+      renderIdeas();
+    }
+
+    function renderKpis() {
+      const activePlans = state.plans.filter((p) => p.status !== "done");
+      const totalChk = activePlans.reduce((n, p) => n + (p.checklist || []).length, 0);
+      const doneChk = activePlans.reduce((n, p) => n + (p.checklist || []).filter((c) => c.done).length, 0);
+      $("kpiPlans").textContent = activePlans.length;
+      $("kpiChecklistSub").textContent = `${doneChk}/${totalChk} checklist items done`;
+
+      const openIdeas = state.ideas.filter((i) => i.status !== "done");
+      const favs = state.ideas.filter((i) => i.status === "favorite").length;
+      const planned = state.ideas.filter((i) => i.status === "planned").length;
+      const noSitter = openIdeas.filter((i) => !i.sitterNeeded).length;
+      const doneCount = state.ideas.filter((i) => i.status === "done").length + state.plans.filter((p) => p.status === "done").length;
+
+      $("kpiIdeas").textContent = openIdeas.length;
+      $("kpiFavoritesSub").textContent = `${favs} favorites · ${planned} planned`;
+      $("kpiNoSitter").textContent = noSitter;
+      $("kpiDone").textContent = doneCount;
+    }
+
+    function renderProfile() {
+      const p = state.partnerProfile || {};
+      const signals = Array.isArray(p.loveSignals) ? p.loveSignals : [];
+      const blockers = Array.isArray(p.frictionBlockers) ? p.frictionBlockers : [];
+      let html = "";
+      if (p.notes) {
+        html += `<p style="margin-bottom:10px; white-space:pre-wrap;">${esc(p.notes)}</p>`;
+      }
+      if (signals.length) {
+        html += `<div style="margin-bottom:8px;"><div style="font-size:11px; text-transform:uppercase; color:var(--text-muted); font-weight:600; margin-bottom:4px;">What Makes Partner Feel Loved &amp; Desired</div><div class="chip-row">${signals.map((s) => `<span class="chip" style="border-color:rgba(247,120,186,0.4);">${esc(s)}</span>`).join("")}</div></div>`;
+      }
+      if (blockers.length) {
+        html += `<div><div style="font-size:11px; text-transform:uppercase; color:var(--text-muted); font-weight:600; margin-bottom:4px;">Real-World Friction &amp; Constraints</div><div class="chip-row">${blockers.map((b) => `<span class="chip" style="border-color:rgba(210,153,34,0.4);">${esc(b)}</span>`).join("")}</div></div>`;
+      }
+      if (!html) {
+        html = `<div class="empty">Click "Edit Notes" to record what makes your partner feel loved and any scheduling constraints.</div>`;
+      }
+      $("profileView").innerHTML = html;
+    }
+
+    function sitterBadgeClass(s) {
+      if (s === "Confirmed" || s === "Not needed") return "green";
+      if (s === "Need to book" || s === "Backup needed") return "yellow";
+      return "";
+    }
+
+    function renderPlans() {
+      const el = $("plansGrid");
+      if (!state.plans.length) {
+        el.innerHTML = `<div class="empty">No active plans yet. Click "+ New Plan" to create a trip or date-night checklist.</div>`;
+        return;
+      }
+      el.innerHTML = state.plans.map((pl) => {
+        const chk = Array.isArray(pl.checklist) ? pl.checklist : [];
+        const doneN = chk.filter((c) => c.done).length;
+        const statusCls = pl.status === "done" ? "green" : pl.status === "ready" ? "blue" : "pink";
+        return `
+          <div class="plan-card" data-plan-id="${esc(pl.id)}">
+            <div class="plan-head">
+              <div>
+                <div class="plan-title">${esc(pl.title)}</div>
+                <div class="plan-meta" style="margin-top:4px;">
+                  ${pl.targetDate ? `<span class="badge blue">${esc(pl.targetDate)}</span>` : ""}
+                  <span class="badge ${sitterBadgeClass(pl.sitterStatus)}">Sitter: ${esc(pl.sitterStatus || "TBD")}</span>
+                  <span class="badge ${statusCls}">${esc(pl.status || "planning")}</span>
+                  <span class="badge">${doneN}/${chk.length}</span>
+                </div>
+              </div>
+              <div style="display:flex; gap:4px;">
+                <button class="subtle" data-action="cycle-plan-sitter" title="Cycle sitter status">Sitter</button>
+                <button class="subtle" data-action="cycle-plan-status" title="Cycle plan status">Status</button>
+                <button class="danger" data-action="delete-plan" title="Delete plan">✕</button>
+              </div>
+            </div>
+            ${pl.notes ? `<div class="plan-notes">${esc(pl.notes)}</div>` : ""}
+            <ul class="checklist">
+              ${chk.map((c) => `
+                <li class="${c.done ? "done" : ""}">
+                  <input type="checkbox" ${c.done ? "checked" : ""} data-action="toggle-chk" data-chk-id="${esc(c.id)}" />
+                  <span class="chk-text">${esc(c.text)}</span>
+                  <button class="danger" data-action="del-chk" data-chk-id="${esc(c.id)}" style="padding:0 4px;">×</button>
+                </li>
+              `).join("")}
+            </ul>
+            <div class="chk-add-row">
+              <input type="text" placeholder="Add checklist item..." data-role="new-chk" />
+              <button data-action="add-chk">Add</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function statusBadgeClass(st) {
+      if (st === "favorite") return "pink";
+      if (st === "planned") return "blue";
+      if (st === "done") return "green";
+      return "";
+    }
+
+    function renderIdeas() {
+      const q = $("fSearch").value.trim().toLowerCase();
+      const cat = $("fCategory").value;
+      const sit = $("fSitter").value;
+      const st = $("fStatus").value;
+
+      const filtered = state.ideas.filter((i) => {
+        if (cat && i.category !== cat) return false;
+        if (sit === "no" && i.sitterNeeded) return false;
+        if (sit === "yes" && !i.sitterNeeded) return false;
+        if (st === "active" && i.status === "done") return false;
+        if (st && st !== "active" && i.status !== st) return false;
+        if (q) {
+          const hay = `${i.title} ${i.category} ${i.when} ${i.notes}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      const el = $("ideasGrid");
+      if (!filtered.length) {
+        el.innerHTML = `<div class="empty">No matching ideas. Adjust filters or click "+ Add Idea".</div>`;
+        return;
+      }
+
+      el.innerHTML = filtered.map((i) => `
+        <div class="idea-card ${i.status === "done" ? "done" : ""}" data-idea-id="${esc(i.id)}">
+          <div class="idea-head">
+            <div class="idea-title">${esc(i.title)}</div>
+            <button class="danger" data-action="delete-idea" title="Delete idea">✕</button>
+          </div>
+          <div class="plan-meta">
+            <span class="badge purple">${esc(i.category || "Date Night")}</span>
+            <span class="badge ${i.sitterNeeded ? "yellow" : "green"}">${i.sitterNeeded ? "Sitter needed" : "No sitter"}</span>
+            ${i.effort ? `<span class="badge">${esc(i.effort)}</span>` : ""}
+            ${i.when ? `<span class="badge blue">${esc(i.when)}</span>` : ""}
+          </div>
+          ${i.notes ? `<div class="idea-notes">${esc(i.notes)}</div>` : ""}
+          <div class="idea-footer">
+            <span class="badge ${statusBadgeClass(i.status)}">${esc(i.status || "idea")}</span>
+            <button class="subtle" data-action="cycle-idea-status" style="padding:4px 8px; font-size:12px;">Cycle Status</button>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    // Profile editor
+    $("btnEditProfile").addEventListener("click", () => {
+      const p = state.partnerProfile || {};
+      $("inProfileNotes").value = p.notes || "";
+      $("inLoveSignals").value = (p.loveSignals || []).join(", ");
+      $("inFrictionBlockers").value = (p.frictionBlockers || []).join(", ");
+      $("profileEditor").style.display = "block";
+    });
+    $("btnCancelProfile").addEventListener("click", () => {
+      $("profileEditor").style.display = "none";
+    });
+    $("btnSaveProfile").addEventListener("click", () => {
+      state.partnerProfile = {
+        notes: $("inProfileNotes").value.trim(),
+        loveSignals: $("inLoveSignals").value.split(",").map((s) => s.trim()).filter(Boolean),
+        frictionBlockers: $("inFrictionBlockers").value.split(",").map((s) => s.trim()).filter(Boolean)
+      };
+      $("profileEditor").style.display = "none";
+      saveData();
+    });
+
+    // Plan add toggle
+    $("addPlanBox").addEventListener("toggle", () => {
+      $("addPlanForm").style.display = $("addPlanBox").open ? "block" : "none";
+    });
+    $("btnCancelPlan").addEventListener("click", () => {
+      $("addPlanBox").open = false;
+      $("addPlanForm").style.display = "none";
+    });
+    $("btnSavePlan").addEventListener("click", () => {
+      const title = $("inPlanTitle").value.trim();
+      if (!title) return;
+      const lines = $("inPlanChecklist").value.split("\n").map((s) => s.trim()).filter(Boolean);
+      state.plans.unshift({
+        id: uid("plan"),
+        title,
+        targetDate: $("inPlanDate").value.trim(),
+        sitterStatus: $("inPlanSitter").value,
+        status: "planning",
+        notes: $("inPlanNotes").value.trim(),
+        checklist: lines.map((text) => ({ id: uid("chk"), text, done: false })),
+        createdAt: new Date().toISOString()
+      });
+      $("inPlanTitle").value = "";
+      $("inPlanDate").value = "";
+      $("inPlanNotes").value = "";
+      $("inPlanChecklist").value = "";
+      $("addPlanBox").open = false;
+      $("addPlanForm").style.display = "none";
+      saveData();
+    });
+
+    // Plan interactions
+    $("plansGrid").addEventListener("click", (e) => {
+      const card = e.target.closest("[data-plan-id]");
+      if (!card) return;
+      const plan = state.plans.find((p) => p.id === card.dataset.planId);
+      if (!plan) return;
+      const action = e.target.dataset.action;
+      if (action === "delete-plan") {
+        if (!confirm("Delete this plan?")) return;
+        state.plans = state.plans.filter((p) => p.id !== plan.id);
+        saveData();
+      } else if (action === "cycle-plan-status") {
+        const order = ["planning", "ready", "done"];
+        plan.status = order[(order.indexOf(plan.status) + 1) % order.length];
+        saveData();
+      } else if (action === "cycle-plan-sitter") {
+        const order = ["Not needed", "Need to book", "Confirmed", "Backup needed"];
+        plan.sitterStatus = order[(order.indexOf(plan.sitterStatus) + 1) % order.length];
+        saveData();
+      } else if (action === "del-chk") {
+        const cid = e.target.dataset.chkId;
+        plan.checklist = (plan.checklist || []).filter((c) => c.id !== cid);
+        saveData();
+      } else if (action === "add-chk") {
+        const inp = card.querySelector("[data-role='new-chk']");
+        const txt = inp ? inp.value.trim() : "";
+        if (!txt) return;
+        plan.checklist = plan.checklist || [];
+        plan.checklist.push({ id: uid("chk"), text: txt, done: false });
+        saveData();
+      }
+    });
+    $("plansGrid").addEventListener("change", (e) => {
+      if (e.target.dataset.action !== "toggle-chk") return;
+      const card = e.target.closest("[data-plan-id]");
+      const plan = state.plans.find((p) => p.id === card?.dataset.planId);
+      if (!plan) return;
+      const chk = (plan.checklist || []).find((c) => c.id === e.target.dataset.chkId);
+      if (!chk) return;
+      chk.done = e.target.checked;
+      saveData();
+    });
+
+    // Idea add toggle
+    $("addIdeaBox").addEventListener("toggle", () => {
+      $("addIdeaForm").style.display = $("addIdeaBox").open ? "block" : "none";
+    });
+    $("btnCancelIdea").addEventListener("click", () => {
+      $("addIdeaBox").open = false;
+      $("addIdeaForm").style.display = "none";
+    });
+    $("btnSaveIdea").addEventListener("click", () => {
+      const title = $("inIdeaTitle").value.trim();
+      if (!title) return;
+      state.ideas.unshift({
+        id: uid("rom"),
+        title,
+        category: $("inIdeaCategory").value,
+        effort: $("inIdeaEffort").value,
+        sitterNeeded: $("inIdeaSitter").checked,
+        status: $("inIdeaStatus").value,
+        when: $("inIdeaWhen").value.trim(),
+        notes: $("inIdeaNotes").value.trim(),
+        createdAt: new Date().toISOString()
+      });
+      $("inIdeaTitle").value = "";
+      $("inIdeaWhen").value = "";
+      $("inIdeaNotes").value = "";
+      $("inIdeaSitter").checked = false;
+      $("addIdeaBox").open = false;
+      $("addIdeaForm").style.display = "none";
+      saveData();
+    });
+
+    // Idea interactions
+    $("ideasGrid").addEventListener("click", (e) => {
+      const card = e.target.closest("[data-idea-id]");
+      if (!card) return;
+      const idea = state.ideas.find((i) => i.id === card.dataset.ideaId);
+      if (!idea) return;
+      const action = e.target.dataset.action;
+      if (action === "delete-idea") {
+        if (!confirm("Delete this idea?")) return;
+        state.ideas = state.ideas.filter((i) => i.id !== idea.id);
+        saveData();
+      } else if (action === "cycle-idea-status") {
+        const order = ["idea", "planned", "favorite", "done"];
+        idea.status = order[(order.indexOf(idea.status) + 1) % order.length];
+        saveData();
+      }
+    });
+
+    ["fSearch", "fCategory", "fSitter", "fStatus"].forEach((id) => {
+      $(id).addEventListener("input", renderIdeas);
+      $(id).addEventListener("change", renderIdeas);
+    });
+    $("btnReload").addEventListener("click", loadData);
+
+    loadData();
+  </script>
+  <script src="lifeos-session.js"></script>
+</body>
+</html>

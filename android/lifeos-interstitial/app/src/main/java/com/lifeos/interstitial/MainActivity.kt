@@ -90,6 +90,7 @@ fun MainSetupScreen(onPreview: () -> Unit) {
     var popUpOverApps by remember { mutableStateOf(store.popUpOverApps) }
     var queueForNextUnlock by remember { mutableStateOf(store.queueForNextUnlock) }
     var canDrawOverlays by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
+    var activeWidgetCount by remember { mutableIntStateOf(LifeOsWidgetProvider.getActiveWidgetIds(context).size) }
     var countPerDay by remember { mutableIntStateOf(store.effectiveCountPerDay(payload)) }
     var hasLocalOverride by remember { mutableStateOf(store.countPerDayOverride in 1..24) }
     var nextTriggerMs by remember { mutableLongStateOf(store.nextTriggerMillis) }
@@ -101,6 +102,7 @@ fun MainSetupScreen(onPreview: () -> Unit) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 canDrawOverlays = Settings.canDrawOverlays(context)
+                activeWidgetCount = LifeOsWidgetProvider.getActiveWidgetIds(context).size
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -484,6 +486,9 @@ fun MainSetupScreen(onPreview: () -> Unit) {
                                             0L
                                         }
                                         statusText = "Synced ${fresh.messages.size} tips (theme: ${fresh.themeMode})"
+                                        if (store.isSignedIn && LifeOsWidgetProvider.getActiveWidgetIds(context).isNotEmpty()) {
+                                            WidgetSyncScheduler.refreshNow(context)
+                                        }
                                     }.onFailure { err ->
                                         statusText = "Sync failed: ${err.message}"
                                     }
@@ -517,6 +522,64 @@ fun MainSetupScreen(onPreview: () -> Unit) {
                         fontSize = 12.sp,
                         fontFamily = FontFamily.Monospace
                     )
+                }
+            }
+        }
+
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "HOME SCREEN WIDGETS ($activeWidgetCount ACTIVE)",
+                    color = colors.textMuted,
+                    fontSize = 11.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold
+                )
+                WidgetAuthCard(
+                    store = store,
+                    colors = colors,
+                    serverUrl = serverUrl,
+                    onSignedIn = {
+                        LifeOsWidgetProvider.updateAllWidgets(context, refreshing = true)
+                        WidgetSyncScheduler.ensurePeriodicSync(context)
+                        WidgetSyncScheduler.refreshNow(context)
+                        statusText = "Signed in for widgets as ${it.displayName}"
+                    },
+                    onSignedOut = {
+                        LifeOsWidgetProvider.updateAllWidgets(context, refreshing = false)
+                        statusText = "Signed out of widget account"
+                    }
+                )
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = colors.surface,
+                    border = BorderStroke(1.dp, colors.border)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Add a read-only Shopping List or Personal Tasks widget by long-pressing your Android home screen → Widgets → Life OS Interstitial.",
+                            color = colors.textMuted,
+                            fontSize = 12.sp
+                        )
+                        if (activeWidgetCount > 0 && store.isSignedIn) {
+                            OutlinedButton(
+                                onClick = {
+                                    LifeOsWidgetProvider.updateAllWidgets(context, refreshing = true)
+                                    WidgetSyncScheduler.refreshNow(context)
+                                    statusText = "Refreshing $activeWidgetCount widget(s)…"
+                                },
+                                border = BorderStroke(1.dp, colors.border),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.text)
+                            ) {
+                                Text("Refresh All Widgets", fontSize = 12.sp)
+                            }
+                        }
+                    }
                 }
             }
         }

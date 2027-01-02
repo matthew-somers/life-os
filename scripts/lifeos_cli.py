@@ -740,7 +740,7 @@ def cmd_read(args: argparse.Namespace) -> int:
     limit = max(1, int(args.limit))
     days = max(1, int(args.days))
 
-    personal_mods = {"state", "coach", "health", "history-personal", "housing", "care-log", "private-diary"}
+    personal_mods = {"state", "coach", "health", "history-personal", "housing", "care-log", "romance", "private-diary"}
     if mod in personal_mods and not member:
         _die(f"Module '{mod}' is personal and forbidden in shared/family mode.")
 
@@ -818,6 +818,22 @@ def cmd_read(args: argparse.Namespace) -> int:
             cl = dict(cl)
             cl["entries"] = cl["entries"][:limit]
         result = cl
+
+    elif mod == "romance":
+        assert member is not None
+        default_rom = {
+            "version": 1,
+            "updatedAt": None,
+            "partnerProfile": {"notes": "", "loveSignals": [], "frictionBlockers": []},
+            "ideas": [],
+            "plans": [],
+        }
+        rom = srv.load_json(srv.get_member_file(member, "romance.json"), default_rom)
+        if not show_all:
+            rom = dict(rom)
+            rom["ideas"] = [i for i in (rom.get("ideas") or []) if isinstance(i, dict) and str(i.get("status") or "").lower() != "done"][:limit]
+            rom["plans"] = [p for p in (rom.get("plans") or []) if isinstance(p, dict) and str(p.get("status") or "").lower() != "done"][:limit]
+        result = rom
 
     elif mod == "history-personal":
         assert member is not None
@@ -2006,6 +2022,38 @@ def _render_module_md(mod: str, data: dict, show_all: bool = False) -> str:
                 ts = e.get("date") or e.get("timestamp") or ""
                 vals = [f"{k}: {v}" for k, v in e.items() if k not in ("id", "date", "timestamp") and v not in (None, "", [])]
                 lines.append(f"- [{ts}] " + " · ".join(vals))
+        return "\n".join(lines) + "\n"
+
+    if mod == "romance":
+        plans = data.get("plans") or []
+        ideas = data.get("ideas") or []
+        prof = data.get("partnerProfile") if isinstance(data.get("partnerProfile"), dict) else {}
+        lines.append(f"# Romance & Date Playbook ({len(plans)} plans · {len(ideas)} ideas)")
+        if prof.get("notes"):
+            lines.append(f"- Notes: {prof['notes']}")
+        if prof.get("loveSignals"):
+            lines.append(f"- Love signals: {', '.join(str(x) for x in prof['loveSignals'])}")
+        if prof.get("frictionBlockers"):
+            lines.append(f"- Friction blockers: {', '.join(str(x) for x in prof['frictionBlockers'])}")
+        if plans:
+            lines.append("\n## Plans")
+            for pl in plans:
+                if not isinstance(pl, dict):
+                    continue
+                chk = pl.get("checklist") or []
+                done_n = sum(1 for c in chk if isinstance(c, dict) and c.get("done"))
+                lines.append(f"- **{pl.get('title', '')}** ({pl.get('targetDate') or 'TBD'} · Sitter: {pl.get('sitterStatus') or 'TBD'} · {done_n}/{len(chk)} checklist) `{pl.get('id', '')}`")
+                if pl.get("notes"):
+                    lines.append(f"  - {pl['notes']}")
+        if ideas:
+            lines.append("\n## Ideas")
+            for idea in ideas:
+                if not isinstance(idea, dict):
+                    continue
+                sitter = "Sitter needed" if idea.get("sitterNeeded") else "No sitter"
+                lines.append(f"- [{idea.get('category', 'General')} · {idea.get('status', 'idea')} · {sitter}] **{idea.get('title', '')}** `{idea.get('id', '')}`")
+                if idea.get("notes"):
+                    lines.append(f"  - {idea['notes']}")
         return "\n".join(lines) + "\n"
 
     # Generic compact fallback (e.g., housing)
@@ -3674,6 +3722,79 @@ def cmd_conflict_update(args: argparse.Namespace) -> int:
     return 0
 
 
+def _load_member_romance(member: dict) -> tuple[Path, dict]:
+    fp = srv.get_member_file(member, "romance.json")
+    default_rom = {
+        "version": 1,
+        "updatedAt": None,
+        "partnerProfile": {"notes": "", "loveSignals": [], "frictionBlockers": []},
+        "ideas": [],
+        "plans": [],
+    }
+    data = srv.load_json(fp, default_rom)
+    if not isinstance(data, dict):
+        data = default_rom
+    data.setdefault("version", 1)
+    data.setdefault("partnerProfile", {"notes": "", "loveSignals": [], "frictionBlockers": []})
+    data.setdefault("ideas", [])
+    data.setdefault("plans", [])
+    return fp, data
+
+
+def cmd_romance_idea_add(args: argparse.Namespace) -> int:
+    hh = _require_enrolled()
+    pid, member = _resolve_profile(hh, args.profile)
+    if not member:
+        _die("romance-idea-add requires an individual member --profile.")
+    fp, data = _load_member_romance(member)
+    now = srv.now_iso()
+    item = {
+        "id": f"rom-{secrets.token_hex(4)}",
+        "title": args.title.strip(),
+        "category": args.category.strip() or "Date Night",
+        "effort": args.effort.strip() or "Medium (1-2h)",
+        "sitterNeeded": bool(args.sitter_needed),
+        "status": args.status,
+        "when": args.when.strip(),
+        "notes": args.notes.strip(),
+        "createdAt": now,
+    }
+    data["ideas"].insert(0, item)
+    data["updatedAt"] = now
+    srv.atomic_write_json(fp, data)
+    print(f"Added romance idea `{item['id']}` ({item['category']}): {item['title']}")
+    return 0
+
+
+def cmd_romance_plan_add(args: argparse.Namespace) -> int:
+    hh = _require_enrolled()
+    pid, member = _resolve_profile(hh, args.profile)
+    if not member:
+        _die("romance-plan-add requires an individual member --profile.")
+    fp, data = _load_member_romance(member)
+    now = srv.now_iso()
+    checklist = [
+        {"id": f"chk-{secrets.token_hex(3)}", "text": str(c).strip(), "done": False}
+        for c in (args.checklist or [])
+        if str(c).strip()
+    ]
+    plan = {
+        "id": f"plan-{secrets.token_hex(4)}",
+        "title": args.title.strip(),
+        "targetDate": args.target_date.strip(),
+        "sitterStatus": args.sitter_status.strip() or "Not needed",
+        "status": args.status,
+        "notes": args.notes.strip(),
+        "checklist": checklist,
+        "createdAt": now,
+    }
+    data["plans"].insert(0, plan)
+    data["updatedAt"] = now
+    srv.atomic_write_json(fp, data)
+    print(f"Added romance plan `{plan['id']}` ({len(checklist)} checklist items): {plan['title']}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="lifeos_cli.py",
@@ -3732,6 +3853,7 @@ def build_parser() -> argparse.ArgumentParser:
             "history-personal",
             "housing",
             "care-log",
+            "romance",
             "private-diary",
         ),
     )
@@ -4188,6 +4310,27 @@ def build_parser() -> argparse.ArgumentParser:
     scfu.add_argument("--append-open-questions", dest="append_open_questions", default=None, help="Append text to open questions.")
     scfu.add_argument("--source", default="chat")
     scfu.set_defaults(func=cmd_conflict_update)
+
+    sria = sub.add_parser("romance-idea-add", help="Add an idea to a member's private Romance & Date Playbook.")
+    sria.add_argument("--profile", required=True)
+    sria.add_argument("--title", required=True)
+    sria.add_argument("--category", default="Date Night")
+    sria.add_argument("--effort", default="Medium (1-2h)")
+    sria.add_argument("--sitter-needed", action="store_true")
+    sria.add_argument("--status", default="idea", choices=("idea", "planned", "favorite", "done"))
+    sria.add_argument("--when", default="")
+    sria.add_argument("--notes", default="")
+    sria.set_defaults(func=cmd_romance_idea_add)
+
+    srpa = sub.add_parser("romance-plan-add", help="Add a date or trip plan to a member's private Romance & Date Playbook.")
+    srpa.add_argument("--profile", required=True)
+    srpa.add_argument("--title", required=True)
+    srpa.add_argument("--target-date", default="")
+    srpa.add_argument("--sitter-status", default="Not needed")
+    srpa.add_argument("--status", default="planning", choices=("planning", "ready", "done"))
+    srpa.add_argument("--notes", default="")
+    srpa.add_argument("--checklist", action="append", default=[], help="Checklist item (repeatable).")
+    srpa.set_defaults(func=cmd_romance_plan_add)
 
     return p
 
